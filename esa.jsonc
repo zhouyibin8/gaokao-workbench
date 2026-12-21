@@ -1,0 +1,11 @@
+{
+  // 阿里云 ESA「函数和 Pages」配置。只在选择 ESA 部署时使用。
+  "name": "gaokao-workbench",
+  "entry": "./relay/esa-entry.js",
+  "assets": {
+    "directory": "./dist"
+    // 应用使用 hash 路由（#/xxx），不需要 SPA 回退
+  },
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build"
+}

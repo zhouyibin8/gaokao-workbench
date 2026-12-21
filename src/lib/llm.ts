@@ -1,0 +1,238 @@
+import { db } from './db';
+import { loadSettings, type Role, type Settings } from './settings';
+import { SSEParser } from './sse';
+
+export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string | ContentPart[];
+}
+
+export interface ChatOptions {
+  role: Role;
+  purpose: string;
+  messages: ChatMessage[];
+  /** 覆盖设置里的模型名（Phase 0 对比多个模型时用） */
+  model?: string;
+  /** 覆盖设置里的通道 */
+  transport?: Settings['transport'];
+  stream?: boolean;
+  temperature?: number;
+  maxTokens?: number;
+  onDelta?: (textSoFar: string, reasoningSoFar: string) => void;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+export interface ChatResult {
+  text: string;
+  reasoning: string;
+  model: string;
+  transport: Settings['transport'];
+  inTokens: number;
+  outTokens: number;
+  ms: number;
+  firstTokenMs: number | null;
+  requestBytes: number;
+}
+
+export type LlmErrorKind = 'config' | 'network' | 'http' | 'timeout' | 'abort' | 'parse';
+export class LlmError extends Error {
+  constructor(
+    public kind: LlmErrorKind,
+    message: string,
+    public status?: number,
+    public detail?: string,
+  ) {
+    super(message);
+  }
+}
+
+export function explainError(e: unknown): string {
+  if (e instanceof LlmError) {
+    const d = e.detail ? `（${e.detail.slice(0, 300)}）` : '';
+    return `${e.message}${d}`;
+  }
+  return String((e as Error)?.message || e);
+}
+
+function httpMessage(status: number): string {
+  if (status === 401 || status === 403) return `平台拒绝了请求（${status}）：API Key 无效、没有开通该模型，或中转拒绝了本站来源`;
+  if (status === 404) return `找不到接口或模型（404）：检查 baseURL 和模型名`;
+  if (status === 413) return `请求体太大（413）：图片过大，或部署平台限制了请求体大小`;
+  if (status === 429) return `请求太频繁或额度不足（429）`;
+  if (status >= 500) return `平台或中转出错（${status}）`;
+  return `请求失败（${status}）`;
+}
+
+export async function chat(opts: ChatOptions): Promise<ChatResult> {
+  const s = await loadSettings();
+  const model = opts.model || s.models[opts.role];
+  const transport = opts.transport || s.transport;
+  if (!s.apiKey) throw new LlmError('config', '还没有填写 API Key（设置页）');
+  if (!s.baseURL) throw new LlmError('config', '还没有填写 baseURL（设置页）');
+  if (!model) throw new LlmError('config', `还没有为「${opts.role}」角色填写模型名（设置页）`);
+
+  const target = s.baseURL.replace(/\/+$/, '') + '/chat/completions';
+  const stream = opts.stream ?? true;
+  let extra: Record<string, unknown> = {};
+  if (s.extraBody[opts.role]?.trim()) {
+    try {
+      extra = JSON.parse(s.extraBody[opts.role]);
+    } catch {
+      throw new LlmError('config', `「${opts.role}」的附加参数不是合法 JSON`);
+    }
+  }
+  const body: Record<string, unknown> = {
+    model,
+    messages: opts.messages,
+    stream,
+    ...(stream ? { stream_options: { include_usage: true } } : {}),
+    ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+    ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
+    ...extra,
+  };
+  const bodyText = JSON.stringify(body);
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${s.apiKey}`,
+    'content-type': 'application/json',
+    accept: stream ? 'text/event-stream' : 'application/json',
+  };
+  let url = target;
+  if (transport === 'relay') {
+    url = s.relayURL || '/api/llm';
+    headers['x-target-url'] = target;
+  }
+
+  const ctrl = new AbortController();
+  const timeoutMs = opts.timeoutMs ?? s.timeoutMs;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, timeoutMs);
+  const onAbort = () => ctrl.abort();
+  opts.signal?.addEventListener('abort', onAbort);
+
+  const t0 = performance.now();
+  let firstTokenMs: number | null = null;
+  let text = '';
+  let reasoning = '';
+  let inTokens = 0;
+  let outTokens = 0;
+  let ok = false;
+  try {
+    let res: Response;
+    try {
+      res = await fetch(url, { method: 'POST', headers, body: bodyText, signal: ctrl.signal });
+    } catch (e) {
+      if (timedOut) throw new LlmError('timeout', `超时（${Math.round(timeoutMs / 1000)} 秒）`);
+      if (opts.signal?.aborted) throw new LlmError('abort', '已取消');
+      throw new LlmError(
+        'network',
+        transport === 'direct'
+          ? '网络错误：很可能是平台不允许浏览器跨域直连（CORS），请改用「中转」'
+          : '网络错误：连不上中转函数',
+        undefined,
+        String((e as Error)?.message || e),
+      );
+    }
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new LlmError('http', httpMessage(res.status), res.status, detail);
+    }
+    const ctype = res.headers.get('content-type') || '';
+    if (stream && res.body && ctype.includes('event-stream')) {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      const parser = new SSEParser();
+      const handle = (payloads: string[]) => {
+        for (const p of payloads) {
+          if (p === '[DONE]') continue;
+          let j: any;
+          try {
+            j = JSON.parse(p);
+          } catch {
+            continue;
+          }
+          if (j.error) throw new LlmError('http', '平台在流中返回错误', undefined, JSON.stringify(j.error));
+          const d = j.choices?.[0]?.delta;
+          if (d) {
+            if (d.content) text += d.content;
+            if (d.reasoning_content) reasoning += d.reasoning_content;
+            if ((d.content || d.reasoning_content) && firstTokenMs === null) firstTokenMs = performance.now() - t0;
+          }
+          if (j.usage) {
+            inTokens = j.usage.prompt_tokens ?? inTokens;
+            outTokens = j.usage.completion_tokens ?? outTokens;
+          }
+        }
+      };
+      for (;;) {
+        let r: ReadableStreamReadResult<Uint8Array>;
+        try {
+          r = await reader.read();
+        } catch (e) {
+          if (timedOut) throw new LlmError('timeout', `超时（${Math.round(timeoutMs / 1000)} 秒），已收到部分内容`);
+          if (opts.signal?.aborted) throw new LlmError('abort', '已取消');
+          throw new LlmError('network', '流式响应中途断开', undefined, String((e as Error)?.message || e));
+        }
+        if (r.done) break;
+        handle(parser.push(dec.decode(r.value, { stream: true })));
+        opts.onDelta?.(text, reasoning);
+      }
+      handle(parser.flush());
+    } else {
+      const raw = await res.text();
+      let j: any;
+      try {
+        j = JSON.parse(raw);
+      } catch {
+        throw new LlmError('parse', '平台返回的不是 JSON', res.status, raw.slice(0, 300));
+      }
+      text = j.choices?.[0]?.message?.content ?? '';
+      reasoning = j.choices?.[0]?.message?.reasoning_content ?? '';
+      inTokens = j.usage?.prompt_tokens ?? 0;
+      outTokens = j.usage?.completion_tokens ?? 0;
+      firstTokenMs = performance.now() - t0;
+      opts.onDelta?.(text, reasoning);
+    }
+    ok = true;
+    return {
+      text,
+      reasoning,
+      model,
+      transport,
+      inTokens,
+      outTokens,
+      ms: performance.now() - t0,
+      firstTokenMs,
+      requestBytes: new Blob([bodyText]).size,
+    };
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', onAbort);
+    db.usage
+      .add({ at: Date.now(), role: opts.role, model, inTokens, outTokens, purpose: opts.purpose, transport, ok })
+      .catch(() => {});
+  }
+}
+
+/** 只测中转能收多大的请求体（不调用模型、不花钱） */
+export async function probeRelay(bytes: number): Promise<{ ok: boolean; status: number; received?: number; ms: number; error?: string }> {
+  const s = await loadSettings();
+  const t0 = performance.now();
+  try {
+    const res = await fetch(s.relayURL || '/api/llm', {
+      method: 'POST',
+      headers: { 'x-relay-probe': '1', 'content-type': 'application/octet-stream' },
+      body: new Uint8Array(bytes),
+    });
+    const ms = performance.now() - t0;
+    if (!res.ok) return { ok: false, status: res.status, ms, error: (await res.text()).slice(0, 200) };
+    const j = await res.json();
+    return { ok: j.receivedBytes === bytes, status: res.status, received: j.receivedBytes, ms };
+  } catch (e) {
+    return { ok: false, status: 0, ms: performance.now() - t0, error: String((e as Error)?.message || e) };
+  }
+}
