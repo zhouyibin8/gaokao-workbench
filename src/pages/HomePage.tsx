@@ -3,18 +3,22 @@ import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { LAST_BACKUP_KEY } from '../lib/backup';
 import { useLive } from '../lib/mistakes';
-import { useSettings } from '../lib/settings';
+import { isLight, useSettings } from '../lib/settings';
 import { DAY, dayStart, dueQueue } from '../lib/srs';
 import { MISTAKE_SUBJECTS } from '../lib/types';
 
 export default function HomePage({ go }: { go: (r: string) => void }) {
   const s = useSettings();
   const all = useLive(() => db.mistakes.toArray(), []);
+  // 只数数，不引 dict.ts（它会把 AI 调用代码带进首屏包）
+  const vocab = useLive(async () => ({ total: await db.vocab.count(), due: await db.vocab.where('srs.nextReviewAt').belowOrEqual(Date.now()).count() }), []);
   const lastBackup = useLive(() => db.kv.get(LAST_BACKUP_KEY).then((r) => (r?.value as number) || 0), []);
-  if (!all || !s) return <p className="muted">加载中…</p>;
+  if (!all || !s || !vocab) return <p className="muted">加载中…</p>;
   const now = Date.now();
-  const { queue, overflow } = dueQueue(all, now, s.dailyReviewCap);
-  const pending = all.filter((m) => m.status === '待复盘');
+  const looped = all.filter((m) => !isLight(m.subject, s));
+  const { queue, overflow } = dueQueue(looped, now, s.dailyReviewCap);
+  const words = { queue: Math.min(vocab.due, s.dailyVocabCap), overflow: Math.max(0, vocab.due - s.dailyVocabCap) };
+  const pending = looped.filter((m) => m.status === '待复盘');
   const coreTodo = all.filter((m) => m.core && m.core.status !== '已确认');
   const weekStart = dayStart(now, -((new Date(now).getDay() + 6) % 7));
   const weekNew = all.filter((m) => m.createdAt >= weekStart).length;
@@ -77,6 +81,21 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
           </div>
         </Card>
       </div>
+      {vocab.total > 0 && (
+        <Card title="单词">
+          <div className="row wrap">
+            <span>
+              今天要复习 <b>{words.queue}</b> 个词{words.overflow > 0 && <span className="muted small">（另有 {words.overflow} 个顺延）</span>} · 单词本共 {vocab.total} 个
+            </span>
+            <button className="primary" disabled={!words.queue} onClick={() => go('vocab-review')}>
+              复习单词
+            </button>
+            <button className="ghost" onClick={() => go('vocab')}>
+              单词本
+            </button>
+          </div>
+        </Card>
+      )}
       {coreTodo.length > 0 && (
         <Card title={<>核心一句话待确认 <Badge tone="warn">{coreTodo.length}</Badge></>}>
           <ul className="plain">

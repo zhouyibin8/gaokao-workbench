@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Mistake, StoredImage } from './types';
+import type { DictCacheRow, Essay, EssayPrompt, Mistake, StoredImage, VocabEntry } from './types';
 
 export interface KV { key: string; value: unknown }
 export interface UsageLog {
@@ -28,6 +28,10 @@ class WorkbenchDB extends Dexie {
   p0!: Table<P0Result, number>;
   mistakes!: Table<Mistake, string>;
   images!: Table<StoredImage, string>;
+  vocab!: Table<VocabEntry, string>;
+  dict!: Table<DictCacheRow, string>;
+  essayPrompts!: Table<EssayPrompt, string>;
+  essays!: Table<Essay, string>;
   constructor() {
     super('gaokao-workbench');
     this.version(1).stores({
@@ -38,6 +42,13 @@ class WorkbenchDB extends Dexie {
     this.version(2).stores({
       mistakes: 'id, subject, status, createdAt, srs.nextReviewAt, *nodeIds',
       images: 'id, mistakeId',
+    });
+    // Phase 2：单词本、查词缓存、作文。images.mistakeId 也用来挂作文和作文题的图
+    this.version(3).stores({
+      vocab: 'lemma, addedAt, srs.nextReviewAt, level, topic',
+      dict: 'key',
+      essayPrompts: 'id, subject, createdAt',
+      essays: 'id, promptId, subject, updatedAt',
     });
   }
 }

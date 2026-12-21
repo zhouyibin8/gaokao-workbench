@@ -13,6 +13,53 @@ function reply(body) {
   const sys = body.messages.find((m) => m.role === 'system')?.content || '';
   const user = body.messages.find((m) => m.role === 'user')?.content;
   const hasImage = Array.isArray(user) && user.some((p) => p.type === 'image_url');
+  // ---- Phase 2 ----
+  if (sys.includes('高中英语词典')) {
+    const word = (/词：(.+)/.exec(user) || [])[1]?.trim() || 'word';
+    const LEMMA = { went: 'go', libraries: 'library', ran: 'run' };
+    const lemma = LEMMA[word.toLowerCase()] || word.toLowerCase();
+    const phrase = /\s/.test(lemma);
+    return JSON.stringify({
+      lemma,
+      is_phrase: phrase,
+      phonetic: phrase ? {} : { uk: `/ˈ${lemma}/`, us: `ˈ${lemma}` },
+      senses: [
+        { pos: phrase ? '' : 'v.', zh: `${lemma} 的常用义` },
+        { pos: phrase ? '' : 'n.', zh: `${lemma} 的第二义` },
+      ],
+      sense: /yesterday/i.test(user) ? 0 : 1,
+      forms: lemma === 'go' ? { past: 'went', pp: 'gone', third: 'goes' } : {},
+      derivatives: [{ word: `${lemma}er`, pos: 'n.', zh: '派生' }],
+      collocations: [{ phrase: `${lemma} on`, zh: '继续' }],
+      confusables: [],
+    });
+  }
+  if (sys.includes('判断句子里这个词')) return JSON.stringify({ sense: 1 });
+  if (sys.includes('归到一个话题')) {
+    const words = String(user).split(',').map((w) => w.trim()).filter(Boolean);
+    return JSON.stringify({ topics: Object.fromEntries(words.map((w, i) => [w, i % 2 ? '学校与学习' : '旅行与交通'])) });
+  }
+  if (sys.includes('阅卷老师')) {
+    const lines = String(user).split('\n').map((l) => /^\[(\d+)\] (.*)$/.exec(l)).filter(Boolean).map((m) => ({ i: Number(m[1]), t: m[2] }));
+    const find = (frag) => lines.find((l) => l.t.includes(frag));
+    const anns = [];
+    const add = (frag, a) => {
+      const l = find(frag);
+      if (l) anns.push({ i: a.wrongIndex ? l.i + 1 : l.i, original: frag, suggestion: '', comment: '', ...a, wrongIndex: undefined });
+    };
+    if (sys.includes('英语')) {
+      add('go', { type: '病句', grammar: '时态', suggestion: 'went', comment: '昨天发生的事用一般过去时' });
+      add('libary', { type: '错别字', suggestion: 'library', comment: '拼写' });
+      add('borrowed', { type: '亮点', comment: '用词准确' });
+      add('very good', { type: '表达提升', suggestion: 'rewarding', comment: '换个更高级的词' });
+      return JSON.stringify({ annotations: anns, score: 9, band: '第三档', overall: '内容基本完整，有时态错误。', upgrades: ['注意时态一致', '加一两个高级句式', '结尾呼应开头'], best: { i: lines.length - 1, why: '结尾自然' } });
+    }
+    add('在接再厉', { type: '错别字', suggestion: '再接再厉', comment: '「再」不是「在」' });
+    add('不断的', { type: '用词', suggestion: '不断地', comment: '修饰动词用「地」', wrongIndex: true });
+    add('坚持是', { type: '亮点', comment: '开门见山点题' });
+    anns.push({ i: 0, type: '病句', original: '不存在的片段', suggestion: '', comment: '应被丢弃' });
+    return JSON.stringify({ annotations: anns, scores: { 内容: 15, 表达: 14, 发展: 12 }, overall: '中心明确，论证略单薄。', upgrades: ['补一个具体事例', '第二段加分析', '结尾升华'], best: { i: 0, why: '开头点题' } });
+  }
   // ---- Phase 1 ----
   if (sys.includes('把题目照片转写成文字')) {
     const text = Array.isArray(user) ? user.find((p) => p.type === 'text')?.text || '' : '';

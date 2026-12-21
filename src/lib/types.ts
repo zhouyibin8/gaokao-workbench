@@ -1,8 +1,10 @@
 import type { Subject } from './curriculum/outline';
 export type { Subject };
 
-export type MistakeSubject = '数学' | '物理' | '化学' | '生物';
-export const MISTAKE_SUBJECTS: MistakeSubject[] = ['数学', '物理', '化学', '生物'];
+export type MistakeSubject = '数学' | '物理' | '化学' | '生物' | '语文' | '英语';
+export const MISTAKE_SUBJECTS: MistakeSubject[] = ['数学', '物理', '化学', '生物', '语文', '英语'];
+/** 语文、英语默认走轻量流程（SPEC 4.8）：不进复习闭环，可在设置里打开 */
+export const LIGHT_SUBJECTS: MistakeSubject[] = ['语文', '英语'];
 
 export type MistakeStatus = '待复盘' | '巩固中' | '待变式验证' | '已掌握';
 export const STATUSES: MistakeStatus[] = ['待复盘', '巩固中', '待变式验证', '已掌握'];
@@ -108,7 +110,123 @@ export interface Mistake {
 
 export interface StoredImage {
   id: string;
+  /** 所属错题的 id；作文、作文题的图也挂在这里（用作文 / 题目的 id） */
   mistakeId: string;
   blob: Blob;
   createdAt: number;
+}
+
+// ---------------- Phase 2：英语查词、单词本 ----------------
+export type VocabLevel = '初中' | '必修' | '选必' | '课标外';
+export interface DictCard {
+  /** 查的原词（可能是变形或短语） */
+  word: string;
+  /** 原形（短语就是短语本身） */
+  lemma: string;
+  isPhrase: boolean;
+  phonetic?: { uk?: string; us?: string };
+  senses: { pos: string; zh: string }[];
+  /** 只放适用的：plural / third / past / pp / ing / comparative / superlative */
+  forms: Record<string, string>;
+  derivatives: { word: string; pos: string; zh: string }[];
+  collocations: { phrase: string; zh: string }[];
+  confusables: { word: string; diff: string }[];
+}
+export interface DictCacheRow {
+  /** 小写的原词 */
+  key: string;
+  card: DictCard;
+  /** 句子 → 当前句子里的义项序号 */
+  senseByContext: Record<string, number>;
+  at: number;
+}
+export type VocabMode = '看词说义' | '看义拼写' | '原句挖空';
+export const VOCAB_MODES: VocabMode[] = ['看词说义', '看义拼写', '原句挖空'];
+export interface VocabContext {
+  sentence: string;
+  /** 句子里出现的那个词形（挖空用） */
+  form: string;
+  source?: string;
+  addedAt: number;
+}
+export interface VocabEntry {
+  lemma: string;
+  card: DictCard;
+  level: VocabLevel;
+  contexts: VocabContext[];
+  addedAt: number;
+  topic?: string;
+  srs: { step: number; nextReviewAt: number };
+  reviews: { at: number; mode: VocabMode; correct: boolean; rating?: SelfRating }[];
+}
+
+// ---------------- Phase 2：作文批改 ----------------
+export type EssaySubject = '语文' | '英语';
+export type EssayTask = '语文作文' | '应用文' | '读后续写';
+export const ESSAY_TASKS: Record<EssaySubject, EssayTask[]> = { 语文: ['语文作文'], 英语: ['应用文', '读后续写'] };
+export interface EssayPrompt {
+  id: string;
+  subject: EssaySubject;
+  task: EssayTask;
+  title: string;
+  /** 材料、题干、要求 */
+  text: string;
+  images: string[];
+  tags: string[];
+  createdAt: number;
+}
+export type AnnType = '错别字' | '病句' | '标点' | '用词' | '表达提升' | '逻辑' | '偏题' | '亮点';
+export const ANN_TYPES: AnnType[] = ['错别字', '病句', '标点', '用词', '表达提升', '逻辑', '偏题', '亮点'];
+export interface EssaySentence {
+  text: string;
+  /** 第几段（从 0 开始） */
+  para: number;
+}
+export interface Annotation {
+  /** 句子编号 */
+  i: number;
+  type: AnnType;
+  /** 句子里的原文片段 */
+  original: string;
+  /** 替换 original 的片段（可空） */
+  suggestion?: string;
+  comment: string;
+  /** 英语：语法错误类型（时态、主谓一致、冠词、介词…） */
+  grammar?: string;
+}
+export interface EssayGrade {
+  /** 各维度分（语文：内容 / 表达 / 发展；英语：总分档次） */
+  scores: Record<string, number>;
+  deductions: { rule: string; points: number }[];
+  total: number;
+  max: number;
+  band?: string;
+  overall: string;
+  upgrades: string[];
+  best?: { i: number; why: string };
+  /** 字数（语文）或词数（英语），前端统计 */
+  length: number;
+  at: number;
+}
+export interface EssayDraft {
+  version: number;
+  images: string[];
+  title: string;
+  transcript: string;
+  /** 校对页确认过（批改的唯一依据） */
+  confirmed: boolean;
+  sentences?: EssaySentence[];
+  annotations?: Annotation[];
+  grade?: EssayGrade;
+  createdAt: number;
+}
+export interface Essay {
+  id: string;
+  promptId: string;
+  subject: EssaySubject;
+  task: EssayTask;
+  drafts: EssayDraft[];
+  teacherScore?: number;
+  createdAt: number;
+  updatedAt: number;
 }

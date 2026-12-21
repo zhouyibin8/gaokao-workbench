@@ -8,7 +8,7 @@ import { db } from '../lib/db';
 import { makeVariant } from '../lib/ai';
 import { explainError } from '../lib/llm';
 import { patchMistake } from '../lib/mistakes';
-import { loadSettings, useSettings } from '../lib/settings';
+import { isLight, loadSettings, useSettings } from '../lib/settings';
 import { applyReview, dueQueue, reviewKindFor } from '../lib/srs';
 import type { Mistake, ReviewKind, SelfRating, Variant } from '../lib/types';
 import QuestionView, { FigMd, LETTERS, Options } from '../ui/QuestionView';
@@ -235,7 +235,11 @@ export default function ReviewPage({ go }: { go: (r: string) => void }) {
     (async () => {
       const s = await loadSettings();
       const all = await db.mistakes.where('status').anyOf('巩固中', '待变式验证', '已掌握').toArray();
-      const q = dueQueue(all, Date.now(), s.dailyReviewCap);
+      const q = dueQueue(
+        all.filter((m) => !isLight(m.subject, s)),
+        Date.now(),
+        s.dailyReviewCap,
+      );
       setIds(q.queue.map((m) => m.id));
       setOverflow(q.overflow);
     })();

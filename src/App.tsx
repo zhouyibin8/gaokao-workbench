@@ -9,6 +9,11 @@ const ReviewPage = lazy(() => import('./pages/ReviewPage'));
 const ListPage = lazy(() => import('./pages/ListPage'));
 const KnowledgePage = lazy(() => import('./pages/KnowledgePage'));
 const DataPage = lazy(() => import('./pages/DataPage'));
+const VocabPage = lazy(() => import('./pages/VocabPage'));
+const VocabReviewPage = lazy(() => import('./pages/VocabReviewPage'));
+const EssaysPage = lazy(() => import('./pages/EssaysPage'));
+const EssayPromptPage = lazy(() => import('./pages/EssayPromptPage'));
+const EssayPage = lazy(() => import('./pages/EssayPage'));
 const CurriculumPage = lazy(() => import('./phase0/CurriculumPage'));
 const DeployPage = lazy(() => import('./phase0/DeployPage'));
 const ConnPage = lazy(() => import('./phase0/ConnPage'));
@@ -22,6 +27,8 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'add', label: '＋ 录题', el: (go) => <AddPage go={go} /> },
   { id: 'list', label: '错题库', el: (go) => <ListPage go={go} /> },
   { id: 'knowledge', label: '知识库', el: (go) => <KnowledgePage go={go} /> },
+  { id: 'vocab', label: '单词本', el: (go) => <VocabPage go={go} /> },
+  { id: 'essays', label: '作文', el: (go) => <EssaysPage go={go} /> },
   { id: 'curriculum', label: '课程目录', el: () => <CurriculumPage /> },
   { id: 'settings', label: '设置', el: () => <SettingsPage /> },
   { id: 'data', label: '用量与备份', el: () => <DataPage /> },
@@ -34,8 +41,6 @@ const TOOLS: { id: string; label: string; el: ReactNode }[] = [
   { id: 'report', label: '汇总报告', el: <ReportPage /> },
 ];
 const LATER = [
-  ['作文', 'Phase 2'],
-  ['单词本', 'Phase 2'],
   ['Notes', 'Phase 3'],
   ['看板', 'Phase 3'],
 ];
@@ -51,6 +56,15 @@ export default function App() {
   } else if (head === 'edit' && arg) {
     el = <AddPage key={`edit-${arg}`} editId={arg} go={go} />;
     navId = 'list';
+  } else if (head === 'vocab-review') {
+    el = <VocabReviewPage go={go} />;
+    navId = 'vocab';
+  } else if (head === 'eprompt' && arg) {
+    el = <EssayPromptPage key={arg} arg={arg} go={go} />;
+    navId = 'essays';
+  } else if (head === 'essay' && arg) {
+    el = <EssayPage key={arg} id={arg} go={go} />;
+    navId = 'essays';
   } else if (head === 'review') {
     el = <ReviewPage go={go} />;
     navId = 'home';
@@ -65,7 +79,7 @@ export default function App() {
       <nav className="side no-print">
         <div className="brand">
           高考学习工作台
-          <small>错题闭环 · Phase 1</small>
+          <small>错题 · 单词 · 作文 · Phase 2</small>
         </div>
         {MAIN.map((p) => (
           <button key={p.id} className={`nav ${p.id === navId ? 'on' : ''}`} onClick={() => go(p.id)}>

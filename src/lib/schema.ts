@@ -138,3 +138,101 @@ export function vEntryDiagnosis(j: unknown, nodeCount: number, typeCount: number
   const mine = [...new Set(str(o, 'mine', false).toUpperCase().replace(/[^A-H]/g, ''))].sort();
   return { ...d, tag: vTag(j, nodeCount, typeCount), outcome: OUTCOMES.includes(oc) ? oc : null, answer: str(o, 'answer', false), mine };
 }
+
+// ---------------- Phase 2 ----------------
+export interface DictOut {
+  lemma: string;
+  isPhrase: boolean;
+  phonetic: { uk?: string; us?: string };
+  senses: { pos: string; zh: string }[];
+  sense: number;
+  forms: Record<string, string>;
+  derivatives: { word: string; pos: string; zh: string }[];
+  collocations: { phrase: string; zh: string }[];
+  confusables: { word: string; diff: string }[];
+}
+const FORM_KEYS = ['plural', 'third', 'past', 'pp', 'ing', 'comparative', 'superlative'];
+function objArr<T>(o: Record<string, unknown>, k: string, pick: (x: Record<string, unknown>) => T | null, max: number): T[] {
+  const v = o[k];
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x) => (x && typeof x === 'object' ? pick(x as Record<string, unknown>) : null))
+    .filter((x): x is T => x !== null)
+    .slice(0, max);
+}
+const s = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
+export function vDict(j: unknown): DictOut {
+  const o = obj(j);
+  const lemma = str(o, 'lemma');
+  if (!lemma) throw new SchemaError('没有原形');
+  const senses = objArr(o, 'senses', (x) => (s(x.zh) ? { pos: s(x.pos), zh: s(x.zh) } : null), 6);
+  if (!senses.length) throw new SchemaError('没有释义');
+  const ph = (o.phonetic && typeof o.phonetic === 'object' ? o.phonetic : {}) as Record<string, unknown>;
+  const clean = (p: string) => p.replace(/^[/[]|[/\]]$/g, '');
+  const forms: Record<string, string> = {};
+  const fo = (o.forms && typeof o.forms === 'object' ? o.forms : {}) as Record<string, unknown>;
+  for (const k of FORM_KEYS) if (s(fo[k])) forms[k] = s(fo[k]);
+  const sense = Number(o.sense);
+  return {
+    lemma,
+    isPhrase: o.is_phrase === true || /\s/.test(lemma),
+    phonetic: { uk: clean(s(ph.uk)) || undefined, us: clean(s(ph.us)) || undefined },
+    senses,
+    sense: Number.isInteger(sense) && sense >= 0 && sense < senses.length ? sense : 0,
+    forms,
+    derivatives: objArr(o, 'derivatives', (x) => (s(x.word) ? { word: s(x.word), pos: s(x.pos), zh: s(x.zh) } : null), 6),
+    collocations: objArr(o, 'collocations', (x) => (s(x.phrase) ? { phrase: s(x.phrase), zh: s(x.zh) } : null), 4),
+    confusables: objArr(o, 'confusables', (x) => (s(x.word) ? { word: s(x.word), diff: s(x.diff) } : null), 2),
+  };
+}
+export function vSense(j: unknown, count: number): number {
+  const n = Number(obj(j).sense);
+  if (!Number.isInteger(n) || n < 0 || n >= count) throw new SchemaError('义项序号不对');
+  return n;
+}
+export function vTopics(j: unknown, allowed: string[]): Record<string, string> {
+  const t = obj(j).topics;
+  if (!t || typeof t !== 'object') throw new SchemaError('没有 topics');
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(t as Record<string, unknown>)) if (typeof v === 'string' && allowed.includes(v.trim())) out[k.toLowerCase()] = v.trim();
+  return out;
+}
+
+export function vEssayText(j: unknown): { title: string; text: string } {
+  const o = obj(j);
+  const text = str(o, 'text');
+  if (!text) throw new SchemaError('转写为空');
+  return { title: str(o, 'title', false), text };
+}
+export interface EssayGradeOut {
+  annotations: { i: number; type: string; original: string; suggestion: string; comment: string; grammar?: string }[];
+  scores?: Record<string, number>;
+  score?: number;
+  band?: string;
+  overall: string;
+  upgrades: string[];
+  best?: { i: number; why: string };
+}
+export function vEssayGrade(j: unknown, english: boolean): EssayGradeOut {
+  const o = obj(j);
+  const anns = objArr(
+    o,
+    'annotations',
+    (x) => (s(x.comment) || s(x.suggestion) ? { i: Number(x.i), type: s(x.type), original: s(x.original), suggestion: s(x.suggestion), comment: s(x.comment), grammar: s(x.grammar) || undefined } : null),
+    40,
+  );
+  const overall = str(o, 'overall', false);
+  const upgrades = strArr(o, 'upgrades');
+  if (!overall && !upgrades.length) throw new SchemaError('没有总评');
+  const b = o.best && typeof o.best === 'object' ? (o.best as Record<string, unknown>) : null;
+  const best = b && Number.isInteger(Number(b.i)) ? { i: Number(b.i), why: s(b.why) } : undefined;
+  if (english) {
+    const score = Number(o.score);
+    if (!Number.isFinite(score)) throw new SchemaError('没有分数');
+    return { annotations: anns, score, band: s(o.band), overall, upgrades, best };
+  }
+  const sc = o.scores && typeof o.scores === 'object' ? (o.scores as Record<string, unknown>) : null;
+  if (!sc) throw new SchemaError('没有分项分数');
+  const scores = Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, Number(v) || 0]));
+  return { annotations: anns, scores, overall, upgrades, best };
+}

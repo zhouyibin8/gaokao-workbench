@@ -37,6 +37,15 @@ export interface Settings {
   dailyReviewCap: number;
   /** 复习时先回忆「核心一句话」（知识检验） */
   knowledgeCheck: boolean;
+  /** 语文、英语错题是否走完整复习闭环（默认否，SPEC 4.8） */
+  fullLoop: { 语文: boolean; 英语: boolean };
+  /** 单词每天最多复习 */
+  dailyVocabCap: number;
+}
+
+/** 这道错题走轻量流程（语文、英语默认） */
+export function isLight(subject: string, s: Pick<Settings, 'fullLoop'>): boolean {
+  return (subject === '语文' || subject === '英语') && !s.fullLoop?.[subject];
 }
 
 /**
@@ -125,6 +134,8 @@ export const DEFAULT_SETTINGS: Settings = {
   srsIntervals: [1, 3, 7, 15, 30],
   dailyReviewCap: 20,
   knowledgeCheck: true,
+  fullLoop: { 语文: false, 英语: false },
+  dailyVocabCap: 30,
 };
 
 const KEY = 'settings';

@@ -5,16 +5,21 @@
 import { strToU8, strFromU8, unzipSync, zipSync } from 'fflate';
 import { db, type KV } from './db';
 import type { Settings } from './settings';
-import type { Mistake } from './types';
+import type { DictCacheRow, Essay, EssayPrompt, Mistake, VocabEntry } from './types';
 
 const FORMAT = 'gaokao-workbench-backup';
 export const LAST_BACKUP_KEY = 'lastBackupAt';
 
 interface Manifest {
   format: string;
-  version: 1;
+  /** 2：加了单词本、词典缓存、作文（Phase 2）；导入时兼容 1 */
+  version: 1 | 2;
   exportedAt: number;
   mistakes: Mistake[];
+  vocab?: VocabEntry[];
+  dict?: DictCacheRow[];
+  essayPrompts?: EssayPrompt[];
+  essays?: Essay[];
   kv: KV[];
   images: { id: string; mistakeId: string; createdAt: number; type: string; file: string }[];
 }
@@ -28,14 +33,26 @@ function extOf(type: string): string {
   return type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
 }
 
-export async function exportBackup(): Promise<{ blob: Blob; name: string; counts: { mistakes: number; images: number } }> {
-  const [mistakes, kv, images] = await Promise.all([db.mistakes.toArray(), db.kv.toArray(), db.images.toArray()]);
+export async function exportBackup(): Promise<{ blob: Blob; name: string; counts: { mistakes: number; images: number; vocab: number; essays: number } }> {
+  const [mistakes, kv, images, vocab, dict, essayPrompts, essays] = await Promise.all([
+    db.mistakes.toArray(),
+    db.kv.toArray(),
+    db.images.toArray(),
+    db.vocab.toArray(),
+    db.dict.toArray(),
+    db.essayPrompts.toArray(),
+    db.essays.toArray(),
+  ]);
   const files: Record<string, Uint8Array> = {};
   const manifest: Manifest = {
     format: FORMAT,
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
     mistakes,
+    vocab,
+    dict,
+    essayPrompts,
+    essays,
     kv: kv.filter((r) => r.key !== LAST_BACKUP_KEY).map((r) => (r.key === 'settings' ? { ...r, value: stripKeys(r.value as Settings) } : r)),
     images: [],
   };
@@ -49,11 +66,11 @@ export async function exportBackup(): Promise<{ blob: Blob; name: string; counts
   const d = new Date();
   const name = `高考工作台备份-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.zip`;
   await db.kv.put({ key: LAST_BACKUP_KEY, value: Date.now() });
-  return { blob: new Blob([zipped], { type: 'application/zip' }), name, counts: { mistakes: mistakes.length, images: images.length } };
+  return { blob: new Blob([zipped], { type: 'application/zip' }), name, counts: { mistakes: mistakes.length, images: images.length, vocab: vocab.length, essays: essays.length } };
 }
 
 /** 用备份替换本机数据（保留本机的 API Key） */
-export async function importBackup(file: Blob): Promise<{ mistakes: number; images: number }> {
+export async function importBackup(file: Blob): Promise<{ mistakes: number; images: number; vocab: number; essays: number }> {
   const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
   if (!files['data.json']) throw new Error('不是本工作台的备份文件（缺少 data.json）');
   const m = JSON.parse(strFromU8(files['data.json'])) as Manifest;
@@ -64,11 +81,14 @@ export async function importBackup(file: Blob): Promise<{ mistakes: number; imag
     return { id: im.id, mistakeId: im.mistakeId, createdAt: im.createdAt, blob: new Blob([bytes as BlobPart], { type: im.type }) };
   });
   const curSettings = (await db.kv.get('settings'))?.value as Settings | undefined;
-  await db.transaction('rw', db.mistakes, db.images, db.kv, async () => {
-    await db.mistakes.clear();
-    await db.images.clear();
+  await db.transaction('rw', [db.mistakes, db.images, db.kv, db.vocab, db.dict, db.essayPrompts, db.essays], async () => {
+    await Promise.all([db.mistakes.clear(), db.images.clear(), db.vocab.clear(), db.dict.clear(), db.essayPrompts.clear(), db.essays.clear()]);
     await db.mistakes.bulkPut(m.mistakes);
     await db.images.bulkPut(images);
+    await db.vocab.bulkPut(m.vocab || []);
+    await db.dict.bulkPut(m.dict || []);
+    await db.essayPrompts.bulkPut(m.essayPrompts || []);
+    await db.essays.bulkPut(m.essays || []);
     for (const r of m.kv) {
       if (r.key === 'settings' && curSettings) {
         const s = r.value as Settings;
@@ -79,5 +99,5 @@ export async function importBackup(file: Blob): Promise<{ mistakes: number; imag
       } else await db.kv.put(r);
     }
   });
-  return { mistakes: m.mistakes.length, images: images.length };
+  return { mistakes: m.mistakes.length, images: images.length, vocab: m.vocab?.length || 0, essays: m.essays?.length || 0 };
 }

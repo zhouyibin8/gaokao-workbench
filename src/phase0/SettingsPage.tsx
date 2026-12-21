@@ -164,6 +164,22 @@ export default function SettingsPage() {
           <input type="checkbox" checked={draft.knowledgeCheck} onChange={(e) => set({ knowledgeCheck: e.target.checked })} />
           复习前先回忆「核心一句话」（知识检验）
         </label>
+        <p className="small muted" style={{ marginBottom: 0 }}>
+          语文、英语的错题默认只录入和查看（英语错题里的生词可以点了加进单词本），不进每天的复习。需要的话打开：
+        </p>
+        <div className="row wrap">
+          {(['语文', '英语'] as const).map((k) => (
+            <label key={k} className="check">
+              <input type="checkbox" checked={!!draft.fullLoop?.[k]} onChange={(e) => set({ fullLoop: { ...{ 语文: false, 英语: false }, ...draft.fullLoop, [k]: e.target.checked } })} />
+              {k}错题也走复习闭环
+            </label>
+          ))}
+        </div>
+        <div className="row wrap">
+          <label htmlFor="vcap">单词每天最多复习</label>
+          <input id="vcap" type="number" min={5} max={300} value={draft.dailyVocabCap ?? 30} onChange={(e) => set({ dailyVocabCap: Math.max(5, Number(e.target.value) || 30) })} style={{ width: 100 }} />
+          <span>个</span>
+        </div>
       </Card>
 
       <div className="row sticky-actions">

@@ -10,12 +10,13 @@ import { diagnose, makeVariant } from '../lib/ai';
 import { causeName, causesFor, customCause, parseCustomCause, recentCustomCauses, rememberCustomCauses } from '../lib/causes';
 import { explainError } from '../lib/llm';
 import { deleteMistake, patchMistake, useImageURL, useLive } from '../lib/mistakes';
-import { loadSettings } from '../lib/settings';
+import { isLight, loadSettings, useSettings } from '../lib/settings';
 import { afterReflection } from '../lib/srs';
 import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import CoreSentenceCard, { CitationCheck, Sources } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
+import { LookupArea } from '../ui/Lookup';
 import { causesAgree, diagnosisImages, toDiagnosis, useEntryDiagnosis, withCore } from '../lib/entryJobs';
 import { typeLabel } from '../lib/qtypes';
 
@@ -262,13 +263,17 @@ function EntryStatus({ m }: { m: Mistake }) {
 
 export default function MistakePage({ id, go }: { id: string; go: (r: string) => void }) {
   const m = useLive(() => db.mistakes.get(id), [id]);
+  const settings = useSettings();
   const [variantMsg, setVariantMsg] = useState('');
   if (m === undefined) return <p className="muted">加载中…</p>;
   if (!m) return <p>这道题不存在或已删除。</p>;
 
+  const light = !!settings && isLight(m.subject, settings);
   const finish = async () => {
     const s = await loadSettings();
-    await patchMistake(m.id, (x) => ({ ...x, ...afterReflection(Date.now(), s.srsIntervals) }));
+    // 语文 / 英语轻量模式（SPEC 4.8）：复盘完就归档，不进复习队列
+    if (isLight(m.subject, s)) await patchMistake(m.id, (x) => ({ ...x, status: '已掌握', srs: { ...x.srs, nextReviewAt: Number.MAX_SAFE_INTEGER } }));
+    else await patchMistake(m.id, (x) => ({ ...x, ...afterReflection(Date.now(), s.srsIntervals) }));
   };
   const genVariant = async () => {
     setVariantMsg('生成中…');
@@ -325,9 +330,18 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       )}
 
       <Card>
-        <div className="paper">
-          <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
-        </div>
+        {m.subject === '英语' ? (
+          <LookupArea source="错题">
+            <div className="paper">
+              <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
+            </div>
+            <p className="muted small no-print">点单词查词，可以加入单词本；拖选几个词可以查短语。</p>
+          </LookupArea>
+        ) : (
+          <div className="paper">
+            <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
+          </div>
+        )}
         <details>
           <summary>原图</summary>
           <div className="thumbs">
@@ -397,14 +411,16 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
 
       {m.status === '待复盘' && (
         <div className="sticky-actions row wrap">
-          <button className="primary" disabled={!reflected || !coreOk} onClick={finish}>
-            完成复盘，开始巩固
+          <button className="primary" disabled={!reflected || (!coreOk && !light)} onClick={finish}>
+            {light ? '完成复盘（归档）' : '完成复盘，开始巩固'}
           </button>
-          <span className="muted small">{!reflected ? '先完成复盘' : !coreOk ? '先确认核心一句话' : '第一次复习在明天'}</span>
+          <span className="muted small">
+            {!reflected ? '先完成复盘' : light ? `${m.subject}是轻量模式：不进复习队列（设置里可以改成完整闭环）` : !coreOk ? '先确认核心一句话' : '第一次复习在明天'}
+          </span>
         </div>
       )}
 
-      {m.status !== '待复盘' && (
+      {m.status !== '待复盘' && !light && (
         <Card title="复习记录" actions={<span className="muted small">下次复习：{new Date(m.srs.nextReviewAt).toLocaleDateString()}</span>}>
           {m.reviews.length === 0 ? (
             <p className="muted">还没有复习过。</p>
@@ -422,7 +438,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </Card>
       )}
 
-      {m.status !== '待复盘' && (
+      {m.status !== '待复盘' && !light && (
         <Card title="变式题" actions={<button onClick={genVariant}>生成一道变式</button>}>
           <p className="muted small">AI 生成后会另开一次调用独立求解，两个答案一致才保留。</p>
           {variantMsg && <p className="small">{variantMsg}</p>}

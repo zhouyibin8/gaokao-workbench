@@ -5,7 +5,7 @@ import { chat, LlmError, type ChatMessage, type ContentPart, type WebSourceRef }
 import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
-import { SchemaError, vAnswer, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -19,8 +19,10 @@ import * as PT from '../prompts/tag';
 import * as PD from '../prompts/diagnose';
 import * as PC from '../prompts/core';
 import * as PV from '../prompts/variant';
+import * as PE from '../prompts/vision-essay';
+import * as PG from '../prompts/essay-grade';
 
-interface CallOpts {
+export interface CallOpts {
   role: Role;
   purpose: string;
   system: string;
@@ -34,7 +36,7 @@ interface CallOpts {
 /** 生物联网搜索时关闭深度思考（普通搜索，省 token） */
 const SEARCH_EXTRA = { thinking: { type: 'disabled' } };
 
-async function callJSON<T>(o: CallOpts, validate: (j: unknown) => T): Promise<{ value: T; sources: WebSource[] }> {
+export async function callJSON<T>(o: CallOpts, validate: (j: unknown) => T): Promise<{ value: T; sources: WebSource[] }> {
   const messages: ChatMessage[] = [
     { role: 'system', content: o.system },
     { role: 'user', content: o.user },
@@ -71,7 +73,7 @@ function mergeSources(cited: WebSourceRef[], searched: WebSourceRef[]): WebSourc
   return out.slice(0, 8);
 }
 
-async function img(b: Blob): Promise<ContentPart> {
+export async function img(b: Blob): Promise<ContentPart> {
   return { type: 'image_url', image_url: { url: await blobToDataURL(b) } };
 }
 
@@ -249,4 +251,27 @@ export async function makeVariant(
     }
   }
   return null;
+}
+
+// ---------------- Phase 2：作文 ----------------
+/** 手写作文转写（原样，不纠错）。几页图按顺序一次发 */
+export async function transcribeEssay(pages: Blob[], subject: '语文' | '英语', signal?: AbortSignal) {
+  const parts: ContentPart[] = [];
+  for (const b of pages) parts.push(await img(b));
+  const user = pages.length > 1 ? `共 ${pages.length} 页。${PE.USER}` : PE.USER;
+  return (
+    await callJSON(
+      { role: 'vision', purpose: subject === '语文' ? '作文·转写（语文）' : '作文·转写（英语）', system: subject === '语文' ? PE.SYSTEM_ZH : PE.SYSTEM_EN, user: [...parts, { type: 'text', text: user }], timeoutMs: 180000, signal },
+      vEssayText,
+    )
+  ).value;
+}
+
+export async function gradeEssay(task: '语文作文' | '应用文' | '读后续写', promptText: string, title: string, numberedText: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {}) {
+  return (
+    await callJSON(
+      { role: 'writing', purpose: `作文·批改（${task}）`, system: PG.system(task), user: PG.user(promptText, title, numberedText), timeoutMs: 240000, ...opts },
+      (j) => vEssayGrade(j, task !== '语文作文'),
+    )
+  ).value;
 }

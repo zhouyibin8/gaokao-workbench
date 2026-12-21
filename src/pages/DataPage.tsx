@@ -35,7 +35,7 @@ export default function DataPage() {
     return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
   })();
   const rows = useLive(() => db.usage.where('at').aboveOrEqual(mon0).toArray(), [mon0]);
-  const counts = useLive(async () => ({ m: await db.mistakes.count(), i: await db.images.count() }), []);
+  const counts = useLive(async () => ({ m: await db.mistakes.count(), i: await db.images.count(), v: await db.vocab.count(), e: await db.essays.count() }), []);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -58,7 +58,7 @@ export default function DataPage() {
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       }
-      setMsg(`已导出 ${counts.mistakes} 道错题、${counts.images} 张图片（不含 API Key）。存到「文件」或网盘里。`);
+      setMsg(`已导出 ${counts.mistakes} 道错题、${counts.vocab} 个单词、${counts.essays} 篇作文、${counts.images} 张图片（不含 API Key）。存到「文件」或网盘里。`);
     } catch (e) {
       setMsg(`导出失败：${(e as Error).message}`);
     } finally {
@@ -71,7 +71,7 @@ export default function DataPage() {
     try {
       const r = await importBackup(f);
       await reloadSettings();
-      setMsg(`已恢复 ${r.mistakes} 道错题、${r.images} 张图片。`);
+      setMsg(`已恢复 ${r.mistakes} 道错题、${r.vocab} 个单词、${r.essays} 篇作文、${r.images} 张图片。`);
     } catch (e) {
       setMsg(`导入失败：${(e as Error).message}`);
     } finally {
@@ -132,7 +132,7 @@ export default function DataPage() {
 
       <Card title="备份">
         <p className="muted small">
-          数据只存在这台 iPad 的浏览器里（{counts ? `${counts.m} 道错题、${counts.i} 张图片` : '…'}）。删除主屏幕图标或清除 Safari 数据会一起删掉，请定期导出。
+          数据只存在这台 iPad 的浏览器里（{counts ? `${counts.m} 道错题、${counts.v} 个单词、${counts.e} 篇作文、${counts.i} 张图片` : '…'}）。删除主屏幕图标或清除 Safari 数据会一起删掉，请定期导出。
         </p>
         <div className="row wrap">
           <button className="primary" disabled={busy} onClick={doExport}>
