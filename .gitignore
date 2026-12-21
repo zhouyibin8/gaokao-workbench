@@ -4,3 +4,4 @@ public/pdfjs
 .env*
 *.local
 test-results
+*.zip
