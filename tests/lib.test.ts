@@ -106,3 +106,19 @@ describe('per-role provider', () => {
     expect(md).not.toContain('secret');
   });
 });
+
+import { modelsForPlatform } from '../src/lib/settings';
+describe('DeepSeek defaults', () => {
+  it('prefills deepseek-flash, keeps manual model names, clears presets when leaving', () => {
+    const empty = { vision: '', reasoning: '', writing: '', fast: '' };
+    expect(modelsForPlatform(empty, 'deepseek')).toEqual({ vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' });
+    expect(modelsForPlatform({ ...empty, reasoning: 'deepseek-v4-pro' }, 'deepseek').reasoning).toBe('deepseek-v4-pro');
+    expect(modelsForPlatform(modelsForPlatform(empty, 'deepseek'), 'bailian').vision).toBe('');
+  });
+  it('turns thinking off except low-effort reasoning', () => {
+    const r = extraBodyForPlatform({ vision: '', reasoning: '', writing: '', fast: '' }, 'deepseek');
+    expect(JSON.parse(r.vision)).toEqual({ thinking: { type: 'disabled' } });
+    expect(JSON.parse(r.reasoning)).toEqual({ thinking: { type: 'enabled' }, reasoning_effort: 'low' });
+    expect(extraBodyForPlatform(r, 'bailian').reasoning).toBe('');
+  });
+});

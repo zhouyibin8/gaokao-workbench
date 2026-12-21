@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Card, Badge } from '../components';
 import { db } from '../lib/db';
-import { extraBodyForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Platform, type Role, type RoleProvider, type Settings } from '../lib/settings';
+import { extraBodyForPlatform, modelsForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Platform, type Role, type RoleProvider, type Settings } from '../lib/settings';
 
 function useUsage() {
   const [u, setU] = useState<{ today: number[]; month: number[] }>({ today: [0, 0, 0], month: [0, 0, 0] });
@@ -59,7 +59,7 @@ export default function SettingsPage() {
               <button
                 key={p}
                 className={draft.platform === p ? 'on' : ''}
-                onClick={() => set({ platform: p, baseURL: PLATFORM_PRESETS[p].baseURL || draft.baseURL, extraBody: extraBodyForPlatform(draft.extraBody, p) })}
+                onClick={() => set({ platform: p, baseURL: PLATFORM_PRESETS[p].baseURL || draft.baseURL, extraBody: extraBodyForPlatform(draft.extraBody, p), models: modelsForPlatform(draft.models, p) })}
               >
                 {PLATFORM_PRESETS[p].label}
               </button>
@@ -100,7 +100,7 @@ export default function SettingsPage() {
               浏览器直连
             </button>
           </div>
-          <small className="muted">「③ 连通性」页会两种都测，测完再定默认值。</small>
+          <small className="muted">DeepSeek 可以直连，部署在 GitHub Pages 这类纯静态网站也能用。只有当某个角色改用不允许跨域的平台（如百炼）时，才需要部署中转函数并切到「中转」。「③ 连通性」页会两种都测。</small>
         </div>
         <div className="field">
           <label htmlFor="relay">中转地址</label>
@@ -154,7 +154,7 @@ export default function SettingsPage() {
             </details>
           </div>
         ))}
-        <small className="muted">识别、写作、快速三个角色默认关闭深度思考：大部分任务用不着，能省下大量 token。如果「③ 连通性」报参数错误，清空对应的附加参数即可。</small>
+        <small className="muted">识别、写作、快速三个角色默认关闭深度思考，推理角色用低强度思考：大部分任务用不着深度思考，能省下大量 token。如果「③ 连通性」报参数错误，清空对应的附加参数即可。</small>
         <div className="field">
           <label htmlFor="timeout">超时（秒）</label>
           <input id="timeout" type="number" min={10} max={600} value={draft.timeoutMs / 1000} onChange={(e) => set({ timeoutMs: Math.max(10, Number(e.target.value) || 60) * 1000 })} style={{ width: 120 }} />

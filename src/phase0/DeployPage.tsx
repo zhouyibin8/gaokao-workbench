@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Badge, Card, ms } from '../components';
 import { db, requestPersist } from '../lib/db';
 import { probeRelay } from '../lib/llm';
+import { useSettings } from '../lib/settings';
 import { formatBytes } from '../lib/image';
 
 interface Env {
@@ -68,6 +69,7 @@ async function collect(): Promise<Env> {
 }
 
 export default function DeployPage() {
+  const settings = useSettings();
   const [env, setEnv] = useState<Env | null>(null);
   const [saved, setSaved] = useState(false);
   const refresh = () => collect().then(setEnv);
@@ -126,7 +128,7 @@ export default function DeployPage() {
               <tr><td>存储空间</td><td>{env.quota}</td></tr>
               <tr><td>本地数据库读写</td><td>{ok(env.idbRoundtrip, '正常', '失败')}</td></tr>
               <tr><td>页面加载</td><td>{ms(env.loadMs)}</td></tr>
-              <tr><td>中转函数</td><td>{env.relayPing.ok ? <Badge tone="ok">可达 {ms(env.relayPing.ms)}</Badge> : <Badge tone="bad">不可达 {env.relayPing.status || ''}</Badge>} {env.relayPing.error && <small className="muted">{env.relayPing.error}</small>}</td></tr>
+              <tr><td>中转函数</td><td>{env.relayPing.ok ? <Badge tone="ok">可达 {ms(env.relayPing.ms)}</Badge> : settings?.transport === 'direct' ? <Badge>未部署（当前是直连，不需要）</Badge> : <Badge tone="bad">不可达 {env.relayPing.status || ''}</Badge>} {env.relayPing.error && <small className="muted">{env.relayPing.error}</small>}</td></tr>
               <tr><td>浏览器标识</td><td className="note small">{env.ua}</td></tr>
             </tbody>
           </table>

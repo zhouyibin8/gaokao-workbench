@@ -41,15 +41,28 @@ export interface Settings {
  * 关闭深度思考的参数（省 token）。识别、查词、批改大多不需要深度思考，
  * 默认对 vision / fast / writing 关闭；reasoning 保持模型默认。
  */
-export interface PlatformPreset { label: string; baseURL: string; console: string; note: string; noThinking: string }
+export interface PlatformPreset {
+  label: string;
+  baseURL: string;
+  console: string;
+  note: string;
+  /** 关闭深度思考的附加参数（vision / writing / fast 用） */
+  noThinking: string;
+  /** reasoning 角色的附加参数（例如降低思考强度省 token） */
+  reasoningExtra?: string;
+  /** 选择该平台时预填的模型名 */
+  defaultModels?: Partial<Record<Role, string>>;
+}
 
 export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
   deepseek: {
     label: 'DeepSeek',
     baseURL: 'https://api.deepseek.com',
     console: 'https://platform.deepseek.com/',
-    note: '模型名以 DeepSeek 开放平台文档为准。DeepSeek 用模型名区分是否深度思考：识别、写作、快速三个角色请填不思考的模型。识别（vision）必须填支持图片输入的模型；如果手写识别效果不好，可以让识别角色单独改用其他平台。DeepSeek 自动缓存重复的提示词前缀，命中部分更便宜。',
-    noThinking: '',
+    note: '已按 DeepSeek 文档（2026-12）预填：四个角色都用 deepseek-flash（支持图片，最便宜）。它默认会深度思考，所以识别、写作、快速三个角色关闭思考；推理角色用低强度思考。解题效果不够时，可把推理改成 deepseek-v4-pro（不支持图片）或把 reasoning_effort 改成 high。DeepSeek 允许浏览器直连，不需要中转；重复的提示词前缀会自动缓存，命中部分便宜很多。',
+    noThinking: '{"thinking":{"type":"disabled"}}',
+    reasoningExtra: '{"thinking":{"type":"enabled"},"reasoning_effort":"low"}',
+    defaultModels: { vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' },
   },
   ark: {
     label: '火山方舟（豆包）',
@@ -72,11 +85,25 @@ export const NO_THINKING_ROLES: Role[] = ['vision', 'writing', 'fast'];
 
 /** 切换平台时更新附加参数：只替换空值或其他平台的预设值，不覆盖手动改过的 */
 export function extraBodyForPlatform(cur: Record<Role, string>, platform: Platform): Record<Role, string> {
-  const presets = new Set(Object.values(PLATFORM_PRESETS).map((p) => p.noThinking).filter(Boolean));
+  const presets = new Set(Object.values(PLATFORM_PRESETS).flatMap((p) => [p.noThinking, p.reasoningExtra || '']).filter(Boolean));
   const next = { ...cur };
   for (const r of NO_THINKING_ROLES) {
     const v = (cur[r] || '').trim();
     if (!v || presets.has(v)) next[r] = PLATFORM_PRESETS[platform].noThinking;
+  }
+  const rv = (cur.reasoning || '').trim();
+  if (!rv || presets.has(rv)) next.reasoning = PLATFORM_PRESETS[platform].reasoningExtra || '';
+  return next;
+}
+
+/** 切换平台时预填模型名：只替换空值或其他平台的预设模型名 */
+export function modelsForPlatform(cur: Record<Role, string>, platform: Platform): Record<Role, string> {
+  const presets = new Set(Object.values(PLATFORM_PRESETS).flatMap((p) => Object.values(p.defaultModels || {})));
+  const next = { ...cur };
+  for (const r of Object.keys(next) as Role[]) {
+    const v = (cur[r] || '').trim();
+    const d = PLATFORM_PRESETS[platform].defaultModels?.[r];
+    if (!v || presets.has(v)) next[r] = d || (presets.has(v) ? '' : v);
   }
   return next;
 }
@@ -85,7 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   apiKey: '',
   platform: 'deepseek',
   baseURL: PLATFORM_PRESETS.deepseek.baseURL,
-  transport: 'relay',
+  transport: 'direct', // DeepSeek 允许浏览器直连；改用不允许跨域的平台时再切到中转
   relayURL: '/api/llm',
   models: { vision: '', reasoning: '', writing: '', fast: '' },
   roleProviders: {},
@@ -112,7 +139,10 @@ export async function loadSettings(): Promise<Settings> {
     extraBody: { ...DEFAULT_SETTINGS.extraBody, ...(stored.extraBody || {}) },
     roleProviders: { ...(stored.roleProviders || {}) },
   };
-  if (!row) cache.extraBody = extraBodyForPlatform(cache.extraBody, cache.platform);
+  if (!row) {
+    cache.extraBody = extraBodyForPlatform(cache.extraBody, cache.platform);
+    cache.models = modelsForPlatform(cache.models, cache.platform);
+  }
   return cache;
 }
 

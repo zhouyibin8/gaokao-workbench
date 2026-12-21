@@ -31,13 +31,23 @@ npm run dev
 ALLOWED_UPSTREAMS=127.0.0.1 ALLOW_HTTP_UPSTREAM=1 npm run dev
 ```
 
-## 部署（二选一，Phase 0 第 4 项要实测）
+## 部署
 
-构建命令 `npm run build`，输出目录 `dist`。应用用 hash 路由，不需要配置 SPA 回退。
+### 方式一：GitHub Pages（推荐，最简单）
 
-**腾讯云 EdgeOne Pages**：把仓库导入 EdgeOne Pages，框架选 Vite（或者手动填上面的构建命令和输出目录）。`edge-functions/api/llm.js` 会自动成为 `/api/llm`。
+DeepSeek 允许浏览器直接调用，所以不需要中转函数，纯静态网站就够了。
 
-**阿里云 ESA 函数和 Pages**：仓库根目录的 `esa.jsonc` 已经配好入口（`relay/esa-entry.js`）和静态目录（`dist`）。
+1. 仓库 Settings → Pages → Build and deployment → Source 选「**GitHub Actions**」。
+2. 之后每次推送到 `main`，`.github/workflows/pages.yml` 会自动测试、构建并发布到 `https://<用户名>.github.io/gaokao-workbench/`。
+3. 注意：**私有仓库**用 GitHub Pages 需要付费的 GitHub Pro；免费账号要把仓库设为公开。代码里不含 API Key（Key 只存在 iPad 上），公开是安全的。
+4. github.io 在大陆有时慢或打不开，一定要让学生在江西用 iPad 实测（Phase 0 第 ① 步）。
+
+### 方式二：EdgeOne Pages / 阿里云 ESA（需要中转时）
+
+只有当某个角色改用不允许浏览器直连的平台（例如百炼）时才需要。构建命令 `npm run build`，输出目录 `dist`。
+
+- **腾讯云 EdgeOne Pages**：导入仓库即可，`edge-functions/api/llm.js` 会自动成为 `/api/llm`。
+- **阿里云 ESA 函数和 Pages**：仓库根目录的 `esa.jsonc` 已配好入口和静态目录。
 
 中转函数的环境变量（都可以不填）：
 
@@ -53,8 +63,8 @@ ALLOWED_UPSTREAMS=127.0.0.1 ALLOW_HTTP_UPSTREAM=1 npm run dev
 1. 在 DeepSeek 开放平台创建 API Key，充值时只充少量金额（DeepSeek 是预付费，余额就是上限）。如果识别改用其他平台，同样设好消费上限。
 2. 部署，把网址发给学生。
 3. 学生在 iPad 上：打开「① 部署与设备」→ 记录；添加到主屏幕，从图标打开 → 再记录一次。
-4. 「② 设置」填 Key、四个角色的模型名（识别要填支持图片的模型）。
-5. 「③ 连通性」点「开始测试」，再点「探测」。
+4. 「② 设置」只需要填 Key：平台、模型（deepseek-flash）、关闭思考的参数都已预填好，保存即可。
+5. 「③ 连通性」点「开始测试」。部署在 GitHub Pages 时「中转」那一半会失败，这是正常的；「探测」也不用点。
 6. 「④ 识别效果」四类各 3 个样本。强烈建议填参考文本（逐字照抄原稿，包括错别字），这样会自动算字符错误率，还能看出模型有没有偷偷改掉学生的错误。
 7. 「⑤ 课本 PDF 体检」选生物必修1；如果是扫描版，再跑一页 OCR 估算 token 量。
 8. 「⑥ 汇总报告」→ 复制，发给 Claude Code。

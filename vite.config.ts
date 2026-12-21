@@ -43,6 +43,8 @@ async function relayMiddleware(req: IncomingMessage, res: ServerResponse) {
 }
 
 export default defineConfig({
+  // 相对路径：同一份构建既能放在域名根目录，也能放在 GitHub Pages 的 /gaokao-workbench/ 子路径下
+  base: './',
   plugins: [
     react(),
     devRelay(),

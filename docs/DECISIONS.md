@@ -37,10 +37,19 @@
 2. 数学网课的课程/老师名称。
 3. 数学课程表有「是否完成 / 打卡日期」两列：要不要在应用里做网课打卡？（目前没有导入打卡数据。）
 
-## 2026-12-21 API 平台：DeepSeek
+## 2026-12-21 API 平台：DeepSeek（已按官方文档核实）
 
-- 主平台默认 DeepSeek（`https://api.deepseek.com`），中转白名单已加入 `api.deepseek.com`。
-- 模型名不写死，由 Berry 按 DeepSeek 开放平台文档填写。DeepSeek 用模型名区分是否深度思考，所以识别/写作/快速三个角色填不思考的模型即可，不需要附加参数。
-- 识别（vision）需要支持图片输入的模型。DeepSeek 的视觉模型据报道仍是实验版，中文手写识别效果要靠 Phase 0 实测；
-  因此设置页支持**每个角色单独指定平台**（例如识别改用百炼或方舟的视觉模型，单独填 Key），其他角色仍走 DeepSeek。
-- DeepSeek 会自动缓存重复的提示词前缀，命中部分价格低很多。所以 system prompt 保持固定、放在最前面，图片和题目放在后面。用量记录里会记下缓存命中的 token 数。
+来源：api-docs.deepseek.com 的 Models & Pricing、Thinking Mode、Vision 三页（2026-12-21 读取）。
+
+- baseURL `https://api.deepseek.com`。当前模型：`deepseek-flash`（支持图片，最便宜）和 `deepseek-v4-pro`（不支持图片）。
+  旧名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 仍可用，但都由 flash 模型服务。
+- **深度思考默认开启**，用 `{"thinking":{"type":"disabled"}}` 关闭；`reasoning_effort` 可选 low / high / max。
+  默认配置：四个角色都用 `deepseek-flash`；识别、写作、快速关闭思考；推理用 `{"thinking":{"type":"enabled"},"reasoning_effort":"low"}`。
+  解题效果不够时，把推理改成 `deepseek-v4-pro` 或 `reasoning_effort: high`。
+- 图片用标准 `image_url` + base64 data URL，请求体上限 48 MiB；`detail: "low"` 会缩到 512×512（手写识别不要用）。
+- 价格（每百万 token，flash，非高峰）：输入缓存命中 $0.003、未命中 $0.15，输出 $0.6；高峰时段（UTC 工作日 01–04、06–10 点，即北京时间 9–12、14–18 点）翻倍。
+- **CORS**：实测 `api.deepseek.com` 对任意来源返回 `access-control-allow-origin`，浏览器可以直连。
+  所以 transport 默认改为「直连」，部署可以用 GitHub Pages 这类纯静态托管，不需要中转函数。
+  中转函数保留，只在某个角色改用不允许跨域的平台（如百炼）时使用。
+- 每个角色仍可单独指定平台和 Key（例如手写识别效果不好时，识别改用其他平台）。
+- DeepSeek 自动缓存重复的提示词前缀：system prompt 保持固定、放在最前面。用量记录里记下缓存命中的 token 数。

@@ -1,4 +1,5 @@
-// 本地模拟的 OpenAI 兼容接口（不带 CORS 头，模拟"平台不允许浏览器直连"）。
+// 本地模拟的 OpenAI 兼容接口。默认不带 CORS 头（模拟"平台不允许浏览器直连"）；
+// MOCK_CORS=1 时允许跨域（模拟 DeepSeek，可直连）。
 // 只用于开发自测：node scripts/mock-llm.mjs  → http://127.0.0.1:8787/v1/chat/completions
 import http from 'node:http';
 
@@ -24,6 +25,11 @@ function reply(body) {
 
 http
   .createServer(async (req, res) => {
+    if (process.env.MOCK_CORS === '1' && req.headers.origin) {
+      res.setHeader('access-control-allow-origin', req.headers.origin);
+      res.setHeader('access-control-allow-methods', 'POST');
+      res.setHeader('access-control-allow-headers', 'authorization,content-type');
+    }
     if (req.method === 'OPTIONS') {
       res.writeHead(204); // 故意不返回 Access-Control-Allow-*
       return res.end();
