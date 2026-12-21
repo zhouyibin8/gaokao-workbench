@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import katex from 'katex';
 import 'katex/contrib/mhchem';
-import { joinMath, splitMath, type Segment } from '../lib/mathtext';
+import { joinMath, roomyLatex, splitMath, type Segment } from '../lib/mathtext';
 import MathField from './MathField';
 
 const ZW = '\u200B';
@@ -15,7 +15,7 @@ function esc(s: string): string {
 }
 
 function mathHTML(latex: string, display: boolean): string {
-  const html = katex.renderToString(latex || '\\square', { throwOnError: false, strict: false, displayMode: false });
+  const html = katex.renderToString(display ? latex || '\\square' : roomyLatex(latex || '\\square'), { throwOnError: false, strict: false, displayMode: false });
   return `<span class="mt-math${display ? ' mt-display' : ''}" contenteditable="false" data-latex="${esc(latex).replace(/"/g, '&quot;')}" data-display="${display ? 1 : 0}">${html}</span>`;
 }
 

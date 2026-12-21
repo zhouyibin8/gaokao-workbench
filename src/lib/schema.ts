@@ -128,10 +128,13 @@ export interface EntryDiagnosisOut extends DiagnosisOut {
   tag: { nodes: number[]; type: number | null; difficulty: number | null };
   outcome: Outcome | null;
   answer: string;
+  /** 学生选的选项字母（大写、排序、去重） */
+  mine: string[];
 }
 export function vEntryDiagnosis(j: unknown, nodeCount: number, typeCount: number): EntryDiagnosisOut {
   const d = vDiagnosis(j);
   const o = obj(j);
   const oc = str(o, 'outcome', false) as Outcome;
-  return { ...d, tag: vTag(j, nodeCount, typeCount), outcome: OUTCOMES.includes(oc) ? oc : null, answer: str(o, 'answer', false) };
+  const mine = [...new Set(str(o, 'mine', false).toUpperCase().replace(/[^A-H]/g, ''))].sort();
+  return { ...d, tag: vTag(j, nodeCount, typeCount), outcome: OUTCOMES.includes(oc) ? oc : null, answer: str(o, 'answer', false), mine };
 }

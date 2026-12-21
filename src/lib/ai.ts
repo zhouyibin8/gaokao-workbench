@@ -147,9 +147,9 @@ function diagnoseText(m: Mistake): string {
   return [
     `【题目】\n${stemText(m)}`,
     `【标准答案】\n${answerKeyText(m)}`,
-    `【学生解答】\n${m.myAnswerText?.trim() || '（见照片）'}`,
+    `【学生解答】\n${m.myChoice?.length ? `选了 ${m.myChoice.join('')}\n` : ''}${m.myAnswerText?.trim() || (m.myChoice?.length ? '' : '（见照片）')}`,
     `【结果】${m.outcome}`,
-    `【学生自己选的错因】${(m.reflection?.causeCodes || []).map(causeForPrompt).join('、') || '无'}；反思：${m.reflection?.nextTime || '无'}`,
+    `【学生自己选的错因】${(m.reflection?.causeCodes || []).map(causeForPrompt).join('、') || '无'}；学生的总结：${m.reflection?.nextTime || '无'}`,
   ].join('\n');
 }
 

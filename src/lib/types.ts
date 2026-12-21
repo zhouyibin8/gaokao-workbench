@@ -84,11 +84,14 @@ export interface Mistake {
   images: { photos: string[]; stem?: string; figures: string[]; mine?: string; key?: string; originals?: string[] };
   stem: { markdown: string; options?: string[] };
   myAnswerText?: string;
+  /** 选择题：我选的选项字母 */
+  myChoice?: string[];
   answerKey: { choice?: string[]; markdown?: string; status: '已录入' | '稍后补' };
   /** 课程目录节点 id（网课的课次/题型/模型） */
   nodeIds: string[];
   questionTypeId?: string;
   difficulty?: number;
+  /** nextTime：学生的一句话总结（可选，字段名沿用旧的） */
   reflection?: { causeCodes: string[]; nextTime: string; at: number };
   diagnosis?: Diagnosis;
   hintLevelViewed: 0 | 1 | 2 | 3;
@@ -98,7 +101,7 @@ export interface Mistake {
   reviews: Review[];
   variants: Variant[];
   /** 学生在录题时亲手改过的字段（AI 诊断回来不覆盖） */
-  touched?: ('outcome' | 'type' | 'nodes' | 'difficulty')[];
+  touched?: ('outcome' | 'type' | 'nodes' | 'difficulty' | 'mine')[];
   /** 变式题多次校验不一致，暂不出变式 */
   variantSkipped?: boolean;
 }

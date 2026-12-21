@@ -209,6 +209,13 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; min-hei
 .md p.subq { margin-top: 1.1em; padding-left: 2.2em; text-indent: -2.2em; }
 .md p.subq:first-child { margin-top: 0; }
 .md .katex { font-size: 1.08em; }
+/* 分式：全尺寸、左右留空、分数线加粗一点，上下不贴着别的行 */
+.md .katex .mfrac, .mt-math .katex .mfrac { padding: 0 0.12em; }
+.md .katex .mfrac .frac-line, .mt-math .katex .mfrac .frac-line { border-bottom-width: 0.06em; }
+.md p:has(.mfrac), .md li:has(.mfrac) { line-height: 2.5; }
+.opts li:has(.mfrac) { padding-top: 6px; padding-bottom: 6px; }
+.ok-text { color: var(--ok); }
+.bad-text { color: var(--bad); }
 .md .katex-display { margin: 0.6em 0 0.9em; padding: 4px 0; overflow-x: auto; overflow-y: hidden; }
 .md .katex-display > .katex { font-size: 1.15em; }
 .md ul, .md ol { margin: 0.3em 0 0.8em; padding-left: 1.6em; }
@@ -328,3 +335,15 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; min-hei
 .chip.custom { border-style: dashed; }
 .custom-cause { gap: 6px; }
 .custom-cause input { width: 220px; min-height: 36px; padding: 4px 10px; }
+
+/* 插图编辑（白笔、裁剪） */
+.imged-tools { gap: 8px; }
+.imged-tools .dot { display: inline-block; border-radius: 50%; background: #9aa09c; margin-right: 4px; vertical-align: middle; }
+.imged-wrap { display: flex; justify-content: center; background: repeating-conic-gradient(#e9e8e3 0 25%, #f6f5f1 0 50%) 0 0 / 20px 20px; border-radius: 12px; padding: 12px; }
+.imged-stage { position: relative; line-height: 0; }
+.imged-cv { display: block; max-width: 100%; max-height: 62vh; touch-action: none; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18); background: #fff; }
+.imged-cv.erase { cursor: crosshair; }
+.imged-cv.crop { cursor: cell; }
+.imged-box { position: absolute; border: 2px dashed var(--brand); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.imged-wrap { overflow: hidden; }
+.thumb .edit { display: block; width: 100%; min-height: 30px; margin-top: 4px; padding: 2px 6px; font-size: 13px; }

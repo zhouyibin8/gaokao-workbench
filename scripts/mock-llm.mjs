@@ -30,7 +30,7 @@ function reply(body) {
   if (sys.includes('标注。')) return JSON.stringify({ nodes: [3], type: 0, difficulty: 2 });
   if (sys.includes('诊断学生的题')) {
     const bio = sys.includes('生物硬规则');
-    const entry = sys.includes('outcome：') ? { nodes: [3], type: 0, difficulty: 2, outcome: '做错', answer: 'B' } : {};
+    const entry = sys.includes('outcome：') ? { nodes: [3], type: 0, difficulty: 2, outcome: '做错', answer: 'B', mine: 'C' } : {};
     return JSON.stringify({
       ...entry,
       error_step: '$a=g\\cos\\theta$',

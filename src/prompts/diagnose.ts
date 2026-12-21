@@ -1,13 +1,13 @@
 /**
  * @prompt diagnose
- * @version 3  （v2：录题时就可以诊断，预选结果、题型、课次、难度；v3：solution 排版规则 LAYOUT）
+ * @version 4  （v2：录题时就可以诊断，预选结果、题型、课次、难度；v3：solution 排版规则 LAYOUT；v4：录题时识别学生选的选项）
  * @role reasoning
  * 错题诊断 + 核心一句话。SPEC 4.3、第 11 节。生物追加 BIO_RULES 并开联网搜索。
  */
 import { BRIEF, JSON_ONLY, LAYOUT } from './common';
 import { BIO_RULES } from './bio-rules';
 import { TAG_RULES, lists } from './tag';
-export const VERSION = 3;
+export const VERSION = 4;
 
 export interface TagLists {
   nodeLines: string;
@@ -18,11 +18,11 @@ export function system(subject: string, causeList: string, tag?: TagLists): stri
   const extra = tag
     ? `7. 再标注：${TAG_RULES}
 8. outcome：根据照片上的做题痕迹判断结果：做错 / 不会做（基本没写）/ 蒙对（选对但过程不对或没过程）/ 好题（做对了、值得收藏）。
-9. answer：你算出的最终答案（选择题只写字母）。
+9. answer：你算出的最终答案（选择题只写字母）；mine：选择题学生选的字母（看痕迹，看不出为 ""）。
 `
     : '';
   const shape = tag
-    ? '{"error_step":"","cause_codes":[],"agrees":true,"reason":"","hints":["",""],"solution":"","suspect_answer_key":false,"core":"","nodes":[0],"type":0,"difficulty":3,"outcome":"做错","answer":""}'
+    ? '{"error_step":"","cause_codes":[],"agrees":true,"reason":"","hints":["",""],"solution":"","suspect_answer_key":false,"core":"","nodes":[0],"type":0,"difficulty":3,"outcome":"做错","answer":"","mine":""}'
     : '{"error_step":"","cause_codes":[],"agrees":true,"reason":"","hints":["",""],"solution":"","suspect_answer_key":false,"core":""}';
   return `你是高考${subject}老师，诊断学生的题。照片上有学生的做题痕迹时，以痕迹为准。${BRIEF}
 规则：

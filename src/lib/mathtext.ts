@@ -51,3 +51,38 @@ export function tidyMarkdown(text: string): string {
     .replace(/\n\n[ \t]+/g, '\n\n')
     .trim();
 }
+
+/**
+ * 行内分式放大：行内 \frac 默认是小号（挤在一行里看不清），改成 \dfrac 全尺寸；
+ * 指数、下标里的分式（如 e^{\frac{1}{2}x}）保持小号。只影响显示，不改存储。
+ */
+export function roomyLatex(latex: string): string {
+  let out = '';
+  const stack: boolean[] = []; // 每层花括号是否在上下标里
+  let pending = false; // 刚遇到 ^ 或 _，下一个记号是上下标
+  for (let i = 0; i < latex.length; i++) {
+    const ch = latex[i];
+    if (/\s/.test(ch)) {
+      out += ch;
+      continue;
+    }
+    const inScript = pending || stack.includes(true);
+    if (ch === '\\') {
+      const cmd = /^\\([a-zA-Z]+|.?)/.exec(latex.slice(i))![0];
+      out += cmd === '\\frac' && !inScript ? '\\dfrac' : cmd;
+      i += cmd.length - 1;
+      pending = false;
+      continue;
+    }
+    if (ch === '{') stack.push(inScript);
+    else if (ch === '}') stack.pop();
+    pending = ch === '^' || ch === '_';
+    out += ch;
+  }
+  return out;
+}
+
+/** Markdown 文本里所有行内公式做 roomyLatex */
+export function roomyMarkdown(text: string): string {
+  return joinMath(splitMath(text).map((s) => (s.type === 'math' && !s.display ? { ...s, value: roomyLatex(s.value) } : s)));
+}

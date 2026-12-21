@@ -4,7 +4,7 @@
  */
 import ReactMarkdown from 'react-markdown';
 import { useImageURL } from '../lib/mistakes';
-import { tidyMarkdown } from '../lib/mathtext';
+import { roomyMarkdown, tidyMarkdown } from '../lib/mathtext';
 import { P, rehypePlugins, remarkPlugins } from './mdConfig';
 
 const FIG_RE = /\[图\s*(\d+)\]/g;
@@ -16,7 +16,7 @@ function Figure({ id, n }: { id?: string; n: number }) {
 }
 
 export function FigMd({ text, figures = [], inline = false }: { text: string; figures?: string[]; inline?: boolean }) {
-  const md = (inline ? text : tidyMarkdown(text)).replace(FIG_RE, (_, n) => `![图${n}](fig:${n})`);
+  const md = roomyMarkdown(inline ? text : tidyMarkdown(text)).replace(FIG_RE, (_, n) => `![图${n}](fig:${n})`);
   return (
     <div className={inline ? 'md md-inline' : 'md'}>
       <ReactMarkdown

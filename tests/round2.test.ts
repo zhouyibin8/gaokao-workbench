@@ -55,3 +55,17 @@ describe('自定义错因', () => {
     expect(causesAgree([], ['K1'], true)).toBe(true);
   });
 });
+
+import { roomyLatex, roomyMarkdown } from '../src/lib/mathtext';
+describe('行内分式放大', () => {
+  it('行内 \\frac → \\dfrac，上下标里的不动', () => {
+    expect(roomyLatex('\\frac{1}{2}+x')).toBe('\\dfrac{1}{2}+x');
+    expect(roomyLatex('e^{\\frac{1}{2}x}+\\frac{a}{b}')).toBe('e^{\\frac{1}{2}x}+\\dfrac{a}{b}');
+    expect(roomyLatex('x_\\frac12')).toBe('x_\\frac12');
+    expect(roomyLatex('\\dfrac{1}{2}\\tfrac{1}{3}')).toBe('\\dfrac{1}{2}\\tfrac{1}{3}');
+    expect(roomyLatex('\\sqrt{\\frac{a}{b}}')).toBe('\\sqrt{\\dfrac{a}{b}}');
+  });
+  it('Markdown 里只改行内公式', () => {
+    expect(roomyMarkdown('设 $\\frac{1}{2}$\n\n$$\n\\frac{a}{b}\n$$')).toBe('设 $\\dfrac{1}{2}$\n\n$$\n\\frac{a}{b}\n$$');
+  });
+});

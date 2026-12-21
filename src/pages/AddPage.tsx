@@ -23,6 +23,7 @@ import QuestionView, { LETTERS } from '../ui/QuestionView';
 import NodePicker from '../ui/NodePicker';
 import TypePicker from '../ui/TypePicker';
 import PhotoCropper from '../ui/PhotoCropper';
+import ImageEditor from '../ui/ImageEditor';
 import MathText from '../ui/MathText';
 import AnswerInput, { type KeyResult } from '../ui/AnswerInput';
 
@@ -46,12 +47,17 @@ function normalize(d: { m: Mistake; boxes: unknown }): Draft {
   return { m: d.m, boxes: Array.from({ length: n }, (_, i) => raw[i] || freshBoxes()) };
 }
 
-function Thumb({ id, onRemove, label }: { id: string; onRemove?: () => void; label?: string }) {
+function Thumb({ id, onRemove, onEdit, label }: { id: string; onRemove?: () => void; onEdit?: () => void; label?: string }) {
   const url = useImageURL(id);
   return (
     <figure className="thumb">
-      {url && <img src={url} alt={label || ''} />}
+      {url && (onEdit ? <img src={url} alt={label || ''} onClick={onEdit} style={{ cursor: 'pointer' }} /> : <img src={url} alt={label || ''} />)}
       {label && <figcaption>{label}</figcaption>}
+      {onEdit && (
+        <button className="edit" onClick={onEdit}>
+          ✎ 擦除 / 裁剪
+        </button>
+      )}
       {onRemove && (
         <button className="x" onClick={onRemove} aria-label="删除">
           ×
@@ -95,6 +101,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   const [d, setD] = useState<Draft | null>(null);
   const [page, setPage] = useState(0);
   const [crop, setCrop] = useState<CropJob | null>(null);
+  const [imgEdit, setImgEdit] = useState<CropJob | null>(null);
   const [jobs, setJobs] = useState<Partial<Record<Job, string>>>({});
   const [errs, setErrs] = useState<Partial<Record<Job, string>>>({});
   const [editStem, setEditStem] = useState(false);
@@ -302,19 +309,31 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   };
 
   // ---------- 题干编辑 ----------
+  /** 选图 → 先自动变清楚 → 打开编辑（白笔擦除、裁剪）→ 插入 */
   const insertFigure = (files: File[]) =>
-    run('figure', '插入图片…', async () => {
-      for (const f of files) {
-        const b = await compressImage(f);
-        const fig = await cropBlob(b, FULL, { figure: true, keepColor: true, minEdge: 600 });
-        const id = await putImage(m.id, fig);
-        update((x) => {
-          const n = x.images.figures.length + 1;
-          const s = x.stem.markdown.trimEnd();
-          return { ...x, images: { ...x.images, figures: [...x.images.figures, id] }, stem: { ...x.stem, markdown: `${s}${s ? '\n\n' : ''}[图${n}]` } };
-        });
-      }
+    run('figure', '处理图片…', async () => {
+      const queue: Blob[] = [];
+      for (const f of files) queue.push(await cropBlob(await compressImage(f), FULL, { figure: true, keepColor: true, minEdge: 600 }));
+      setImgEdit({ queue, replace: undefined });
     });
+  const editFigure = async (i: number) => {
+    const b = await getImageBlob(m.images.figures[i]);
+    if (b) setImgEdit({ queue: [b], replace: i });
+  };
+  const imgEditDone = (blob: Blob) => {
+    const job = imgEdit!;
+    const rest = job.queue.slice(1);
+    setImgEdit(rest.length ? { queue: rest } : null);
+    run('figure', '保存图片…', async () => {
+      const id = await putImage(m.id, blob);
+      update((x) => {
+        if (job.replace !== undefined) return { ...x, images: { ...x.images, figures: x.images.figures.map((f, j) => (j === job.replace ? id : f)) } };
+        const n = x.images.figures.length + 1;
+        const s = x.stem.markdown.trimEnd();
+        return { ...x, images: { ...x.images, figures: [...x.images.figures, id] }, stem: { ...x.stem, markdown: `${s}${s ? '\n\n' : ''}[图${n}]` } };
+      });
+    });
+  };
   const removeFigure = (i: number) =>
     update((x) => {
       const figures = x.images.figures.filter((_, j) => j !== i);
@@ -335,6 +354,12 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
     cur.has(l) ? cur.delete(l) : cur.add(l);
     setChoice([...cur].sort());
   };
+  const toggleMine = (l: string) =>
+    update((x) => {
+      const cur = new Set(x.myChoice || []);
+      cur.has(l) ? cur.delete(l) : cur.add(l);
+      return touch('mine')({ ...x, myChoice: [...cur].sort() });
+    });
   const setKeyMd = (v: string) =>
     update((x) => ({ ...x, answerKey: { ...x.answerKey, markdown: v, status: v.trim() || x.answerKey.choice?.length ? '已录入' : '稍后补' } }));
   const letters = (ans: string) => {
@@ -592,13 +617,26 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         {m.images.figures.length > 0 && (
           <div className="thumbs" style={{ marginTop: 10 }}>
             {m.images.figures.map((id, i) => (
-              <Thumb key={id} id={id} label={`图${i + 1}`} onRemove={() => removeFigure(i)} />
+              <Thumb key={id} id={id} label={`图${i + 1}`} onRemove={() => removeFigure(i)} onEdit={() => editFigure(i)} />
             ))}
           </div>
         )}
       </Card>
 
       <Card title="③ 我的解答">
+        {m.stem.options && (
+          <div className="row wrap" style={{ marginBottom: 10 }}>
+            <span className="muted small">我选的</span>
+            <div className="seg wrap">
+              {m.stem.options.map((_, i) => (
+                <button key={i} className={m.myChoice?.includes(LETTERS[i]) ? 'on' : ''} onClick={() => toggleMine(LETTERS[i])}>
+                  {LETTERS[i]}
+                </button>
+              ))}
+            </div>
+            <AiMark show={ai('mine') && !!m.myChoice?.length} />
+          </div>
+        )}
         {m.images.mine && <Thumb id={m.images.mine} label="解答原图" onRemove={() => update((x) => ({ ...x, images: { ...x.images, mine: undefined } }))} />}
         <AnswerInput
           kind="mine"
@@ -705,6 +743,15 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         {!busy.length && entry.running && <span className="muted small">AI 诊断在后台进行，保存后会自动补上</span>}
       </div>
 
+      {imgEdit && (
+        <ImageEditor
+          key={`${imgEdit.queue.length}:${imgEdit.replace ?? 'new'}`}
+          src={imgEdit.queue[0]}
+          title={imgEdit.replace !== undefined ? `编辑图${imgEdit.replace + 1}` : imgEdit.queue.length > 1 ? `插入的图（还有 ${imgEdit.queue.length - 1} 张）` : '插入的图'}
+          onCancel={() => setImgEdit(imgEdit.queue.length > 1 ? { queue: imgEdit.queue.slice(1) } : null)}
+          onDone={imgEditDone}
+        />
+      )}
       {crop && (
         <PhotoCropper
           key={crop.queue.length}

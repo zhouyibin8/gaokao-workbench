@@ -75,15 +75,14 @@ function Reflection({ m }: { m: Mistake }) {
   const preset = !m.reflection && !!m.diagnosis?.atEntry && m.diagnosis.causeCodes.length > 0;
   const [codes, setCodes] = useState<string[]>(m.reflection?.causeCodes || (preset ? m.diagnosis!.causeCodes : []));
   const [recent, setRecent] = useState(recentCustomCauses);
-  const [a, setA] = useState('');
-  const [b, setB] = useState('');
+  const [summary, setSummary] = useState('');
   const toggle = (c: string) => setCodes((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length >= 2 ? [cur[1], c] : [...cur, c]));
   const good = m.outcome === '好题';
-  const ok = (good || codes.length > 0) && a.trim() && b.trim();
+  const ok = good || codes.length > 0;
   return (
     <Card title="① 先自己复盘">
       <p className="muted small">
-        {good ? '好题：错因可以不选，' : '选 1–2 个错因（每类最后可以「＋自定义」自己写），'}再写一句「下次看到 ___ 就想到 ___」。写完才能看 AI 的提示和解析。
+        {good ? '好题：错因可以不选，' : '选 1–2 个错因（每类最后可以「＋自定义」自己写），'}想写的话再用一句话总结（可以不写）。提交后才能看 AI 的提示和解析。
       </p>
       {preset && <p className="small"><Badge tone="info">AI 预选</Badge> 根据做题痕迹预选了错因，不对就点掉、换成你自己的判断。</p>}
       {causesFor(m.subject).map((g) => {
@@ -114,10 +113,15 @@ function Reflection({ m }: { m: Mistake }) {
         );
       })}
       <div className="row wrap" style={{ marginTop: 12 }}>
-        <span>下次看到</span>
-        <input value={a} onChange={(e) => setA(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
-        <span>就想到</span>
-        <input value={b} onChange={(e) => setB(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
+        <span className="muted">一句话总结（可选）</span>
+        <input
+          className="summary-input"
+          value={summary}
+          maxLength={80}
+          placeholder="比如：斜面题先分解重力"
+          onChange={(e) => setSummary(e.target.value)}
+          style={{ flex: 1, minWidth: 200 }}
+        />
       </div>
       <div className="row" style={{ marginTop: 12 }}>
         <button
@@ -127,7 +131,7 @@ function Reflection({ m }: { m: Mistake }) {
             rememberCustomCauses(codes);
             patchMistake(m.id, (x) => ({
               ...x,
-              reflection: { causeCodes: codes, nextTime: `下次看到${a.trim()}就想到${b.trim()}`, at: Date.now() },
+              reflection: { causeCodes: codes, nextTime: summary.trim(), at: Date.now() },
               // 录题时的诊断：等她自己判断完再算「一致 / 不一致」
               diagnosis: x.diagnosis ? { ...x.diagnosis, agreesWithStudent: causesAgree(x.diagnosis.causeCodes, codes, x.diagnosis.agreesWithStudent) } : x.diagnosis,
             }));
@@ -336,7 +340,12 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
 
       <div className="split">
         <Card title="我的解答">
-          {m.myAnswerText ? <FigMd text={m.myAnswerText} /> : <p className="muted">未作答</p>}
+          {m.myChoice?.length ? (
+            <p>
+              我选了：<b className={m.answerKey.choice?.length ? (m.answerKey.choice.join('') === m.myChoice.join('') ? 'ok-text' : 'bad-text') : ''}>{m.myChoice.join('')}</b>
+            </p>
+          ) : null}
+          {m.myAnswerText ? <FigMd text={m.myAnswerText} /> : !m.myChoice?.length && <p className="muted">未作答</p>}
           {m.images.mine && (
             <details>
               <summary>解答原图</summary>
@@ -369,7 +378,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
               </span>
             ))}
           </p>
-          <p>{m.reflection!.nextTime}</p>
+          {m.reflection!.nextTime && <p>{m.reflection!.nextTime}</p>}
           {m.status === '待复盘' && (
             <button className="ghost small" onClick={() => patchMistake(m.id, (x) => ({ ...x, reflection: undefined }))}>
               改错因
