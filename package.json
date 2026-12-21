@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "mock-llm": "node scripts/mock-llm.mjs",
-    "postinstall": "node scripts/copy-pdfjs-assets.mjs"
+    "postinstall": "node scripts/copy-pdfjs-assets.mjs",
+    "curriculum": "node scripts/build-curriculum.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",

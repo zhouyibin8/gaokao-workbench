@@ -120,3 +120,13 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; min-hei
 .progress > span { position: relative; padding: 0 12px; line-height: 32px; font-size: 14px; }
 .tbl td { overflow-wrap: anywhere; }
 .tbl .badge { white-space: normal; }
+.ctree { list-style: none; margin: 0; padding-left: 18px; }
+.ctree-h { margin: 18px 0 6px; }
+.ctree summary, .ctree .leaf { min-height: 40px; padding: 4px 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ink); font-size: 16px; border-bottom: 1px dashed var(--line); }
+.ctree .k-chapter, .ctree .k-term { font-weight: 700; }
+.ctree .k-type, .ctree .k-section { font-weight: 600; }
+.ctree summary { cursor: pointer; list-style: none; }
+.ctree summary::-webkit-details-marker { display: none; }
+.ctree summary::before { content: '▸'; color: var(--muted); width: 1em; flex: none; }
+.ctree details[open] > summary::before { content: '▾'; }
+.ctree .leaf { padding-left: calc(1em + 6px); }

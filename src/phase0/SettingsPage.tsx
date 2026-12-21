@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Card, Badge } from '../components';
 import { db } from '../lib/db';
-import { PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Settings } from '../lib/settings';
+import { extraBodyForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Settings } from '../lib/settings';
 
 function useUsage() {
   const [u, setU] = useState<{ today: number[]; month: number[] }>({ today: [0, 0, 0], month: [0, 0, 0] });
@@ -53,7 +53,7 @@ export default function SettingsPage() {
               <button
                 key={p}
                 className={draft.platform === p ? 'on' : ''}
-                onClick={() => set({ platform: p, baseURL: PLATFORM_PRESETS[p].baseURL || draft.baseURL })}
+                onClick={() => set({ platform: p, baseURL: PLATFORM_PRESETS[p].baseURL || draft.baseURL, extraBody: extraBodyForPlatform(draft.extraBody, p) })}
               >
                 {PLATFORM_PRESETS[p].label}
               </button>
@@ -117,8 +117,8 @@ export default function SettingsPage() {
               autoCorrect="off"
               spellCheck={false}
             />
-            <details>
-              <summary>附加参数（高级）</summary>
+            <details open={!!draft.extraBody[r.id]}>
+              <summary>附加参数{draft.extraBody[r.id] ? '（已关闭深度思考，省 token）' : '（高级）'}</summary>
               <textarea
                 rows={2}
                 value={draft.extraBody[r.id]}
@@ -129,6 +129,7 @@ export default function SettingsPage() {
             </details>
           </div>
         ))}
+        <small className="muted">识别、写作、快速三个角色默认关闭深度思考：大部分任务用不着，能省下大量 token。如果「③ 连通性」报参数错误，清空对应的附加参数即可。</small>
         <div className="field">
           <label htmlFor="timeout">超时（秒）</label>
           <input id="timeout" type="number" min={10} max={600} value={draft.timeoutMs / 1000} onChange={(e) => set({ timeoutMs: Math.max(10, Number(e.target.value) || 60) * 1000 })} style={{ width: 120 }} />

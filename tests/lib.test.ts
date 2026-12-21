@@ -74,3 +74,15 @@ describe('pdfAnalysis', () => {
     expect(r).toEqual({ offset: 8, support: 0.75, sampled: 4 });
   });
 });
+
+import { extraBodyForPlatform } from '../src/lib/settings';
+describe('extraBodyForPlatform', () => {
+  it('fills no-thinking presets but keeps manual edits and reasoning', () => {
+    const cur = { vision: '', reasoning: '', writing: '{"enable_thinking":false}', fast: '{"temperature":0.1}' };
+    const r = extraBodyForPlatform(cur, 'ark');
+    expect(r.vision).toBe('{"thinking":{"type":"disabled"}}');
+    expect(r.writing).toBe('{"thinking":{"type":"disabled"}}');
+    expect(r.fast).toBe('{"temperature":0.1}');
+    expect(r.reasoning).toBe('');
+  });
+});

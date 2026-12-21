@@ -1,0 +1,4071 @@
+{
+ "subject": "数学",
+ "generatedFrom": "data/curriculum/src/math.txt",
+ "nodes": [
+  {
+   "id": "ma.core",
+   "subject": "数学",
+   "parentId": null,
+   "depth": 1,
+   "kind": "course",
+   "name": "数学网课 · 重点必考册",
+   "order": 1
+  },
+  {
+   "id": "ma.core.func",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "函数",
+   "order": 1
+  },
+  {
+   "id": "ma.core.func.t01",
+   "subject": "数学",
+   "parentId": "ma.core.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：六大必会基本功",
+   "order": 1
+  },
+  {
+   "id": "ma.core.func.t01.b01",
+   "subject": "数学",
+   "parentId": "ma.core.func.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "基本功一：分式最值全搞定",
+   "order": 1
+  },
+  {
+   "id": "ma.core.func.t01.b02",
+   "subject": "数学",
+   "parentId": "ma.core.func.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "基本功二：解超越方程超越不等式",
+   "order": 2
+  },
+  {
+   "id": "ma.core.func.t01.b03",
+   "subject": "数学",
+   "parentId": "ma.core.func.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "基本功三：口算对称点",
+   "order": 3
+  },
+  {
+   "id": "ma.core.func.t01.b04",
+   "subject": "数学",
+   "parentId": "ma.core.func.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "基本功四：曲线关于直线对称曲线的求法",
+   "order": 4
+  },
+  {
+   "id": "ma.core.func.t01.b05",
+   "subject": "数学",
+   "parentId": "ma.core.func.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "基本功五：三次函数分解因式及穿针引线法",
+   "order": 5
+  },
+  {
+   "id": "ma.core.func.t01.b06",
+   "subject": "数学",
+   "parentId": "ma.core.func.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "基本功六：二次方程根的分布",
+   "order": 6
+  },
+  {
+   "id": "ma.core.func.t02",
+   "subject": "数学",
+   "parentId": "ma.core.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：奇偶性相关模型",
+   "order": 2
+  },
+  {
+   "id": "ma.core.func.t02.m01",
+   "subject": "数学",
+   "parentId": "ma.core.func.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：给定含参函数奇偶性，求参数",
+   "order": 1
+  },
+  {
+   "id": "ma.core.func.t02.m02",
+   "subject": "数学",
+   "parentId": "ma.core.func.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：给奇（偶）函数一半的表达式，求另一半",
+   "order": 2
+  },
+  {
+   "id": "ma.core.func.t02.m03",
+   "subject": "数学",
+   "parentId": "ma.core.func.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：奇函数+常数模型",
+   "order": 3
+  },
+  {
+   "id": "ma.core.func.t02.m04",
+   "subject": "数学",
+   "parentId": "ma.core.func.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：复合函数奇偶性",
+   "order": 4
+  },
+  {
+   "id": "ma.core.func.t03",
+   "subject": "数学",
+   "parentId": "ma.core.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：函数的图像",
+   "order": 3
+  },
+  {
+   "id": "ma.core.func.t03.m01",
+   "subject": "数学",
+   "parentId": "ma.core.func.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：图像识别问题（含高中常见奇偶函数总结）",
+   "order": 1
+  },
+  {
+   "id": "ma.core.func.t03.m02",
+   "subject": "数学",
+   "parentId": "ma.core.func.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：图像交点问题",
+   "order": 2
+  },
+  {
+   "id": "ma.core.func.t03.m03",
+   "subject": "数学",
+   "parentId": "ma.core.func.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：f(|x|)与|f(x)|",
+   "order": 3
+  },
+  {
+   "id": "ma.core.func.t03.m04",
+   "subject": "数学",
+   "parentId": "ma.core.func.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：两函数相乘定号模型",
+   "order": 4
+  },
+  {
+   "id": "ma.core.func.t03.m05",
+   "subject": "数学",
+   "parentId": "ma.core.func.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型五：轴对称函数有唯一零点",
+   "order": 5
+  },
+  {
+   "id": "ma.core.func.t04",
+   "subject": "数学",
+   "parentId": "ma.core.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：比大小问题",
+   "order": 4
+  },
+  {
+   "id": "ma.core.func.t05",
+   "subject": "数学",
+   "parentId": "ma.core.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：双字母函数问题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.func.t05.m01",
+   "subject": "数学",
+   "parentId": "ma.core.func.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：自对称函数",
+   "order": 1
+  },
+  {
+   "id": "ma.core.func.t05.m02",
+   "subject": "数学",
+   "parentId": "ma.core.func.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：基础同构",
+   "order": 2
+  },
+  {
+   "id": "ma.core.func.t06",
+   "subject": "数学",
+   "parentId": "ma.core.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：抽象函数",
+   "order": 6
+  },
+  {
+   "id": "ma.core.func.t06.m01",
+   "subject": "数学",
+   "parentId": "ma.core.func.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：对称性周期性口诀",
+   "order": 1
+  },
+  {
+   "id": "ma.core.func.t06.m02",
+   "subject": "数学",
+   "parentId": "ma.core.func.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：特殊函数秒杀抽象函数难题",
+   "order": 2
+  },
+  {
+   "id": "ma.core.func.t07",
+   "subject": "数学",
+   "parentId": "ma.core.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：超绝小技巧之口算函数对称中心",
+   "order": 7
+  },
+  {
+   "id": "ma.core.deriv",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "导数",
+   "order": 2
+  },
+  {
+   "id": "ma.core.deriv.t01",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：导数基础",
+   "order": 1
+  },
+  {
+   "id": "ma.core.deriv.t01.m01",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：切线问题全搞定",
+   "order": 1
+  },
+  {
+   "id": "ma.core.deriv.t01.m02",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：三次函数相关",
+   "order": 2
+  },
+  {
+   "id": "ma.core.deriv.t01.m03",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：奇、偶函数的导数及其推广",
+   "order": 3
+  },
+  {
+   "id": "ma.core.deriv.t01.m04",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：求函数表达式",
+   "order": 4
+  },
+  {
+   "id": "ma.core.deriv.t01.m05",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型五：导数必会图像",
+   "order": 5
+  },
+  {
+   "id": "ma.core.deriv.t02",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：讨论单调性",
+   "order": 2
+  },
+  {
+   "id": "ma.core.deriv.t03",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：极值与最值问题(直播讲)",
+   "order": 3,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.deriv.t04",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：零点问题（直播讲）",
+   "order": 4,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.deriv.t05",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：导数证明题（直播讲）",
+   "order": 5,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.deriv.t05.m01",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：无参证明题（含放缩法）",
+   "order": 1
+  },
+  {
+   "id": "ma.core.deriv.t05.m02",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：含参证明题（含放缩法）",
+   "order": 2
+  },
+  {
+   "id": "ma.core.deriv.t05.m03",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：数列求和类证明",
+   "order": 3
+  },
+  {
+   "id": "ma.core.deriv.t06",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：含参恒成立问题（直播讲）",
+   "order": 6,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.deriv.t06.m01",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：分析法和分参法",
+   "order": 1
+  },
+  {
+   "id": "ma.core.deriv.t06.m02",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：端点效应+必要性探路",
+   "order": 2
+  },
+  {
+   "id": "ma.core.deriv.t06.m03",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：虚设零点/隐零点",
+   "order": 3
+  },
+  {
+   "id": "ma.core.deriv.t07",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：同构（直播讲）",
+   "order": 7,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.deriv.t07.m01",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t07",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：简单的构造同型函数",
+   "order": 1
+  },
+  {
+   "id": "ma.core.deriv.t07.m02",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t07",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：指对同构",
+   "order": 2
+  },
+  {
+   "id": "ma.core.deriv.t08",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：常考双变量问题（直播讲）",
+   "order": 8,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.deriv.t08.m01",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t08",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：双变量问题之极值点偏移",
+   "order": 1
+  },
+  {
+   "id": "ma.core.deriv.t08.m02",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t08",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：双变量问题之双变量为极值点",
+   "order": 2
+  },
+  {
+   "id": "ma.core.deriv.t08.m03",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t08",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：双变量问题之同构类",
+   "order": 3
+  },
+  {
+   "id": "ma.core.deriv.t09",
+   "subject": "数学",
+   "parentId": "ma.core.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：导数大题中的处理技巧(直播讲)",
+   "order": 9,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.deriv.t09.m01",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t09",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：含指数的处理技巧",
+   "order": 1
+  },
+  {
+   "id": "ma.core.deriv.t09.m02",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t09",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：含对数的处理技巧",
+   "order": 2
+  },
+  {
+   "id": "ma.core.deriv.t09.m03",
+   "subject": "数学",
+   "parentId": "ma.core.deriv.t09",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：画草图辅助法",
+   "order": 3
+  },
+  {
+   "id": "ma.core.trig",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "三角函数",
+   "order": 3
+  },
+  {
+   "id": "ma.core.trig.t01",
+   "subject": "数学",
+   "parentId": "ma.core.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：三角函数求值问题",
+   "order": 1
+  },
+  {
+   "id": "ma.core.trig.t01.m01",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：常见的三角函数+直角三角形法秒求三角函数",
+   "order": 1
+  },
+  {
+   "id": "ma.core.trig.t01.m02",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：化切求值",
+   "order": 2
+  },
+  {
+   "id": "ma.core.trig.t01.m03",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：给某角的三角函数值，求另一个角",
+   "order": 3
+  },
+  {
+   "id": "ma.core.trig.t01.m04",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：两角和差的弦与正切乘除的关系",
+   "order": 4
+  },
+  {
+   "id": "ma.core.trig.t01.m05",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型五：诱导公式+两角和差三角函数公式",
+   "order": 5
+  },
+  {
+   "id": "ma.core.trig.t01.m06",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型六：三角函数的三角恋",
+   "order": 6
+  },
+  {
+   "id": "ma.core.trig.t02",
+   "subject": "数学",
+   "parentId": "ma.core.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：三角函数的图像",
+   "order": 2
+  },
+  {
+   "id": "ma.core.trig.t02.m01",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：看图求解析式",
+   "order": 1
+  },
+  {
+   "id": "ma.core.trig.t02.m02",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：三角函数平移全搞定",
+   "order": 2
+  },
+  {
+   "id": "ma.core.trig.t02.m03",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：左定右动问题",
+   "order": 3
+  },
+  {
+   "id": "ma.core.trig.t03",
+   "subject": "数学",
+   "parentId": "ma.core.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：三角函数求最值求范围问题",
+   "order": 3
+  },
+  {
+   "id": "ma.core.trig.t03.m01",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：求齐次三角函数比值的范围（含万能公式）",
+   "order": 1
+  },
+  {
+   "id": "ma.core.trig.t03.m02",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：求齐次三角函数和或差的范围",
+   "order": 2
+  },
+  {
+   "id": "ma.core.trig.t03.m03",
+   "subject": "数学",
+   "parentId": "ma.core.trig.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：求非齐次三角函数和或差的范围",
+   "order": 3
+  },
+  {
+   "id": "ma.core.trig.t04",
+   "subject": "数学",
+   "parentId": "ma.core.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：巧记积化和差和差化积",
+   "order": 4
+  },
+  {
+   "id": "ma.core.tri",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "解三角形",
+   "order": 4
+  },
+  {
+   "id": "ma.core.tri.t01",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：小题经典考法",
+   "order": 1
+  },
+  {
+   "id": "ma.core.tri.t02",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：a A类问题",
+   "order": 2
+  },
+  {
+   "id": "ma.core.tri.t02.m01",
+   "subject": "数学",
+   "parentId": "ma.core.tri.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：一条边和所对角已知,求面积的最大值",
+   "order": 1
+  },
+  {
+   "id": "ma.core.tri.t02.m02",
+   "subject": "数学",
+   "parentId": "ma.core.tri.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：一边及对角已知，另两条边的线性组合或乘积的最值问题",
+   "order": 2
+  },
+  {
+   "id": "ma.core.tri.t03",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：知一角及另两角三角函数的线性关系，解三角形",
+   "order": 3
+  },
+  {
+   "id": "ma.core.tri.t04",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：三大定理",
+   "order": 4
+  },
+  {
+   "id": "ma.core.tri.t04.m01",
+   "subject": "数学",
+   "parentId": "ma.core.tri.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：凉弦定理",
+   "order": 1
+  },
+  {
+   "id": "ma.core.tri.t04.m02",
+   "subject": "数学",
+   "parentId": "ma.core.tri.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：角分线定理",
+   "order": 2
+  },
+  {
+   "id": "ma.core.tri.t04.m03",
+   "subject": "数学",
+   "parentId": "ma.core.tri.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：中线定理",
+   "order": 3
+  },
+  {
+   "id": "ma.core.tri.t05",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：两角三角函数相等解角的关系",
+   "order": 5
+  },
+  {
+   "id": "ma.core.tri.t06",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：解三角形中的处理技巧",
+   "order": 6
+  },
+  {
+   "id": "ma.core.tri.t06.m01",
+   "subject": "数学",
+   "parentId": "ma.core.tri.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：几何法秒解解三角形大题",
+   "order": 1
+  },
+  {
+   "id": "ma.core.tri.t06.m02",
+   "subject": "数学",
+   "parentId": "ma.core.tri.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：巧用常数",
+   "order": 2
+  },
+  {
+   "id": "ma.core.tri.t07",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：锐角三角形问题处理通法",
+   "order": 7
+  },
+  {
+   "id": "ma.core.tri.t08",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：图形中的解三角形问题",
+   "order": 8
+  },
+  {
+   "id": "ma.core.tri.t09",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：A=2B的经典翻译",
+   "order": 9
+  },
+  {
+   "id": "ma.core.tri.t10",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：阿波罗尼斯圆",
+   "order": 10
+  },
+  {
+   "id": "ma.core.tri.t11",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：给角分线长度和角，求邻边线性组合的最值",
+   "order": 11
+  },
+  {
+   "id": "ma.core.tri.t12",
+   "subject": "数学",
+   "parentId": "ma.core.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：判断三角形解的个数",
+   "order": 12
+  },
+  {
+   "id": "ma.core.seq",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "数列",
+   "order": 5
+  },
+  {
+   "id": "ma.core.seq.t01",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：数列秒杀技巧",
+   "order": 1
+  },
+  {
+   "id": "ma.core.seq.t02",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：数列求和",
+   "order": 2
+  },
+  {
+   "id": "ma.core.seq.t02.m01",
+   "subject": "数学",
+   "parentId": "ma.core.seq.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：裂项相消",
+   "order": 1
+  },
+  {
+   "id": "ma.core.seq.t02.m02",
+   "subject": "数学",
+   "parentId": "ma.core.seq.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：错位相减及口算错位相减",
+   "order": 2
+  },
+  {
+   "id": "ma.core.seq.t02.m03",
+   "subject": "数学",
+   "parentId": "ma.core.seq.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：等差数列绝对值求和通法",
+   "order": 3
+  },
+  {
+   "id": "ma.core.seq.t02.m04",
+   "subject": "数学",
+   "parentId": "ma.core.seq.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：等差数列与周期数列乘积求和",
+   "order": 4
+  },
+  {
+   "id": "ma.core.seq.t03",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：常见递推式的处理方法",
+   "order": 3
+  },
+  {
+   "id": "ma.core.seq.t03.m01",
+   "subject": "数学",
+   "parentId": "ma.core.seq.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：a_{n+1}-a_n=f(n)类及a_{n+1}=pa_n+q或a_{n+1}=pa_n+f(n)",
+   "order": 1
+  },
+  {
+   "id": "ma.core.seq.t03.m02",
+   "subject": "数学",
+   "parentId": "ma.core.seq.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：累乘法",
+   "order": 2
+  },
+  {
+   "id": "ma.core.seq.t03.m03",
+   "subject": "数学",
+   "parentId": "ma.core.seq.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：一种常见的给递推式的方法",
+   "order": 3
+  },
+  {
+   "id": "ma.core.seq.t03.m04",
+   "subject": "数学",
+   "parentId": "ma.core.seq.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：取倒类",
+   "order": 4
+  },
+  {
+   "id": "ma.core.seq.t04",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：证明一个新数列是等差或等比数列通用模板",
+   "order": 4
+  },
+  {
+   "id": "ma.core.seq.t05",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：a_n和S_n相互转化",
+   "order": 5
+  },
+  {
+   "id": "ma.core.seq.t06",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：数列与函数",
+   "order": 6
+  },
+  {
+   "id": "ma.core.seq.t07",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：构造同型递推式",
+   "order": 7
+  },
+  {
+   "id": "ma.core.seq.t08",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：判断一个一般数列的增减性/求一般数列的最值",
+   "order": 8
+  },
+  {
+   "id": "ma.core.seq.t09",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：数列的前n项积",
+   "order": 9
+  },
+  {
+   "id": "ma.core.seq.t10",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：隔项等比（等差）数列",
+   "order": 10
+  },
+  {
+   "id": "ma.core.seq.t11",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：分奇偶的数列",
+   "order": 11
+  },
+  {
+   "id": "ma.core.seq.t12",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：方程组的思想",
+   "order": 12
+  },
+  {
+   "id": "ma.core.seq.t13",
+   "subject": "数学",
+   "parentId": "ma.core.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十三：周期数列",
+   "order": 13
+  },
+  {
+   "id": "ma.core.vec",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "平面向量",
+   "order": 6
+  },
+  {
+   "id": "ma.core.vec.t01",
+   "subject": "数学",
+   "parentId": "ma.core.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：把向量用基底表示",
+   "order": 1
+  },
+  {
+   "id": "ma.core.vec.t02",
+   "subject": "数学",
+   "parentId": "ma.core.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：平方的思想处理向量线性组合的模",
+   "order": 2
+  },
+  {
+   "id": "ma.core.vec.t03",
+   "subject": "数学",
+   "parentId": "ma.core.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：基底的应用",
+   "order": 3
+  },
+  {
+   "id": "ma.core.vec.t04",
+   "subject": "数学",
+   "parentId": "ma.core.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：向量的几何意义",
+   "order": 4
+  },
+  {
+   "id": "ma.core.vec.t05",
+   "subject": "数学",
+   "parentId": "ma.core.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：巧用建系（含特殊的思想）",
+   "order": 5
+  },
+  {
+   "id": "ma.core.vec.t06",
+   "subject": "数学",
+   "parentId": "ma.core.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：向量点乘的几何意义",
+   "order": 6
+  },
+  {
+   "id": "ma.core.vec.t07",
+   "subject": "数学",
+   "parentId": "ma.core.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：极化恒等式",
+   "order": 7
+  },
+  {
+   "id": "ma.core.ineq",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "不等式",
+   "order": 7
+  },
+  {
+   "id": "ma.core.ineq.t01",
+   "subject": "数学",
+   "parentId": "ma.core.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：利用不等式求最值",
+   "order": 1
+  },
+  {
+   "id": "ma.core.ineq.t01.m01",
+   "subject": "数学",
+   "parentId": "ma.core.ineq.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：基本不等式求最值",
+   "order": 1
+  },
+  {
+   "id": "ma.core.ineq.t01.m02",
+   "subject": "数学",
+   "parentId": "ma.core.ineq.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：巧用常数及其高级考察",
+   "order": 2
+  },
+  {
+   "id": "ma.core.ineq.t02",
+   "subject": "数学",
+   "parentId": "ma.core.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：解不等式问题",
+   "order": 2
+  },
+  {
+   "id": "ma.core.ineq.t02.m01",
+   "subject": "数学",
+   "parentId": "ma.core.ineq.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：画草图解不等式",
+   "order": 1
+  },
+  {
+   "id": "ma.core.ineq.t02.m02",
+   "subject": "数学",
+   "parentId": "ma.core.ineq.t02",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：解函数不等式全总结",
+   "order": 2
+  },
+  {
+   "id": "ma.core.ineq.t03",
+   "subject": "数学",
+   "parentId": "ma.core.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：不等式与生活",
+   "order": 3
+  },
+  {
+   "id": "ma.core.ineq.t04",
+   "subject": "数学",
+   "parentId": "ma.core.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：曲线问题",
+   "order": 4
+  },
+  {
+   "id": "ma.core.cplx",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "复数",
+   "order": 8
+  },
+  {
+   "id": "ma.core.cplx.t01",
+   "subject": "数学",
+   "parentId": "ma.core.cplx",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：设复数的思想",
+   "order": 1
+  },
+  {
+   "id": "ma.core.cplx.t02",
+   "subject": "数学",
+   "parentId": "ma.core.cplx",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：复数常用技巧大总结",
+   "order": 2
+  },
+  {
+   "id": "ma.core.cplx.t03",
+   "subject": "数学",
+   "parentId": "ma.core.cplx",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：复数范围内解方程与韦达定理",
+   "order": 3
+  },
+  {
+   "id": "ma.core.solid-mc",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "立体几何选填",
+   "order": 9
+  },
+  {
+   "id": "ma.core.solid-mc.t01",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：空间几何体的基本运算",
+   "order": 1
+  },
+  {
+   "id": "ma.core.solid-mc.t02",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：异面直线夹角问题",
+   "order": 2
+  },
+  {
+   "id": "ma.core.solid-mc.t03",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：立方体的经典考法",
+   "order": 3
+  },
+  {
+   "id": "ma.core.solid-mc.t03.m01",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：正方体内部性质的考察",
+   "order": 1
+  },
+  {
+   "id": "ma.core.solid-mc.t03.m02",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：正方体体对角线的三等分垂面",
+   "order": 2
+  },
+  {
+   "id": "ma.core.solid-mc.t03.m03",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：截面问题",
+   "order": 3
+  },
+  {
+   "id": "ma.core.solid-mc.t03.m04",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：线段和的最值问题",
+   "order": 4
+  },
+  {
+   "id": "ma.core.solid-mc.t03.m05",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型五：动点问题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.solid-mc.t04",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：巧记正四面体性质",
+   "order": 4
+  },
+  {
+   "id": "ma.core.solid-mc.t05",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：常考的球类问题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.solid-mc.t05.m01",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：球类问题全搞定之球的祖宗",
+   "order": 1
+  },
+  {
+   "id": "ma.core.solid-mc.t05.m02",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：球类问题全搞定之拆棱法求体积",
+   "order": 2
+  },
+  {
+   "id": "ma.core.solid-mc.t05.m03",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：球类问题全搞定之外接球问题",
+   "order": 3
+  },
+  {
+   "id": "ma.core.solid-mc.t05.m04",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：球类问题全搞定之内切球问题",
+   "order": 4
+  },
+  {
+   "id": "ma.core.solid-mc.t05.m05",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型五：球类问题全搞定之容器放球问题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.solid-mc.t05.m06",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型六：球类问题全搞定之球内接三棱锥体积最值问题",
+   "order": 6
+  },
+  {
+   "id": "ma.core.solid-mc.t06",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：立体几何与函数导数",
+   "order": 6
+  },
+  {
+   "id": "ma.core.solid-mc.t07",
+   "subject": "数学",
+   "parentId": "ma.core.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：平行六面体处理通法",
+   "order": 7
+  },
+  {
+   "id": "ma.core.solid-big",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "立体几何大题",
+   "order": 10
+  },
+  {
+   "id": "ma.core.solid-big.t01",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：口算法向量",
+   "order": 1
+  },
+  {
+   "id": "ma.core.solid-big.t02",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：简单的线线、线面、面面角的计算",
+   "order": 2
+  },
+  {
+   "id": "ma.core.solid-big.t03",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：找点问题",
+   "order": 3
+  },
+  {
+   "id": "ma.core.solid-big.t04",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：斜棱柱问题处理通法",
+   "order": 4
+  },
+  {
+   "id": "ma.core.solid-big.t05",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：设角类动点问题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.solid-big.t06",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：非建系类大题",
+   "order": 6
+  },
+  {
+   "id": "ma.core.solid-big.t06.m01",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：顶点转化法/等体积法求点到平面距离",
+   "order": 1
+  },
+  {
+   "id": "ma.core.solid-big.t06.m02",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：求体积（比）",
+   "order": 2
+  },
+  {
+   "id": "ma.core.solid-big.t06.m03",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：找点问题",
+   "order": 3
+  },
+  {
+   "id": "ma.core.solid-big.t06.m04",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：同底锥柱问题",
+   "order": 4
+  },
+  {
+   "id": "ma.core.solid-big.t06.m05",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型五：利用同底面积或同高求未知几何体体积",
+   "order": 5
+  },
+  {
+   "id": "ma.core.solid-big.t07",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：计算点面点线距离",
+   "order": 7
+  },
+  {
+   "id": "ma.core.solid-big.t08",
+   "subject": "数学",
+   "parentId": "ma.core.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：翻折模型",
+   "order": 8
+  },
+  {
+   "id": "ma.core.line-circle",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "直线和圆",
+   "order": 11
+  },
+  {
+   "id": "ma.core.line-circle.t01",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：求满足某条件的圆的方程",
+   "order": 1
+  },
+  {
+   "id": "ma.core.line-circle.t02",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：直线与圆，圆与圆的位置关系",
+   "order": 2
+  },
+  {
+   "id": "ma.core.line-circle.t03",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：直线截圆问题",
+   "order": 3
+  },
+  {
+   "id": "ma.core.line-circle.t04",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：过圆内定点的弦长范围",
+   "order": 4
+  },
+  {
+   "id": "ma.core.line-circle.t05",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：直线的旋转问题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.line-circle.t06",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：将军饮马问题",
+   "order": 6
+  },
+  {
+   "id": "ma.core.line-circle.t07",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：相交圆问题",
+   "order": 7
+  },
+  {
+   "id": "ma.core.line-circle.t08",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：过直线上一点做圆的两条切线的夹角问题",
+   "order": 8
+  },
+  {
+   "id": "ma.core.line-circle.t09",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：圆的切点弦问题",
+   "order": 9
+  },
+  {
+   "id": "ma.core.line-circle.t10",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：圆横纵坐标组合的最值范围问题",
+   "order": 10
+  },
+  {
+   "id": "ma.core.line-circle.t11",
+   "subject": "数学",
+   "parentId": "ma.core.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：半圆的识别",
+   "order": 11
+  },
+  {
+   "id": "ma.core.conic-mc",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "圆锥曲线选填",
+   "order": 12
+  },
+  {
+   "id": "ma.core.conic-mc.t01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：圆锥曲线的三大定义",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-mc.t02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：第三定义延伸小结论",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-mc.t03",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：圆锥曲线秒杀技巧大总结",
+   "order": 3
+  },
+  {
+   "id": "ma.core.conic-mc.t04",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：焦点三角形题型总结",
+   "order": 4
+  },
+  {
+   "id": "ma.core.conic-mc.t05",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：双曲线必会cba三角形",
+   "order": 5
+  },
+  {
+   "id": "ma.core.conic-mc.t06",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：代点法求离心率",
+   "order": 6
+  },
+  {
+   "id": "ma.core.conic-mc.t07",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：点差法",
+   "order": 7
+  },
+  {
+   "id": "ma.core.conic-mc.t08",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：抛物线弦中点和斜率的关系",
+   "order": 8
+  },
+  {
+   "id": "ma.core.conic-mc.t09",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：两线段和的最值问题",
+   "order": 9
+  },
+  {
+   "id": "ma.core.conic-mc.t10",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：几何关系的考察",
+   "order": 10
+  },
+  {
+   "id": "ma.core.conic-mc.t11",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：与中线定理结合考察",
+   "order": 11
+  },
+  {
+   "id": "ma.core.conic-mc.t12",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：两曲线上点距离最值问题全总结",
+   "order": 12
+  },
+  {
+   "id": "ma.core.conic-mc.t13",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十三：抛物线以AF,BF,AB为直径的圆与y轴准线相切",
+   "order": 13
+  },
+  {
+   "id": "ma.core.conic-mc.t14",
+   "subject": "数学",
+   "parentId": "ma.core.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十四：阿基米德三角形相关性质大总结",
+   "order": 14
+  },
+  {
+   "id": "ma.core.conic-big",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "圆锥曲线大题",
+   "order": 13
+  },
+  {
+   "id": "ma.core.conic-big.t01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：一些必会的处理（含柯西不等式+配完全平方）（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.conic-big.t01.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：直线过定点问题",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t01.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：k m二次式的处理",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t01.m03",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：分式最值的处理",
+   "order": 3
+  },
+  {
+   "id": "ma.core.conic-big.t01.m04",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：设函数求导类",
+   "order": 4
+  },
+  {
+   "id": "ma.core.conic-big.t02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：圆锥曲线大题基本功之凉氏九条",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t03",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：求轨迹方程（直播讲）",
+   "order": 3,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.conic-big.t03.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：直接翻译（求谁设谁转化到所给）",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t03.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：相关点法",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t03.m03",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：几何法",
+   "order": 3
+  },
+  {
+   "id": "ma.core.conic-big.t03.m04",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：交轨法",
+   "order": 4
+  },
+  {
+   "id": "ma.core.conic-big.t03.m05",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t03",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型五：消参法",
+   "order": 5
+  },
+  {
+   "id": "ma.core.conic-big.t04",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：距离类问题",
+   "order": 4
+  },
+  {
+   "id": "ma.core.conic-big.t04.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：弦长公式算弦长",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t04.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：用弦长公式求两点间距离（含等边三角形的经典翻译）",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t05",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：经典的面积问题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.conic-big.t05.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：三角形面积之弦长乘高法",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t05.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：三角形面积之铅锤法",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t05.m03",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：四边形面积的处理",
+   "order": 3
+  },
+  {
+   "id": "ma.core.conic-big.t06",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：经典的定值问题（直播讲）",
+   "order": 6,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.conic-big.t06.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：单参数直接算（含非常重要的k的替换）",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t06.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：双参数找关系代换类",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t06.m03",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：分式定值类",
+   "order": 3
+  },
+  {
+   "id": "ma.core.conic-big.t06.m04",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：非对称韦达类",
+   "order": 4
+  },
+  {
+   "id": "ma.core.conic-big.t07",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：经典的定点问题",
+   "order": 7
+  },
+  {
+   "id": "ma.core.conic-big.t07.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t07",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：设直线找k m关系",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t07.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t07",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：解出直线两端点硬求直线方程",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t07.m03",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t07",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：对称性在定点问题中的应用+先猜后证的思想（直播讲）",
+   "order": 3,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.conic-big.t07.m04",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t07",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：一个实用的定点问题小结论",
+   "order": 4
+  },
+  {
+   "id": "ma.core.conic-big.t08",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：抛物线的切点弦问题",
+   "order": 8
+  },
+  {
+   "id": "ma.core.conic-big.t09",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：过轴点的三点共线问题（含倒角公式）（直播讲）",
+   "order": 9,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.conic-big.t10",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：点驱动问题",
+   "order": 10
+  },
+  {
+   "id": "ma.core.conic-big.t10.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t10",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：抛物线多线点驱动模型",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t10.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t10",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：椭圆双曲线中的点驱动",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t11",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：k的韦达",
+   "order": 11
+  },
+  {
+   "id": "ma.core.conic-big.t12",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：角分线的经典考法（直播讲）",
+   "order": 12,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.conic-big.t12.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t12",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：角分线为横线或竖线类",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t12.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t12",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：角分线为斜线类",
+   "order": 2
+  },
+  {
+   "id": "ma.core.conic-big.t13",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十三：两个处理小技巧（直播讲）",
+   "order": 13,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.core.conic-big.t13.m01",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t13",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：平移齐次化",
+   "order": 1
+  },
+  {
+   "id": "ma.core.conic-big.t13.m02",
+   "subject": "数学",
+   "parentId": "ma.core.conic-big.t13",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：定比点差法",
+   "order": 2
+  },
+  {
+   "id": "ma.core.count",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "计数原理",
+   "order": 14
+  },
+  {
+   "id": "ma.core.count.t01",
+   "subject": "数学",
+   "parentId": "ma.core.count",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：排列组合",
+   "order": 1
+  },
+  {
+   "id": "ma.core.count.t01.m01",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：排列组合之超几何分布为背景",
+   "order": 1
+  },
+  {
+   "id": "ma.core.count.t01.m02",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：排列组合之相邻不相邻问题",
+   "order": 2
+  },
+  {
+   "id": "ma.core.count.t01.m03",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：排列组合之安排类问题",
+   "order": 3
+  },
+  {
+   "id": "ma.core.count.t01.m04",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：排列组合之分组分配问题",
+   "order": 4
+  },
+  {
+   "id": "ma.core.count.t01.m05",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型五：排列组合之数字问题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.count.t01.m06",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型六：排列组合之选课问题",
+   "order": 6
+  },
+  {
+   "id": "ma.core.count.t01.m07",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型七：排列组合之路线问题",
+   "order": 7
+  },
+  {
+   "id": "ma.core.count.t01.m08",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型八：排列组合之涂色问题",
+   "order": 8
+  },
+  {
+   "id": "ma.core.count.t01.m09",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型九：排列组合之隔板问题",
+   "order": 9
+  },
+  {
+   "id": "ma.core.count.t01.m10",
+   "subject": "数学",
+   "parentId": "ma.core.count.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型十：排列组合之简单的圆排列",
+   "order": 10
+  },
+  {
+   "id": "ma.core.count.t02",
+   "subject": "数学",
+   "parentId": "ma.core.count",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：二项式定理满分十一题",
+   "order": 2
+  },
+  {
+   "id": "ma.core.prob",
+   "subject": "数学",
+   "parentId": "ma.core",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "概率统计",
+   "order": 15
+  },
+  {
+   "id": "ma.core.prob.t01",
+   "subject": "数学",
+   "parentId": "ma.core.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：统计经典模型",
+   "order": 1
+  },
+  {
+   "id": "ma.core.prob.t01.m01",
+   "subject": "数学",
+   "parentId": "ma.core.prob.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：线性变换法秒算平均数方差",
+   "order": 1
+  },
+  {
+   "id": "ma.core.prob.t01.m02",
+   "subject": "数学",
+   "parentId": "ma.core.prob.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：频率分布直方图估均值中位数分位数方差",
+   "order": 2
+  },
+  {
+   "id": "ma.core.prob.t01.m03",
+   "subject": "数学",
+   "parentId": "ma.core.prob.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：一组数的各种统计量的考察",
+   "order": 3
+  },
+  {
+   "id": "ma.core.prob.t01.m04",
+   "subject": "数学",
+   "parentId": "ma.core.prob.t01",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：分层抽样的方差",
+   "order": 4
+  },
+  {
+   "id": "ma.core.prob.t02",
+   "subject": "数学",
+   "parentId": "ma.core.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：回归分析",
+   "order": 2
+  },
+  {
+   "id": "ma.core.prob.t03",
+   "subject": "数学",
+   "parentId": "ma.core.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：集合法秒杀概率计算+全概率公式",
+   "order": 3
+  },
+  {
+   "id": "ma.core.prob.t04",
+   "subject": "数学",
+   "parentId": "ma.core.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：三大分布",
+   "order": 4
+  },
+  {
+   "id": "ma.core.prob.t04.m01",
+   "subject": "数学",
+   "parentId": "ma.core.prob.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：二项分布小题",
+   "order": 1
+  },
+  {
+   "id": "ma.core.prob.t04.m02",
+   "subject": "数学",
+   "parentId": "ma.core.prob.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：区分二项分布与超几何分布",
+   "order": 2
+  },
+  {
+   "id": "ma.core.prob.t04.m03",
+   "subject": "数学",
+   "parentId": "ma.core.prob.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：正态分布",
+   "order": 3
+  },
+  {
+   "id": "ma.core.prob.t04.m04",
+   "subject": "数学",
+   "parentId": "ma.core.prob.t04",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型四：求二项分布中的最大概率项",
+   "order": 4
+  },
+  {
+   "id": "ma.core.prob.t05",
+   "subject": "数学",
+   "parentId": "ma.core.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：经典必刷概率统计大题",
+   "order": 5
+  },
+  {
+   "id": "ma.core.prob.t06",
+   "subject": "数学",
+   "parentId": "ma.core.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：马尔科夫链问题",
+   "order": 6
+  },
+  {
+   "id": "ma.core.prob.t07",
+   "subject": "数学",
+   "parentId": "ma.core.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：概率统计与函数导数",
+   "order": 7
+  },
+  {
+   "id": "ma.core.prob.t08",
+   "subject": "数学",
+   "parentId": "ma.core.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：贝叶斯公式为背景",
+   "order": 8
+  },
+  {
+   "id": "ma.adv",
+   "subject": "数学",
+   "parentId": null,
+   "depth": 1,
+   "kind": "course",
+   "name": "数学网课 · 创新拔高册",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.set",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "集合",
+   "order": 1
+  },
+  {
+   "id": "ma.adv.set.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.set",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：非纯送分集合题",
+   "order": 1
+  },
+  {
+   "id": "ma.adv.set.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.set",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：集合新定义问题",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.func",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "函数",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.func.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：函数中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.func.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：x^2与2^x的图像关系",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.func.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：同除简化函数",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.func.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：伸缩平移类问题",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.func.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：函数套函数问题",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.func.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：抽象函数其他模型",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.func.t06.m01",
+   "subject": "数学",
+   "parentId": "ma.adv.func.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：构造抽象函数",
+   "order": 1
+  },
+  {
+   "id": "ma.adv.func.t06.m02",
+   "subject": "数学",
+   "parentId": "ma.adv.func.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：复合抽象函数",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.func.t06.m03",
+   "subject": "数学",
+   "parentId": "ma.adv.func.t06",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型三：与基本不等式结合",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.func.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.func",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：泰勒公式与比大小（高考不会再考）",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.deriv",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "导数",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.deriv.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：导数中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.deriv.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：极值点零点相关的比大小问题",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.deriv.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：一种特殊的证明恒成立的方法",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.deriv.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：双切线放缩",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.deriv.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：与数列结合",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.deriv.t05.m01",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：证明一个数列大于或小于一个等比数列",
+   "order": 1
+  },
+  {
+   "id": "ma.adv.deriv.t05.m02",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv.t05",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二:其他与数列结合",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.deriv.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：对数均值不等式及其巧妙应用",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.deriv.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：含三角函数的导数&分段讨论的思想",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.deriv.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：无具体函数的导数大题",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.deriv.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：双参变换主元法",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.deriv.t10",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：牛顿迭代法为背景",
+   "order": 10
+  },
+  {
+   "id": "ma.adv.deriv.t11",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：双变量问题难题",
+   "order": 11
+  },
+  {
+   "id": "ma.adv.deriv.t12",
+   "subject": "数学",
+   "parentId": "ma.adv.deriv",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：找点问题",
+   "order": 12
+  },
+  {
+   "id": "ma.adv.trig",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "三角函数",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.trig.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：三角函数中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.trig.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：给定某条件求w范围",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.trig.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：三角函数图像内部的几何性质",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.trig.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：三角恒等变换新题难题",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.trig.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：叠加波类问题",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.trig.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：高次三角函数",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.trig.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：最大值的最小值（最小值的最大值）",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.trig.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：动态三角函数图像的考察",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.trig.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：最值点的给法",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.trig.t10",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：与奇偶函数结合",
+   "order": 10
+  },
+  {
+   "id": "ma.adv.trig.t11",
+   "subject": "数学",
+   "parentId": "ma.adv.trig",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：非特殊角的辅助角公式",
+   "order": 11
+  },
+  {
+   "id": "ma.adv.tri",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "解三角形",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.tri.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：解三角形中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.tri.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：略新颖的给角的方法",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.tri.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：三角形中sin cos比较大总结",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.tri.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：一种直角的给法",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.tri.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：分角定理",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.tri.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：向量法&倍长法",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.tri.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：正切恒等式及其应用",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.tri.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：半圆内接几何图形周长面积最值问题",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.tri.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：与实际测量相结合",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.tri.t10",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：给一边及高的比值，求另两边比值+比值倒数的最值",
+   "order": 10
+  },
+  {
+   "id": "ma.adv.tri.t11",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：解三角形与均值不等式",
+   "order": 11
+  },
+  {
+   "id": "ma.adv.tri.t12",
+   "subject": "数学",
+   "parentId": "ma.adv.tri",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：解三角形18题",
+   "order": 12
+  },
+  {
+   "id": "ma.adv.seq",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "数列",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.seq.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：数列中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.seq.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：数列放缩",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.seq.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：相邻两项和为等差/等比数列的三种经典处理方法",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.seq.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：摆动数列",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.seq.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：特征根",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.seq.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：构造新数列",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.seq.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：数列递推式含正负交错项",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.seq.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：前f（k）项和为g（k）的数列",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.seq.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：双递推数列",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.seq.t10",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：数列阵问题",
+   "order": 10
+  },
+  {
+   "id": "ma.adv.seq.t11",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：双错位相减",
+   "order": 11
+  },
+  {
+   "id": "ma.adv.seq.t12",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：二进制为背景",
+   "order": 12
+  },
+  {
+   "id": "ma.adv.seq.t13",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十三：数列新定义小题",
+   "order": 13
+  },
+  {
+   "id": "ma.adv.seq.t14",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十四：新定义数列一二问训练",
+   "order": 14
+  },
+  {
+   "id": "ma.adv.seq.t15",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十五：与概率巧妙结合",
+   "order": 15
+  },
+  {
+   "id": "ma.adv.seq.t16",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十六：高质量数列19题",
+   "order": 16
+  },
+  {
+   "id": "ma.adv.seq.t17",
+   "subject": "数学",
+   "parentId": "ma.adv.seq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十七：数列与三角代换",
+   "order": 17
+  },
+  {
+   "id": "ma.adv.vec",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "平面向量",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.vec.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：处理三向量线性组合关系的常见操作",
+   "order": 1
+  },
+  {
+   "id": "ma.adv.vec.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：点到直线最短距离模型",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.vec.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：涉及三角形外心的向量运算",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.vec.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：同乘法处理向量问题",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.vec.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：与圆锥曲线结合",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.vec.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：整体法在向量中的应用",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.vec.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：向量中的“巧用常数”",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.vec.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：奔驰定理及其应用",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.vec.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.vec",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：向量等和线",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.ineq",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "不等式",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.ineq.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：不等式中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.ineq.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：基本不等式之无关系两用均值法",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.ineq.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：基本不等式之配凑法",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.ineq.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：双管齐下",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.ineq.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：指对运算与不等式",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.ineq.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：非齐次不等式问题",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.ineq.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.ineq",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：数轴设线段法处理不等式问题",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.cplx",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "复数",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.cplx.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.cplx",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：复数与向量",
+   "order": 1
+  },
+  {
+   "id": "ma.adv.cplx.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.cplx",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：两复数相乘为0的翻译及其延伸",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.cplx.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.cplx",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：复数的三角形式",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.solid-mc",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "立体几何选填",
+   "order": 10
+  },
+  {
+   "id": "ma.adv.solid-mc.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：立体几何选填中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.solid-mc.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：补体的思想",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.solid-mc.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：祖暅原理",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.solid-mc.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：正方体综合题",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.solid-mc.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：棱锥综合题",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.solid-mc.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：旋转体综合题",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.solid-mc.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：三棱柱的截面问题",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.solid-mc.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：其他球类问题",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.solid-mc.t08.m01",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc.t08",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型一：球类问题全搞定之三心面问题",
+   "order": 1
+  },
+  {
+   "id": "ma.adv.solid-mc.t08.m02",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-mc.t08",
+   "depth": 4,
+   "kind": "model",
+   "name": "模型二：内切球问题难题及棱切球问题",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.solid-big",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "立体几何大题",
+   "order": 11
+  },
+  {
+   "id": "ma.adv.solid-big.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：立体几何大题中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.solid-big.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：硬算外接球球心",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.solid-big.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：利用未知数个数和方程个数解点坐标",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.solid-big.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：台体的考察",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.solid-big.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：爪子模型",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.solid-big.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：平行线转化法求点到平面距离",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.solid-big.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：有难度的求体积问题",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.solid-big.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：立体几何与圆锥曲线结合",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.solid-big.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.solid-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：立体几何与数列结合",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.line-circle",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "直线与圆",
+   "order": 12
+  },
+  {
+   "id": "ma.adv.line-circle.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：直线和圆中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.line-circle.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：圆内定长弦中点的轨迹问题",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.line-circle.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：直线和圆综合题",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.line-circle.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：解方程的思想在平面解析几何中的应用",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.line-circle.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：动直线定圆问题",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.line-circle.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：角分线的考察",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.line-circle.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.line-circle",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：直角三角形直角点在圆内，斜边中点的轨迹",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.conic-mc",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "圆锥曲线选填",
+   "order": 13
+  },
+  {
+   "id": "ma.adv.conic-mc.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：圆锥曲线选填中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.conic-mc.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：最大顶角问题总结",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.conic-mc.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：双曲线上点到两渐近线距离之积为定值",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.conic-mc.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：面积点乘法求角",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.conic-mc.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：曼哈顿距离问题处理通法",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.conic-mc.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：mmnnpp模型",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.conic-mc.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：抛物线综合题",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.conic-mc.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：双曲线双内切圆模型",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.conic-mc.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：圆锥曲线的光学性质",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.conic-mc.t10",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：旋转后的椭圆与双曲",
+   "order": 10
+  },
+  {
+   "id": "ma.adv.conic-mc.t11",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：同焦点的椭圆双曲线问题",
+   "order": 11
+  },
+  {
+   "id": "ma.adv.conic-mc.t12",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-mc",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：与生活结合",
+   "order": 12
+  },
+  {
+   "id": "ma.adv.conic-big",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "圆锥曲线大题",
+   "order": 14
+  },
+  {
+   "id": "ma.adv.conic-big.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：圆锥曲线大题中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.conic-big.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：直线与双曲线渐近线联立",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.conic-big.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：硬解定理及其应用",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.conic-big.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：双根式简化一类式子的计算",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.conic-big.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：到角公式及其应用",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.conic-big.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：第一问的新鲜给法",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.conic-big.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：类问题",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.conic-big.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：与圆的结合",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.conic-big.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：圆锥曲线的同构模型",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.conic-big.t10",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：四次比三次式的经典处理方法",
+   "order": 10
+  },
+  {
+   "id": "ma.adv.conic-big.t11",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：求角的最值与范围",
+   "order": 11
+  },
+  {
+   "id": "ma.adv.conic-big.t12",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：光学性质相关",
+   "order": 12
+  },
+  {
+   "id": "ma.adv.conic-big.t13",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十三：与立体几何结合",
+   "order": 13
+  },
+  {
+   "id": "ma.adv.conic-big.t14",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十四：高质量圆锥曲线19题",
+   "order": 14
+  },
+  {
+   "id": "ma.adv.conic-big.t15",
+   "subject": "数学",
+   "parentId": "ma.adv.conic-big",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十五：极点极线和调和点列问题",
+   "order": 15
+  },
+  {
+   "id": "ma.adv.count",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "计数原理",
+   "order": 15
+  },
+  {
+   "id": "ma.adv.count.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.count",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：组合数运算公式补充",
+   "order": 1
+  },
+  {
+   "id": "ma.adv.count.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.count",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：含组合数函数的增减性判断",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.count.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.count",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：二项式定理略有难度的题目",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.count.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.count",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：函数的个数问题",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.count.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.count",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：与数列结合",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.prob",
+   "subject": "数学",
+   "parentId": "ma.adv",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "概率统计",
+   "order": 16
+  },
+  {
+   "id": "ma.adv.prob.t01",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型一：概率统计中的多想少算（直播讲）",
+   "order": 1,
+   "meta": {
+    "live": true
+   }
+  },
+  {
+   "id": "ma.adv.prob.t02",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型二：回归斜率与相关系数的关系",
+   "order": 2
+  },
+  {
+   "id": "ma.adv.prob.t03",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型三：数据特征的深入考察",
+   "order": 3
+  },
+  {
+   "id": "ma.adv.prob.t04",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型四：复杂的回归问题",
+   "order": 4
+  },
+  {
+   "id": "ma.adv.prob.t05",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型五：正态分布与函数对称性",
+   "order": 5
+  },
+  {
+   "id": "ma.adv.prob.t06",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型六：概率统计与数列",
+   "order": 6
+  },
+  {
+   "id": "ma.adv.prob.t07",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型七：二进制相关的概率问题",
+   "order": 7
+  },
+  {
+   "id": "ma.adv.prob.t08",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型八：几何分布的深入考察",
+   "order": 8
+  },
+  {
+   "id": "ma.adv.prob.t09",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型九：指示变量法秒解数量类问题",
+   "order": 9
+  },
+  {
+   "id": "ma.adv.prob.t10",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十：摸到停模型",
+   "order": 10
+  },
+  {
+   "id": "ma.adv.prob.t11",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十一：平面随机游走大总结",
+   "order": 11
+  },
+  {
+   "id": "ma.adv.prob.t12",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十二：混血测病问题",
+   "order": 12
+  },
+  {
+   "id": "ma.adv.prob.t13",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十三：正态分布标准化",
+   "order": 13
+  },
+  {
+   "id": "ma.adv.prob.t14",
+   "subject": "数学",
+   "parentId": "ma.adv.prob",
+   "depth": 3,
+   "kind": "type",
+   "name": "题型十四：超几何分布的深入考察",
+   "order": 14
+  }
+ ]
+}

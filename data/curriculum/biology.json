@@ -1,0 +1,1356 @@
+{
+ "subject": "生物",
+ "generatedFrom": "data/curriculum/src/biology.txt",
+ "nodes": [
+  {
+   "id": "bi.course",
+   "subject": "生物",
+   "parentId": null,
+   "depth": 1,
+   "kind": "course",
+   "name": "生物网课",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c01",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第一章 组成细胞的分子",
+   "order": 1,
+   "meta": {
+    "textbook": "必修1"
+   }
+  },
+  {
+   "id": "bi.course.c01.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c01",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 元素与无机物",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c01.s01.l1-1-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c01.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "元素与无机物",
+   "order": 1,
+   "meta": {
+    "code": "1.1.1.1",
+    "page": 3
+   }
+  },
+  {
+   "id": "bi.course.c01.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c01",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 有机物",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c01.s02.l1-1-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c01.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "糖类",
+   "order": 1,
+   "meta": {
+    "code": "1.1.2.1",
+    "page": 6
+   }
+  },
+  {
+   "id": "bi.course.c01.s02.l1-1-2-2",
+   "subject": "生物",
+   "parentId": "bi.course.c01.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "脂质",
+   "order": 2,
+   "meta": {
+    "code": "1.1.2.2",
+    "page": 8
+   }
+  },
+  {
+   "id": "bi.course.c02",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第二章 细胞的基本结构",
+   "order": 2,
+   "meta": {
+    "textbook": "必修1"
+   }
+  },
+  {
+   "id": "bi.course.c02.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c02",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 显微镜的使用",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c02.s01.l1-2-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c02.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "显微镜的使用",
+   "order": 1,
+   "meta": {
+    "code": "1.2.1.1",
+    "page": 11
+   }
+  },
+  {
+   "id": "bi.course.c02.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c02",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 细胞结构与功能",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c02.s02.l1-2-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c02.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "细胞壁和细胞膜",
+   "order": 1,
+   "meta": {
+    "code": "1.2.2.1",
+    "page": 13
+   }
+  },
+  {
+   "id": "bi.course.c02.s02.l1-2-2-2",
+   "subject": "生物",
+   "parentId": "bi.course.c02.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "细胞器（上）",
+   "order": 2,
+   "meta": {
+    "code": "1.2.2.2",
+    "page": 15
+   }
+  },
+  {
+   "id": "bi.course.c02.s02.l1-2-2-3",
+   "subject": "生物",
+   "parentId": "bi.course.c02.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "细胞器（下）",
+   "order": 3,
+   "meta": {
+    "code": "1.2.2.3",
+    "page": 16
+   }
+  },
+  {
+   "id": "bi.course.c02.s02.l1-2-2-4",
+   "subject": "生物",
+   "parentId": "bi.course.c02.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "细胞核",
+   "order": 4,
+   "meta": {
+    "code": "1.2.2.4",
+    "page": 18
+   }
+  },
+  {
+   "id": "bi.course.c03",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第三章 细胞的能量供应和利用",
+   "order": 3,
+   "meta": {
+    "textbook": "必修1"
+   }
+  },
+  {
+   "id": "bi.course.c03.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c03",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 酶",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c03.s01.l1-3-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c03.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "酶的本质和特性",
+   "order": 1,
+   "meta": {
+    "code": "1.3.1.1",
+    "page": 23
+   }
+  },
+  {
+   "id": "bi.course.c03.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c03",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 ATP",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c03.s02.l1-3-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c03.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "ATP的结构和利用",
+   "order": 1,
+   "meta": {
+    "code": "1.3.2.1",
+    "page": 26
+   }
+  },
+  {
+   "id": "bi.course.c03.s03",
+   "subject": "生物",
+   "parentId": "bi.course.c03",
+   "depth": 3,
+   "kind": "section",
+   "name": "第三节 细胞呼吸",
+   "order": 3
+  },
+  {
+   "id": "bi.course.c03.s03.l1-3-3-1",
+   "subject": "生物",
+   "parentId": "bi.course.c03.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "细胞呼吸的原理",
+   "order": 1,
+   "meta": {
+    "code": "1.3.3.1",
+    "page": 29
+   }
+  },
+  {
+   "id": "bi.course.c03.s04",
+   "subject": "生物",
+   "parentId": "bi.course.c03",
+   "depth": 3,
+   "kind": "section",
+   "name": "第四节 光合作用",
+   "order": 4
+  },
+  {
+   "id": "bi.course.c03.s04.l1-3-4-1",
+   "subject": "生物",
+   "parentId": "bi.course.c03.s04",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "光合色素的提取和分离",
+   "order": 1,
+   "meta": {
+    "code": "1.3.4.1",
+    "page": 31
+   }
+  },
+  {
+   "id": "bi.course.c03.s04.l1-3-4-2",
+   "subject": "生物",
+   "parentId": "bi.course.c03.s04",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "光合作用的原理",
+   "order": 2,
+   "meta": {
+    "code": "1.3.4.2",
+    "page": 33
+   }
+  },
+  {
+   "id": "bi.course.c04",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第四章 细胞的生命历程",
+   "order": 4,
+   "meta": {
+    "textbook": "必修1"
+   }
+  },
+  {
+   "id": "bi.course.c04.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c04",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 细胞的增殖",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c04.s01.l1-4-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c04.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "有丝分裂的过程",
+   "order": 1,
+   "meta": {
+    "code": "1.4.1.1",
+    "page": 39
+   }
+  },
+  {
+   "id": "bi.course.c04.s01.l1-4-1-2",
+   "subject": "生物",
+   "parentId": "bi.course.c04.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "有丝分裂的观察实验",
+   "order": 2,
+   "meta": {
+    "code": "1.4.1.2",
+    "page": 42
+   }
+  },
+  {
+   "id": "bi.course.c04.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c04",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 细胞的分化",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c04.s02.l1-4-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c04.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "细胞分化",
+   "order": 1,
+   "meta": {
+    "code": "1.4.2.1",
+    "page": 45
+   }
+  },
+  {
+   "id": "bi.course.c04.s03",
+   "subject": "生物",
+   "parentId": "bi.course.c04",
+   "depth": 3,
+   "kind": "section",
+   "name": "第三节 细胞的衰老、死亡和癌变",
+   "order": 3
+  },
+  {
+   "id": "bi.course.c04.s03.l1-4-3-1",
+   "subject": "生物",
+   "parentId": "bi.course.c04.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "细胞的衰老、死亡和癌变",
+   "order": 1,
+   "meta": {
+    "code": "1.4.3.1",
+    "page": 48
+   }
+  },
+  {
+   "id": "bi.course.c05",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第五章 遗传因子的发现",
+   "order": 5,
+   "meta": {
+    "textbook": "必修2"
+   }
+  },
+  {
+   "id": "bi.course.c05.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c05",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 分离定律",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c05.s01.l1-5-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c05.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "一对相对性状的杂交实验",
+   "order": 1,
+   "meta": {
+    "code": "1.5.1.1",
+    "page": 55
+   }
+  },
+  {
+   "id": "bi.course.c05.s01.l1-5-1-2",
+   "subject": "生物",
+   "parentId": "bi.course.c05.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "遗传的重要概念",
+   "order": 2,
+   "meta": {
+    "code": "1.5.1.2",
+    "page": 58
+   }
+  },
+  {
+   "id": "bi.course.c05.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c05",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 自由组合定律",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c05.s02.l1-5-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c05.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "两对相对性状的杂交实验",
+   "order": 1,
+   "meta": {
+    "code": "1.5.2.1",
+    "page": 61
+   }
+  },
+  {
+   "id": "bi.course.c06",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第六章 基因和染色体的关系",
+   "order": 6,
+   "meta": {
+    "textbook": "必修2"
+   }
+  },
+  {
+   "id": "bi.course.c06.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c06",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 减数分裂",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c06.s01.l1-6-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c06.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "减数分裂的过程",
+   "order": 1,
+   "meta": {
+    "code": "1.6.1.1",
+    "page": 67
+   }
+  },
+  {
+   "id": "bi.course.c06.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c06",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 伴性遗传",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c06.s02.l1-6-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c06.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "伴性遗传",
+   "order": 1,
+   "meta": {
+    "code": "1.6.2.1",
+    "page": 71
+   }
+  },
+  {
+   "id": "bi.course.c06.s02.l1-6-2-2",
+   "subject": "生物",
+   "parentId": "bi.course.c06.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "人类遗传病与优生优育",
+   "order": 2,
+   "meta": {
+    "code": "1.6.2.2",
+    "page": 74
+   }
+  },
+  {
+   "id": "bi.course.c07",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第七章 基因的本质",
+   "order": 7,
+   "meta": {
+    "textbook": "必修2"
+   }
+  },
+  {
+   "id": "bi.course.c07.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c07",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 DNA是主要的遗传物质",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c07.s01.l1-7-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c07.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "肺炎链球菌转化实验",
+   "order": 1,
+   "meta": {
+    "code": "1.7.1.1",
+    "page": 79
+   }
+  },
+  {
+   "id": "bi.course.c07.s01.l1-7-1-2",
+   "subject": "生物",
+   "parentId": "bi.course.c07.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "噬菌体侵染细菌实验",
+   "order": 2,
+   "meta": {
+    "code": "1.7.1.2",
+    "page": 81
+   }
+  },
+  {
+   "id": "bi.course.c07.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c07",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 DNA的结构",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c07.s02.l1-7-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c07.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "DNA的结构",
+   "order": 1,
+   "meta": {
+    "code": "1.7.2.1",
+    "page": 85
+   }
+  },
+  {
+   "id": "bi.course.c07.s03",
+   "subject": "生物",
+   "parentId": "bi.course.c07",
+   "depth": 3,
+   "kind": "section",
+   "name": "第三节 DNA的复制",
+   "order": 3
+  },
+  {
+   "id": "bi.course.c07.s03.l1-7-3-1",
+   "subject": "生物",
+   "parentId": "bi.course.c07.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "DNA的复制",
+   "order": 1,
+   "meta": {
+    "code": "1.7.3.1",
+    "page": 88
+   }
+  },
+  {
+   "id": "bi.course.c08",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第八章 基因的表达",
+   "order": 8,
+   "meta": {
+    "textbook": "必修2"
+   }
+  },
+  {
+   "id": "bi.course.c08.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c08",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 基因指导蛋白质的合成",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c08.s01.l1-8-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c08.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "遗传信息的转录",
+   "order": 1,
+   "meta": {
+    "code": "1.8.1.1",
+    "page": 93
+   }
+  },
+  {
+   "id": "bi.course.c08.s01.l1-8-1-2",
+   "subject": "生物",
+   "parentId": "bi.course.c08.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "遗传信息的翻译",
+   "order": 2,
+   "meta": {
+    "code": "1.8.1.2",
+    "page": 95
+   }
+  },
+  {
+   "id": "bi.course.c08.s01.l1-8-1-3",
+   "subject": "生物",
+   "parentId": "bi.course.c08.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "基因表达与性状的关系",
+   "order": 3,
+   "meta": {
+    "code": "1.8.1.3",
+    "page": 98
+   }
+  },
+  {
+   "id": "bi.course.c09",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第九章 基因突变及其他变异",
+   "order": 9,
+   "meta": {
+    "textbook": "必修2"
+   }
+  },
+  {
+   "id": "bi.course.c09.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c09",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 基因突变",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c09.s01.l1-9-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c09.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "基因突变",
+   "order": 1,
+   "meta": {
+    "code": "1.9.1.1",
+    "page": 105
+   }
+  },
+  {
+   "id": "bi.course.c09.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c09",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 基因重组",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c09.s02.l1-9-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c09.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "基因重组",
+   "order": 1,
+   "meta": {
+    "code": "1.9.2.1",
+    "page": 108
+   }
+  },
+  {
+   "id": "bi.course.c09.s03",
+   "subject": "生物",
+   "parentId": "bi.course.c09",
+   "depth": 3,
+   "kind": "section",
+   "name": "第三节 染色体变异",
+   "order": 3
+  },
+  {
+   "id": "bi.course.c09.s03.l1-9-3-1",
+   "subject": "生物",
+   "parentId": "bi.course.c09.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "染色体变异",
+   "order": 1,
+   "meta": {
+    "code": "1.9.3.1",
+    "page": 110
+   }
+  },
+  {
+   "id": "bi.course.c10",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第十章 动物生命活动调节",
+   "order": 10,
+   "meta": {
+    "textbook": "选择性必修1"
+   }
+  },
+  {
+   "id": "bi.course.c10.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c10",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 人体的内环境与稳态",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c10.s01.l1-10-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "内环境及其成分",
+   "order": 1,
+   "meta": {
+    "code": "1.10.1.1",
+    "page": 115
+   }
+  },
+  {
+   "id": "bi.course.c10.s01.l1-10-1-2",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "内环境的稳态及失调",
+   "order": 2,
+   "meta": {
+    "code": "1.10.1.2",
+    "page": 117
+   }
+  },
+  {
+   "id": "bi.course.c10.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c10",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 神经调节",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c10.s02.l1-10-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "神经系统的基本结构和功能",
+   "order": 1,
+   "meta": {
+    "code": "1.10.2.1",
+    "page": 120
+   }
+  },
+  {
+   "id": "bi.course.c10.s02.l1-10-2-2",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "反射与反射弧",
+   "order": 2,
+   "meta": {
+    "code": "1.10.2.2",
+    "page": 122
+   }
+  },
+  {
+   "id": "bi.course.c10.s03",
+   "subject": "生物",
+   "parentId": "bi.course.c10",
+   "depth": 3,
+   "kind": "section",
+   "name": "第三节 体液调节",
+   "order": 3
+  },
+  {
+   "id": "bi.course.c10.s03.l1-10-3-1",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "内分泌系统的组成和功能",
+   "order": 1,
+   "meta": {
+    "code": "1.10.3.1",
+    "page": 126
+   }
+  },
+  {
+   "id": "bi.course.c10.s04",
+   "subject": "生物",
+   "parentId": "bi.course.c10",
+   "depth": 3,
+   "kind": "section",
+   "name": "第四节 神经－体液调节实例",
+   "order": 4
+  },
+  {
+   "id": "bi.course.c10.s04.l1-10-4-1",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s04",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "体温调节",
+   "order": 1,
+   "meta": {
+    "code": "1.10.4.1",
+    "page": 129
+   }
+  },
+  {
+   "id": "bi.course.c10.s04.l1-10-4-2",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s04",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "血糖调节",
+   "order": 2,
+   "meta": {
+    "code": "1.10.4.2",
+    "page": 131
+   }
+  },
+  {
+   "id": "bi.course.c10.s04.l1-10-4-3",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s04",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "水盐调节",
+   "order": 3,
+   "meta": {
+    "code": "1.10.4.3",
+    "page": 134
+   }
+  },
+  {
+   "id": "bi.course.c10.s05",
+   "subject": "生物",
+   "parentId": "bi.course.c10",
+   "depth": 3,
+   "kind": "section",
+   "name": "第五节 免疫调节",
+   "order": 5
+  },
+  {
+   "id": "bi.course.c10.s05.l1-10-5-1",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s05",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "免疫系统的组成和功能",
+   "order": 1,
+   "meta": {
+    "code": "1.10.5.1",
+    "page": 137
+   }
+  },
+  {
+   "id": "bi.course.c10.s05.l1-10-5-2",
+   "subject": "生物",
+   "parentId": "bi.course.c10.s05",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "免疫失调及免疫应用",
+   "order": 2,
+   "meta": {
+    "code": "1.10.5.2",
+    "page": 139
+   }
+  },
+  {
+   "id": "bi.course.c11",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第十一章 植物生命活动的调节",
+   "order": 11,
+   "meta": {
+    "textbook": "选择性必修1"
+   }
+  },
+  {
+   "id": "bi.course.c11.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c11",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 生长素",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c11.s01.l1-11-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c11.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "生长素的产生、运输和分布",
+   "order": 1,
+   "meta": {
+    "code": "1.11.1.1",
+    "page": 147
+   }
+  },
+  {
+   "id": "bi.course.c11.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c11",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 其他植物激素",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c11.s02.l1-11-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c11.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "其他植物激素",
+   "order": 1,
+   "meta": {
+    "code": "1.11.2.1",
+    "page": 150
+   }
+  },
+  {
+   "id": "bi.course.c11.s03",
+   "subject": "生物",
+   "parentId": "bi.course.c11",
+   "depth": 3,
+   "kind": "section",
+   "name": "第三节 环境因素参与调节植物的生命活动",
+   "order": 3
+  },
+  {
+   "id": "bi.course.c11.s03.l1-11-3-1",
+   "subject": "生物",
+   "parentId": "bi.course.c11.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "环境因素参与调节植物的生命活动",
+   "order": 1,
+   "meta": {
+    "code": "1.11.3.1",
+    "page": 153
+   }
+  },
+  {
+   "id": "bi.course.c12",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第十二章 宏观生态学",
+   "order": 12,
+   "meta": {
+    "textbook": "选择性必修2"
+   }
+  },
+  {
+   "id": "bi.course.c12.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c12",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 种群及其动态",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c12.s01.l1-12-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c12.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "种群的数量特征",
+   "order": 1,
+   "meta": {
+    "code": "1.12.1.1",
+    "page": 159
+   }
+  },
+  {
+   "id": "bi.course.c12.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c12",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 群落及其演替",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c12.s02.l1-12-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c12.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "群落及其演替",
+   "order": 1,
+   "meta": {
+    "code": "1.12.2.1",
+    "page": 163
+   }
+  },
+  {
+   "id": "bi.course.c12.s03",
+   "subject": "生物",
+   "parentId": "bi.course.c12",
+   "depth": 3,
+   "kind": "section",
+   "name": "第三节 生态系统及其稳定性",
+   "order": 3
+  },
+  {
+   "id": "bi.course.c12.s03.l1-12-3-1",
+   "subject": "生物",
+   "parentId": "bi.course.c12.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "生态系统的结构",
+   "order": 1,
+   "meta": {
+    "code": "1.12.3.1",
+    "page": 167
+   }
+  },
+  {
+   "id": "bi.course.c12.s03.l1-12-3-2",
+   "subject": "生物",
+   "parentId": "bi.course.c12.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "物质循环和信息传递",
+   "order": 2,
+   "meta": {
+    "code": "1.12.3.2",
+    "page": 169
+   }
+  },
+  {
+   "id": "bi.course.c12.s03.l1-12-3-3",
+   "subject": "生物",
+   "parentId": "bi.course.c12.s03",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "生态系统的稳定性",
+   "order": 3,
+   "meta": {
+    "code": "1.12.3.3",
+    "page": 172
+   }
+  },
+  {
+   "id": "bi.course.c12.s04",
+   "subject": "生物",
+   "parentId": "bi.course.c12",
+   "depth": 3,
+   "kind": "section",
+   "name": "第四节 生态工程",
+   "order": 4
+  },
+  {
+   "id": "bi.course.c12.s04.l1-12-4-1",
+   "subject": "生物",
+   "parentId": "bi.course.c12.s04",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "生物多样性和生态工程",
+   "order": 1,
+   "meta": {
+    "code": "1.12.4.1",
+    "page": 176
+   }
+  },
+  {
+   "id": "bi.course.c13",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第十三章 发酵工程",
+   "order": 13,
+   "meta": {
+    "textbook": "选择性必修3"
+   }
+  },
+  {
+   "id": "bi.course.c13.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c13",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 传统发酵技术的应用",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c13.s01.l1-13-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c13.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "果酒和果醋的制作",
+   "order": 1,
+   "meta": {
+    "code": "1.13.1.1",
+    "page": 183
+   }
+  },
+  {
+   "id": "bi.course.c13.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c13",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 微生物的培养技术及应用",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c13.s02.l1-13-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c13.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "培养基",
+   "order": 1,
+   "meta": {
+    "code": "1.13.2.1",
+    "page": 185
+   }
+  },
+  {
+   "id": "bi.course.c14",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第十四章 细胞工程",
+   "order": 14,
+   "meta": {
+    "textbook": "选择性必修3"
+   }
+  },
+  {
+   "id": "bi.course.c14.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c14",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 植物细胞工程",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c14.s01.l1-14-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c14.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "植物组织培养技术",
+   "order": 1,
+   "meta": {
+    "code": "1.14.1.1",
+    "page": 191
+   }
+  },
+  {
+   "id": "bi.course.c14.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c14",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 动物细胞工程",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c14.s02.l1-14-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c14.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "动物细胞培养及应用",
+   "order": 1,
+   "meta": {
+    "code": "1.14.2.1",
+    "page": 193
+   }
+  },
+  {
+   "id": "bi.course.c14.s02.l1-14-2-2",
+   "subject": "生物",
+   "parentId": "bi.course.c14.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "核移植技术和克隆动物",
+   "order": 2,
+   "meta": {
+    "code": "1.14.2.2",
+    "page": 195
+   }
+  },
+  {
+   "id": "bi.course.c15",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第十五章 胚胎工程",
+   "order": 15,
+   "meta": {
+    "textbook": "选择性必修3"
+   }
+  },
+  {
+   "id": "bi.course.c15.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c15",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 胚胎工程的理论基础",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c15.s01.l1-15-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c15.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "体内受精和早期胚胎发育",
+   "order": 1,
+   "meta": {
+    "code": "1.15.1.1",
+    "page": 201
+   }
+  },
+  {
+   "id": "bi.course.c15.s02",
+   "subject": "生物",
+   "parentId": "bi.course.c15",
+   "depth": 3,
+   "kind": "section",
+   "name": "第二节 胚胎工程技术及其应用",
+   "order": 2
+  },
+  {
+   "id": "bi.course.c15.s02.l1-15-2-1",
+   "subject": "生物",
+   "parentId": "bi.course.c15.s02",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "体外受精、胚胎分割和胚胎移植",
+   "order": 1,
+   "meta": {
+    "code": "1.15.2.1",
+    "page": 203
+   }
+  },
+  {
+   "id": "bi.course.c16",
+   "subject": "生物",
+   "parentId": "bi.course",
+   "depth": 2,
+   "kind": "chapter",
+   "name": "第十六章 基因工程",
+   "order": 16,
+   "meta": {
+    "textbook": "选择性必修3"
+   }
+  },
+  {
+   "id": "bi.course.c16.s01",
+   "subject": "生物",
+   "parentId": "bi.course.c16",
+   "depth": 3,
+   "kind": "section",
+   "name": "第一节 基因工程的应用",
+   "order": 1
+  },
+  {
+   "id": "bi.course.c16.s01.l1-16-1-1",
+   "subject": "生物",
+   "parentId": "bi.course.c16.s01",
+   "depth": 4,
+   "kind": "lesson",
+   "name": "基因工程的应用",
+   "order": 1,
+   "meta": {
+    "code": "1.16.1.1",
+    "page": 209
+   }
+  }
+ ]
+}

@@ -1,0 +1,1197 @@
+{
+ "subject": "化学",
+ "generatedFrom": "data/curriculum/src/chemistry.txt",
+ "nodes": [
+  {
+   "id": "ch.lz",
+   "subject": "化学",
+   "parentId": null,
+   "depth": 1,
+   "kind": "course",
+   "name": "李政化学 · 2028届高二全年",
+   "order": 1,
+   "meta": {
+    "teacher": "李政",
+    "content": "选必1、选必2、选必3",
+    "recordedAt": "17:00",
+    "liveAt": "20:00"
+   }
+  },
+  {
+   "id": "ch.lz.gift",
+   "subject": "化学",
+   "parentId": "ch.lz",
+   "depth": 2,
+   "kind": "term",
+   "name": "赠课",
+   "order": 1,
+   "meta": {
+    "range": "2026-05-01"
+   }
+  },
+  {
+   "id": "ch.lz.gift.xb1g-01",
+   "subject": "化学",
+   "parentId": "ch.lz.gift",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "化学反应与热能进阶",
+   "order": 1,
+   "meta": {
+    "book": "选必1",
+    "lesson": 1,
+    "date": "2026-05-01",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.gift.xb1g-02",
+   "subject": "化学",
+   "parentId": "ch.lz.gift",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "原电池进阶-上",
+   "order": 2,
+   "meta": {
+    "book": "选必1",
+    "lesson": 2,
+    "date": "2026-05-01",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.gift.xb1g-03",
+   "subject": "化学",
+   "parentId": "ch.lz.gift",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "电解池基础原理-上",
+   "order": 3,
+   "meta": {
+    "book": "选必1",
+    "lesson": 3,
+    "date": "2026-05-01",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer",
+   "subject": "化学",
+   "parentId": "ch.lz",
+   "depth": 2,
+   "kind": "term",
+   "name": "暑假",
+   "order": 2,
+   "meta": {
+    "range": "2026-07-20~2026-07-31"
+   }
+  },
+  {
+   "id": "ch.lz.summer.xb1-01",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "化学反应速率及碰撞理论",
+   "order": 1,
+   "meta": {
+    "book": "选必1",
+    "lesson": 1,
+    "date": "2026-07-20",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.xb1-02",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "化学平衡状态和化学平衡常数",
+   "order": 2,
+   "meta": {
+    "book": "选必1",
+    "lesson": 2,
+    "date": "2026-07-21",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.xb1-03",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "化学平衡的影响因素和化学反应的方向",
+   "order": 3,
+   "meta": {
+    "book": "选必1",
+    "lesson": 3,
+    "date": "2026-07-22",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.xb1-04",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "弱电解质电离",
+   "order": 4,
+   "meta": {
+    "book": "选必1",
+    "lesson": 4,
+    "date": "2026-07-23",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.xb1-05",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "水的电离和溶液的pH",
+   "order": 5,
+   "meta": {
+    "book": "选必1",
+    "lesson": 5,
+    "date": "2026-07-24",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.xb1-06",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "酸碱中和滴定",
+   "order": 6,
+   "meta": {
+    "book": "选必1",
+    "lesson": 6,
+    "date": "2026-07-27",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.xb1-07",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "盐类水解",
+   "order": 7,
+   "meta": {
+    "book": "选必1",
+    "lesson": 7,
+    "date": "2026-07-28",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.xb1-08",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "沉淀溶解平衡",
+   "order": 8,
+   "meta": {
+    "book": "选必1",
+    "lesson": 8,
+    "date": "2026-07-29",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.live-01",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "《化学反应速率与化学平衡》阶段复习",
+   "order": 9,
+   "meta": {
+    "lesson": 1,
+    "date": "2026-07-30",
+    "form": "直播"
+   }
+  },
+  {
+   "id": "ch.lz.summer.live-02",
+   "subject": "化学",
+   "parentId": "ch.lz.summer",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "《水溶液中的离子反应与平衡》阶段复习",
+   "order": 10,
+   "meta": {
+    "lesson": 2,
+    "date": "2026-07-31",
+    "form": "直播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn",
+   "subject": "化学",
+   "parentId": "ch.lz",
+   "depth": 2,
+   "kind": "term",
+   "name": "秋季",
+   "order": 3,
+   "meta": {
+    "range": "2026-08-15~2027-01-08"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1g-01",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "原电池进阶-下",
+   "order": 1,
+   "meta": {
+    "book": "选必1",
+    "lesson": 1,
+    "date": "2026-08-15",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1g-02",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "电解池基础原理-下",
+   "order": 2,
+   "meta": {
+    "book": "选必1",
+    "lesson": 2,
+    "date": "2026-08-15",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-01",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "化学反应的热效应进阶",
+   "order": 3,
+   "meta": {
+    "book": "选必1",
+    "lesson": 1,
+    "date": "2026-08-21",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-02",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "平均反应速率进阶",
+   "order": 4,
+   "meta": {
+    "book": "选必1",
+    "lesson": 2,
+    "date": "2026-08-28",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-03",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "速率方程和阿伦尼乌斯公式",
+   "order": 5,
+   "meta": {
+    "book": "选必1",
+    "lesson": 3,
+    "date": "2026-09-04",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-04",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "化学平衡标志和平衡移动的本质",
+   "order": 6,
+   "meta": {
+    "book": "选必1",
+    "lesson": 4,
+    "date": "2026-09-11",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-05",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "化学平衡综合计算",
+   "order": 7,
+   "meta": {
+    "book": "选必1",
+    "lesson": 5,
+    "date": "2026-09-18",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-06",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "等效平衡",
+   "order": 8,
+   "meta": {
+    "book": "选必1",
+    "lesson": 6,
+    "date": "2026-09-25",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-07",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "速率平衡基础图像",
+   "order": 9,
+   "meta": {
+    "book": "选必1",
+    "lesson": 7,
+    "date": "2026-09-26",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-08",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "多重平衡综合分析",
+   "order": 10,
+   "meta": {
+    "book": "选必1",
+    "lesson": 8,
+    "date": "2026-10-01",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-09",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "化学反应方向的调控",
+   "order": 11,
+   "meta": {
+    "book": "选必1",
+    "lesson": 9,
+    "date": "2026-10-02",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.live-01",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "阶段性复习一",
+   "order": 12,
+   "meta": {
+    "lesson": 1,
+    "date": "2026-10-04",
+    "form": "直播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-10",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "弱电解质的电离进阶",
+   "order": 13,
+   "meta": {
+    "book": "选必1",
+    "lesson": 10,
+    "date": "2026-10-16",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-11",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "盐类水解及三大平衡基础进阶",
+   "order": 14,
+   "meta": {
+    "book": "选必1",
+    "lesson": 11,
+    "date": "2026-10-23",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-12",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "溶液中粒子浓度数量关系",
+   "order": 15,
+   "meta": {
+    "book": "选必1",
+    "lesson": 12,
+    "date": "2026-10-30",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-13",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "缓冲溶液及分布系数",
+   "order": 16,
+   "meta": {
+    "book": "选必1",
+    "lesson": 13,
+    "date": "2026-11-06",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-14",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "沉淀溶解平衡的应用进阶及图像分析",
+   "order": 17,
+   "meta": {
+    "book": "选必1",
+    "lesson": 14,
+    "date": "2026-11-13",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-15",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "滴定实验及拓展",
+   "order": 18,
+   "meta": {
+    "book": "选必1",
+    "lesson": 15,
+    "date": "2026-11-20",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-16",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "电化学基础原理",
+   "order": 19,
+   "meta": {
+    "book": "选必1",
+    "lesson": 16,
+    "date": "2026-11-27",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-17",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "常考化学电源模型分析",
+   "order": 20,
+   "meta": {
+    "book": "选必1",
+    "lesson": 17,
+    "date": "2026-11-27",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-18",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "含膜电化学装置的分析",
+   "order": 21,
+   "meta": {
+    "book": "选必1",
+    "lesson": 18,
+    "date": "2026-12-04",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb1-19",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "电化学腐蚀与防护",
+   "order": 22,
+   "meta": {
+    "book": "选必1",
+    "lesson": 19,
+    "date": "2026-12-04",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.live-02",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "阶段性复习二",
+   "order": 23,
+   "meta": {
+    "lesson": 2,
+    "date": "2026-12-11",
+    "form": "直播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb2-01",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "原子结构",
+   "order": 24,
+   "meta": {
+    "book": "选必2",
+    "lesson": 1,
+    "date": "2026-12-17",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb2-02",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "元素周期表与元素周期律",
+   "order": 25,
+   "meta": {
+    "book": "选必2",
+    "lesson": 2,
+    "date": "2026-12-17",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb2-03",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "共价键与分子的空间结构",
+   "order": 26,
+   "meta": {
+    "book": "选必2",
+    "lesson": 3,
+    "date": "2026-12-24",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb2-04",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "分子结构与性质",
+   "order": 27,
+   "meta": {
+    "book": "选必2",
+    "lesson": 4,
+    "date": "2026-12-24",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb2-05",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "配合物与超分子",
+   "order": 28,
+   "meta": {
+    "book": "选必2",
+    "lesson": 5,
+    "date": "2027-01-01",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.xb2-06",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "与元素周期律和陌生结构相关的元素推断",
+   "order": 29,
+   "meta": {
+    "book": "选必2",
+    "lesson": 6,
+    "date": "2027-01-01",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.autumn.live-03",
+   "subject": "化学",
+   "parentId": "ch.lz.autumn",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "总复习",
+   "order": 30,
+   "meta": {
+    "lesson": 3,
+    "date": "2027-01-08",
+    "form": "直播"
+   }
+  },
+  {
+   "id": "ch.lz.winter",
+   "subject": "化学",
+   "parentId": "ch.lz",
+   "depth": 2,
+   "kind": "term",
+   "name": "寒假",
+   "order": 4,
+   "meta": {
+    "range": "2027-01-26~2027-02-14"
+   }
+  },
+  {
+   "id": "ch.lz.winter.xb3-01",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "烷烃、烯烃、炔烃",
+   "order": 1,
+   "meta": {
+    "book": "选必3",
+    "lesson": 1,
+    "date": "2027-01-26",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.xb3-02",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "芳香烃",
+   "order": 2,
+   "meta": {
+    "book": "选必3",
+    "lesson": 2,
+    "date": "2027-01-27",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.xb3-03",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "卤代烃",
+   "order": 3,
+   "meta": {
+    "book": "选必3",
+    "lesson": 3,
+    "date": "2027-01-28",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.xb3-04",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "醇和酚",
+   "order": 4,
+   "meta": {
+    "book": "选必3",
+    "lesson": 4,
+    "date": "2027-01-29",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.xb3-05",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "醛和酮",
+   "order": 5,
+   "meta": {
+    "book": "选必3",
+    "lesson": 5,
+    "date": "2027-02-01",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.xb3-06",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "羧酸及其衍生物",
+   "order": 6,
+   "meta": {
+    "book": "选必3",
+    "lesson": 6,
+    "date": "2027-02-02",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.xb3-07",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "生物大分子",
+   "order": 7,
+   "meta": {
+    "book": "选必3",
+    "lesson": 7,
+    "date": "2027-02-03",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.xb3-08",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "聚合反应与高分子材料",
+   "order": 8,
+   "meta": {
+    "book": "选必3",
+    "lesson": 8,
+    "date": "2027-02-04",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.live-01",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "《烃和卤代烃》阶段复习",
+   "order": 9,
+   "meta": {
+    "lesson": 1,
+    "date": "2027-02-13",
+    "form": "直播"
+   }
+  },
+  {
+   "id": "ch.lz.winter.live-02",
+   "subject": "化学",
+   "parentId": "ch.lz.winter",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "《烃的衍生物及聚合反应》阶段复习",
+   "order": 10,
+   "meta": {
+    "lesson": 2,
+    "date": "2027-02-14",
+    "form": "直播"
+   }
+  },
+  {
+   "id": "ch.lz.spring",
+   "subject": "化学",
+   "parentId": "ch.lz",
+   "depth": 2,
+   "kind": "term",
+   "name": "春季",
+   "order": 5,
+   "meta": {
+    "range": "2027-03-05~2027-07-02"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb2-07",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "晶胞与晶体常识",
+   "order": 1,
+   "meta": {
+    "book": "选必2",
+    "lesson": 7,
+    "date": "2027-03-05",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb2-08",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "分子晶体与共价晶体",
+   "order": 2,
+   "meta": {
+    "book": "选必2",
+    "lesson": 8,
+    "date": "2027-03-12",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb2-09",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "金属晶体与离子晶体",
+   "order": 3,
+   "meta": {
+    "book": "选必2",
+    "lesson": 9,
+    "date": "2027-03-12",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb2-10",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "与晶胞相关的疑难问题",
+   "order": 4,
+   "meta": {
+    "book": "选必2",
+    "lesson": 10,
+    "date": "2027-03-19",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-01",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "有机物的命名和结构特点",
+   "order": 5,
+   "meta": {
+    "book": "选必3",
+    "lesson": 1,
+    "date": "2027-04-02",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-02",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "研究有机化合物的一般方法",
+   "order": 6,
+   "meta": {
+    "book": "选必3",
+    "lesson": 2,
+    "date": "2027-04-09",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-03",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "有机物的性质与反应类型",
+   "order": 7,
+   "meta": {
+    "book": "选必3",
+    "lesson": 3,
+    "date": "2027-04-16",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-04",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "烃的常考反应",
+   "order": 8,
+   "meta": {
+    "book": "选必3",
+    "lesson": 4,
+    "date": "2027-04-23",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.live-01",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "阶段性复习",
+   "order": 9,
+   "meta": {
+    "lesson": 1,
+    "date": "2027-05-01",
+    "form": "直播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-05",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "卤代烃常考反应",
+   "order": 10,
+   "meta": {
+    "book": "选必3",
+    "lesson": 5,
+    "date": "2027-05-02",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-06",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "醇、酚、醚、胺常考反应",
+   "order": 11,
+   "meta": {
+    "book": "选必3",
+    "lesson": 6,
+    "date": "2027-05-02",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-07",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "醛、酮常考反应1",
+   "order": 12,
+   "meta": {
+    "book": "选必3",
+    "lesson": 7,
+    "date": "2027-05-07",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-08",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "醛、酮常考反应2",
+   "order": 13,
+   "meta": {
+    "book": "选必3",
+    "lesson": 8,
+    "date": "2027-05-07",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-09",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "酸、酯常考反应",
+   "order": 14,
+   "meta": {
+    "book": "选必3",
+    "lesson": 9,
+    "date": "2027-05-14",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-10",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "高聚物常考反应",
+   "order": 15,
+   "meta": {
+    "book": "选必3",
+    "lesson": 10,
+    "date": "2027-05-21",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-11",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "同分异构体书写技巧",
+   "order": 16,
+   "meta": {
+    "book": "选必3",
+    "lesson": 11,
+    "date": "2027-05-28",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-12",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "有机合成基础",
+   "order": 17,
+   "meta": {
+    "book": "选必3",
+    "lesson": 12,
+    "date": "2027-06-04",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-13",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "有机推断常用方法",
+   "order": 18,
+   "meta": {
+    "book": "选必3",
+    "lesson": 13,
+    "date": "2027-06-04",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-14",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "有机合成方法特训",
+   "order": 19,
+   "meta": {
+    "book": "选必3",
+    "lesson": 14,
+    "date": "2027-06-11",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-15",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "有机物的鉴别、除杂、提纯",
+   "order": 20,
+   "meta": {
+    "book": "选必3",
+    "lesson": 15,
+    "date": "2027-06-18",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.xb3-16",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "有机实验综合",
+   "order": 21,
+   "meta": {
+    "book": "选必3",
+    "lesson": 16,
+    "date": "2027-06-25",
+    "form": "录播"
+   }
+  },
+  {
+   "id": "ch.lz.spring.live-02",
+   "subject": "化学",
+   "parentId": "ch.lz.spring",
+   "depth": 3,
+   "kind": "lesson",
+   "name": "总复习",
+   "order": 22,
+   "meta": {
+    "lesson": 2,
+    "date": "2027-07-02",
+    "form": "直播"
+   }
+  }
+ ]
+}

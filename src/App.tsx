@@ -7,6 +7,7 @@ import DeployPage from './phase0/DeployPage';
 import ReportPage from './phase0/ReportPage';
 
 const PdfPage = lazy(() => import('./phase0/PdfPage'));
+const CurriculumPage = lazy(() => import('./phase0/CurriculumPage'));
 
 const PHASE0 = [
   { id: 'deploy', label: '① 部署与设备', el: <DeployPage /> },
@@ -15,6 +16,7 @@ const PHASE0 = [
   { id: 'vision', label: '④ 识别效果', el: <VisionPage /> },
   { id: 'pdf', label: '⑤ 课本 PDF 体检', el: <PdfPage /> },
   { id: 'report', label: '⑥ 汇总报告', el: <ReportPage /> },
+  { id: 'curriculum', label: '课程目录（核对）', el: <CurriculumPage /> },
 ];
 
 const LATER = [

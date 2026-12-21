@@ -9,7 +9,9 @@ relay/core.js              中转函数核心（与平台无关，不存 Key、�
 edge-functions/api/llm.js  腾讯云 EdgeOne Pages 适配 → /api/llm
 relay/esa-entry.js         阿里云 ESA「函数和 Pages」适配（配置见 esa.jsonc）
 src/lib/                   llm 客户端（直连/中转、流式、用量记录）、Dexie 数据库、pdf.js、CER 计算
-src/prompts/               所有 prompt（带版本号，可直接改）
+src/prompts/               所有 prompt（带版本号，可直接改；共用的简洁规则在 common.ts）
+data/curriculum/           课程目录（知识树）：src/*.txt 是可编辑的大纲，npm run curriculum 生成 JSON
+docs/DECISIONS.md          对 SPEC 的补充和修改（省 token、按网课组织知识树）
 src/phase0/                Phase 0 的 6 个页面
 scripts/mock-llm.mjs       本地模拟模型接口（不带 CORS 头，用来复现"直连失败"）
 tests/                     单元测试（中转、SSE、JSON 提取、CER、PDF 分析）
