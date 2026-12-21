@@ -3,11 +3,9 @@
  * 屏幕和打印共用同一套版式。
  */
 import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import remarkGfm from 'remark-gfm';
-import rehypeKatex from 'rehype-katex';
-import 'katex/contrib/mhchem';
 import { useImageURL } from '../lib/mistakes';
+import { tidyMarkdown } from '../lib/mathtext';
+import { P, rehypePlugins, remarkPlugins } from './mdConfig';
 
 const FIG_RE = /\[图\s*(\d+)\]/g;
 
@@ -18,14 +16,15 @@ function Figure({ id, n }: { id?: string; n: number }) {
 }
 
 export function FigMd({ text, figures = [], inline = false }: { text: string; figures?: string[]; inline?: boolean }) {
-  const md = text.replace(FIG_RE, (_, n) => `![图${n}](fig:${n})`);
+  const md = (inline ? text : tidyMarkdown(text)).replace(FIG_RE, (_, n) => `![图${n}](fig:${n})`);
   return (
     <div className={inline ? 'md md-inline' : 'md'}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
         urlTransform={(u) => u}
         components={{
+          p: P,
           img: ({ src, alt }) => {
             const m = typeof src === 'string' ? src.match(/^fig:(\d+)$/) : null;
             if (!m) return <img src={typeof src === 'string' ? src : undefined} alt={alt || ''} />;

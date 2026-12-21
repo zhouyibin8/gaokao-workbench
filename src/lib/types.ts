@@ -8,8 +8,8 @@ export type MistakeStatus = '待复盘' | '巩固中' | '待变式验证' | '已
 export const STATUSES: MistakeStatus[] = ['待复盘', '巩固中', '待变式验证', '已掌握'];
 export type SourceKind = '网课' | '作业' | '周测' | '月考' | '联考' | '模考' | '真题';
 export const SOURCE_KINDS: SourceKind[] = ['网课', '作业', '周测', '月考', '联考', '模考', '真题'];
-export type Outcome = '做错' | '不会做' | '蒙对';
-export const OUTCOMES: Outcome[] = ['做错', '不会做', '蒙对'];
+export type Outcome = '做错' | '不会做' | '蒙对' | '好题';
+export const OUTCOMES: Outcome[] = ['做错', '不会做', '蒙对', '好题'];
 export type ReviewKind = '知识检验' | '原题' | '变式' | '抽查';
 export type SelfRating = '会' | '半会' | '不会';
 
@@ -46,6 +46,12 @@ export interface Diagnosis {
   sources?: WebSource[];
   /** 学生已对照课本核对诊断里的知识陈述（生物） */
   checkedByStudent?: boolean;
+  /** 录题时就做的诊断（看做题痕迹） */
+  atEntry?: boolean;
+  /** 诊断时是否已有标准答案（没有时，录入答案后建议重新诊断） */
+  hadAnswerKey?: boolean;
+  /** AI 自己算的最终答案（未核对） */
+  aiAnswer?: string;
   at: number;
 }
 
@@ -75,7 +81,7 @@ export interface Mistake {
   source: { kind: SourceKind; date: string; note?: string };
   outcome: Outcome;
   /** 图片 id（存在 images 表）。figures 依次对应题干里的 [图1]、[图2]… */
-  images: { photos: string[]; stem?: string; figures: string[]; mine?: string; key?: string };
+  images: { photos: string[]; stem?: string; figures: string[]; mine?: string; key?: string; originals?: string[] };
   stem: { markdown: string; options?: string[] };
   myAnswerText?: string;
   answerKey: { choice?: string[]; markdown?: string; status: '已录入' | '稍后补' };
@@ -91,6 +97,8 @@ export interface Mistake {
   srs: { step: number; nextReviewAt: number; consecutiveCorrect: number };
   reviews: Review[];
   variants: Variant[];
+  /** 学生在录题时亲手改过的字段（AI 诊断回来不覆盖） */
+  touched?: ('outcome' | 'type' | 'nodes' | 'difficulty')[];
   /** 变式题多次校验不一致，暂不出变式 */
   variantSkipped?: boolean;
 }

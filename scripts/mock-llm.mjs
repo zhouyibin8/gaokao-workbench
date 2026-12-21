@@ -14,25 +14,33 @@ function reply(body) {
   const user = body.messages.find((m) => m.role === 'user')?.content;
   const hasImage = Array.isArray(user) && user.some((p) => p.type === 'image_url');
   // ---- Phase 1 ----
-  if (sys.includes('识别错题照片'))
+  if (sys.includes('把题目照片转写成文字')) {
+    const text = Array.isArray(user) ? user.find((p) => p.type === 'text')?.text || '' : '';
+    if (text.includes('共 2 张'))
+      return JSON.stringify({
+        stem_markdown: '如图 [图1]，质量 $m=2\\,\\text{kg}$ 的物块从倾角 $\\theta=37^\\circ$ 的斜面顶端由静止滑下，动摩擦因数 $\\mu=0.5$。(1) 求物块下滑的加速度；(2) 斜面长 $L=4\\,\\text{m}$，求到达底端的速度大小。',
+        options: [],
+      });
     return JSON.stringify({
       stem_markdown: '如图，物体沿光滑斜面 [图1] 由静止下滑，斜面倾角 $\\theta=30^\\circ$，$g=10\\,\\text{m/s}^2$，则加速度大小为（　）',
       options: ['A. $2\\,\\text{m/s}^2$', 'B. $5\\,\\text{m/s}^2$', 'C. $8\\,\\text{m/s}^2$', 'D. $10\\,\\text{m/s}^2$'],
-      question_box: [40, 40, 960, 560],
-      figures: [[620, 120, 940, 420]],
-      answer_box: [40, 600, 960, 960],
     });
-  if (sys.includes('转写答案页')) return JSON.stringify({ answer: 'B', markdown: '$a=g\\sin\\theta=5\\,\\text{m/s}^2$' });
+  }
+  if (sys.includes('这道题的答案')) return JSON.stringify({ answer: 'B', markdown: '$a=g\\sin\\theta=5\\,\\text{m/s}^2$' });
   if (sys.includes('标注。')) return JSON.stringify({ nodes: [3], type: 0, difficulty: 2 });
-  if (sys.includes('诊断学生错题')) {
+  if (sys.includes('诊断学生的题')) {
     const bio = sys.includes('生物硬规则');
+    const entry = sys.includes('outcome：') ? { nodes: [3], type: 0, difficulty: 2, outcome: '做错', answer: 'B' } : {};
     return JSON.stringify({
+      ...entry,
       error_step: '$a=g\\cos\\theta$',
       cause_codes: bio ? ['K-B2'] : ['M-P1'],
       agrees: false,
       reason: '把重力沿斜面的分力算成了垂直分力。',
       hints: ['先画受力图，看哪个力沿斜面。', '沿斜面方向只有 $mg\\sin\\theta$。'],
-      solution: bio ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】。叶绿体……【必修1 第9章第1节】' : '$ma=mg\\sin\\theta$，得 $a=5\\,\\text{m/s}^2$，选 B。',
+      solution: bio
+        ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】。叶绿体……【必修1 第9章第1节】'
+        : '(1) 沿斜面方向受力分析：\n$$ma=mg\\sin\\theta$$\n得 $a=5\\,\\text{m/s}^2$。(2) 所以选 B。',
       suspect_answer_key: false,
       core: bio ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】' : '光滑斜面上 a = g sinθ，先分解重力再列牛二',
     });
@@ -76,6 +84,9 @@ http
     for await (const c of req) raw += c;
     const body = JSON.parse(raw);
     const text = reply(body);
+    // 录题诊断故意慢一点，测试「不等诊断就保存，回来后自动补上」
+    const sys0 = body.messages.find((m) => m.role === 'system')?.content || '';
+    if (sys0.includes('outcome：') && process.env.MOCK_DIAG_DELAY) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_DIAG_DELAY)));
     const usage = { prompt_tokens: Math.round(raw.length / 4), completion_tokens: text.length, prompt_cache_hit_tokens: 64, total_tokens: 0 };
     if (req.url.startsWith('/vision/') && !hasImageBody(body)) usage.completion_tokens = -1; // 标记：文字请求不该走 vision 平台
     const web = Array.isArray(body.tools) && body.tools.some((t) => t.type === 'deepseek_web_search');

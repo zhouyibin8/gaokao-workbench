@@ -1,27 +1,50 @@
 /**
- * 录题（SPEC 4.1）。拍一张照片 → AI 一次识别出题干、图形位置、手写解答位置 → 自动裁剪、增强图形 →
- * 转写手写解答、自动标注课程目录。学生只需核对、点答案、保存。也用于编辑已有错题（#/edit/<id>）。
+ * 录题（SPEC 4.1）。流程（第二轮按妹妹的使用习惯改过）：
+ *  1. 拍照 / 选图 → 先裁剪（可旋转）。题目分页的话可以加好几页，每页单独裁剪；
+ *  2. 在图上框出图形（和自己的解答，可选），不用 AI 识别位置；
+ *  3. 点「生成题目」：AI 把框好的题目转写排版，图形自动裁剪增强；
+ *     勾了「AI 诊断」的话，同时看做题痕迹，预选结果、题型、课次、难度和错因（后台进行，不挡保存）；
+ *  4. 答案用公式键盘 / 手写 / 拍照输入。
+ * 也用于编辑已有错题（#/edit/<id>）。
  */
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
 import { compressImage } from '../lib/image';
-import { cropBlob, padBox, type Box } from '../lib/imageproc';
-import { autoTag, recognizeQuestion, transcribeAnswer, transcribeHandwriting } from '../lib/ai';
+import { cropBlob, drawLabeledBoxes, padBox, relativeBox, stackBlobs, type Box } from '../lib/imageproc';
+import { autoTag, transcribeHandwriting, transcribeStem } from '../lib/ai';
+import { attachDraft, afterSaved, detachDraft, startEntryDiagnosis, useEntryDiagnosis } from '../lib/entryJobs';
 import { getImageBlob, newMistake, pruneImages, putImage, saveMistake, useImageURL } from '../lib/mistakes';
+import { typeLabel } from '../lib/qtypes';
 import { MISTAKE_SUBJECTS, OUTCOMES, SOURCE_KINDS, type Mistake, type MistakeSubject } from '../lib/types';
 import BoxEditor, { type Boxes } from '../ui/BoxEditor';
 import QuestionView, { LETTERS } from '../ui/QuestionView';
 import NodePicker from '../ui/NodePicker';
-import { tagCandidates } from '../lib/ai';
+import TypePicker from '../ui/TypePicker';
+import PhotoCropper from '../ui/PhotoCropper';
+import MathText from '../ui/MathText';
+import AnswerInput, { type KeyResult } from '../ui/AnswerInput';
 
 const DRAFT_KEY = 'addDraft';
+const DIAG_KEY = 'entryDiagnose';
+const FULL: Box = [0, 0, 1000, 1000];
+const freshBoxes = (): Boxes => ({ question: FULL, figures: [], answer: null });
+
 interface Draft {
   m: Mistake;
-  boxes: Boxes | null;
+  /** 与 m.images.photos 一一对应：每页上框的题目 / 图形 / 解答 */
+  boxes: Boxes[];
 }
-type Job = 'recognize' | 'mine' | 'key' | 'tag' | 'figure';
+type Job = 'generate' | 'tag' | 'figure' | 'photo';
+type Touch = NonNullable<Mistake['touched']>[number];
+
+/** 旧草稿里 boxes 是单个对象或 null */
+function normalize(d: { m: Mistake; boxes: unknown }): Draft {
+  const n = d.m.images.photos.length;
+  const raw = Array.isArray(d.boxes) ? (d.boxes as Boxes[]) : d.boxes ? [d.boxes as Boxes] : [];
+  return { m: d.m, boxes: Array.from({ length: n }, (_, i) => raw[i] || freshBoxes()) };
+}
 
 function Thumb({ id, onRemove, label }: { id: string; onRemove?: () => void; label?: string }) {
   const url = useImageURL(id);
@@ -38,9 +61,9 @@ function Thumb({ id, onRemove, label }: { id: string; onRemove?: () => void; lab
   );
 }
 
-function FilePick({ label, onFiles, multiple, primary }: { label: string; onFiles: (f: File[]) => void; multiple?: boolean; primary?: boolean }) {
+function FilePick({ label, onFiles, multiple, primary, className = '' }: { label: string; onFiles: (f: File[]) => void; multiple?: boolean; primary?: boolean; className?: string }) {
   return (
-    <label className={`btn ${primary ? 'primary' : ''}`}>
+    <label className={`btn ${primary ? 'primary' : ''} ${className}`}>
       {label}
       <input
         type="file"
@@ -57,34 +80,56 @@ function FilePick({ label, onFiles, multiple, primary }: { label: string; onFile
   );
 }
 
+function AiMark({ show }: { show: boolean }) {
+  return show ? <Badge tone="info">AI 预选</Badge> : null;
+}
+
+/** 裁剪队列：一次选了几张，就依次裁剪 */
+interface CropJob {
+  queue: Blob[];
+  /** 替换第几页；undefined = 加到最后 */
+  replace?: number;
+}
+
 export default function AddPage({ editId, go }: { editId?: string; go: (r: string) => void }) {
   const [d, setD] = useState<Draft | null>(null);
+  const [page, setPage] = useState(0);
+  const [crop, setCrop] = useState<CropJob | null>(null);
   const [jobs, setJobs] = useState<Partial<Record<Job, string>>>({});
   const [errs, setErrs] = useState<Partial<Record<Job, string>>>({});
   const [editStem, setEditStem] = useState(false);
   const [saving, setSaving] = useState(false);
-  const stemRef = useRef<HTMLTextAreaElement>(null);
+  const [withDiag, setWithDiag] = useState(() => localStorage.getItem(DIAG_KEY) !== '0');
   const live = useRef<Draft | null>(null);
   const pending = useRef(new Set<Promise<void>>());
   live.current = d;
+  const entry = useEntryDiagnosis(d?.m.id);
 
   // 载入：编辑已有错题，或恢复未保存的草稿，或新建
   useEffect(() => {
     (async () => {
       if (editId) {
         const m = await db.mistakes.get(editId);
-        if (m) setD({ m, boxes: null });
+        if (m) setD(normalize({ m, boxes: null }));
         return;
       }
       const saved = (await db.kv.get(DRAFT_KEY))?.value as Draft | undefined;
-      if (saved?.m) return setD(saved);
+      if (saved?.m) return setD(normalize(saved));
       const subject = (localStorage.getItem('lastSubject') as MistakeSubject) || '数学';
       const m = newMistake(subject);
       const lastSource = localStorage.getItem('lastSource');
       if (lastSource && (SOURCE_KINDS as string[]).includes(lastSource)) m.source.kind = lastSource as Mistake['source']['kind'];
-      setD({ m, boxes: null });
+      setD({ m, boxes: [] });
     })();
   }, [editId]);
+
+  // 后台诊断回来时直接填进草稿
+  const mid = d?.m.id;
+  useEffect(() => {
+    if (!mid) return;
+    attachDraft(mid, (fn) => setD((cur) => (cur && cur.m.id === mid ? { ...cur, m: fn(cur.m) } : cur)));
+    return () => detachDraft(mid);
+  }, [mid]);
 
   // 新建时自动保存草稿
   useEffect(() => {
@@ -93,19 +138,26 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
     return () => clearTimeout(t);
   }, [d, editId]);
 
-  const mainPhoto = useImageURL(d?.m.images.photos[0]);
+  const photoURL = useImageURL(d?.m.images.photos[page]);
   if (!d) return <p className="muted">加载中…</p>;
   const m = d.m;
+  const pages = m.images.photos.length;
+  const pi = Math.min(page, Math.max(0, pages - 1));
 
   /** 基于最新状态修改（异步任务回来时状态可能已经变了） */
-  const update = (fn: (m: Mistake) => Mistake, boxes?: Boxes | null) =>
-    setD((cur) => (cur ? { m: fn(cur.m), boxes: boxes === undefined ? cur.boxes : boxes } : cur));
-  const run = (job: Job, label: string, fn: () => Promise<void>): Promise<void> => {
-    setJobs((j) => ({ ...j, [job]: label }));
+  const update = (fn: (m: Mistake) => Mistake, boxes?: (b: Boxes[]) => Boxes[]) =>
+    setD((cur) => (cur ? { m: fn(cur.m), boxes: boxes ? boxes(cur.boxes) : cur.boxes } : cur));
+  /** 等这次修改生效后拿到最新草稿 */
+  const latest = () => new Promise<Draft>((r) => setD((cur) => (r(cur!), cur)));
+  const touch = (k: Touch) => (x: Mistake): Mistake => ({ ...x, touched: [...new Set([...(x.touched || []), k])] });
+
+  const run = (job: Job, label: string, fn: (setLabel: (s: string) => void) => Promise<void>): Promise<void> => {
+    const setLabel = (s: string) => setJobs((j) => ({ ...j, [job]: s }));
+    setLabel(label);
     setErrs((e) => ({ ...e, [job]: undefined }));
     const p = (async () => {
       try {
-        await fn();
+        await fn(setLabel);
       } catch (e) {
         setErrs((x) => ({ ...x, [job]: explainError(e) }));
       } finally {
@@ -120,135 +172,149 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   const tag = (mm: Mistake) =>
     run('tag', '自动标注课程目录…', async () => {
       const t = await autoTag(mm);
-      update((x) => ({
-        ...x,
-        nodeIds: x.nodeIds.length ? x.nodeIds : t.nodeIds,
-        questionTypeId: x.questionTypeId || t.questionTypeId,
-        difficulty: x.difficulty || t.difficulty,
-      }));
-    });
-
-  /** 按框裁剪：题目区域存 JPEG，图形增强存 PNG，解答区域转写 */
-  const applyBoxes = async (boxes: Boxes, opts: { transcribeMine: boolean }) => {
-    const src = await getImageBlob(live.current!.m.images.photos[0]);
-    if (!src) return;
-    const id = live.current!.m.id;
-    const stem = boxes.question ? await putImage(id, await cropBlob(src, padBox(boxes.question, 8))) : undefined;
-    const figures: string[] = [];
-    for (const b of boxes.figures) figures.push(await putImage(id, await cropBlob(src, padBox(b, 6), { figure: true, minEdge: 600 })));
-    let mineBlob: Blob | undefined;
-    let mine: string | undefined;
-    if (boxes.answer) {
-      mineBlob = await cropBlob(src, padBox(boxes.answer, 8));
-      mine = await putImage(id, mineBlob);
-    }
-    update((x) => ({ ...x, images: { ...x.images, stem, figures, mine } }), boxes);
-    if (opts.transcribeMine && mineBlob) {
-      const b = mineBlob;
-      run('mine', '转写手写解答…', async () => {
-        const text = await transcribeHandwriting(b);
-        update((x) => ({ ...x, myAnswerText: text }));
-      });
-    }
-  };
-
-  const recognize = (photo: Blob) =>
-    run('recognize', 'AI 正在识别题目和图形…', async () => {
-      const r = await recognizeQuestion(photo);
-      const boxes: Boxes = {
-        question: r.questionBox,
-        figures: r.figures,
-        answer: r.answerBox,
-      };
-      update(
-        (x) => ({
-          ...x,
-          stem: {
-            markdown: r.stem,
-            options: r.options.length ? r.options : undefined,
-          },
-        }),
-        boxes,
-      );
-      await applyBoxes(boxes, { transcribeMine: true });
-      if (live.current) tag(live.current.m);
-    });
-
-  const addPhotos = async (files: File[]) => {
-    const first = !m.images.photos.length;
-    const ids: string[] = [];
-    let firstBlob: Blob | undefined;
-    for (const f of files) {
-      const b = await compressImage(f);
-      firstBlob ||= b;
-      ids.push(await putImage(m.id, b));
-    }
-    update((x) => ({
-      ...x,
-      images: { ...x.images, photos: [...x.images.photos, ...ids] },
-    }));
-    if (first && firstBlob && !m.stem.markdown) recognize(firstBlob);
-  };
-
-  const addMinePhoto = async (files: File[]) => {
-    const b = await compressImage(files[0]);
-    const id = await putImage(m.id, b);
-    update((x) => ({ ...x, images: { ...x.images, mine: id } }));
-    run('mine', '转写手写解答…', async () => {
-      const text = await transcribeHandwriting(b);
-      update((x) => ({ ...x, myAnswerText: text }));
-    });
-  };
-
-  const addKeyPhoto = async (files: File[]) => {
-    const b = await compressImage(files[0]);
-    const id = await putImage(m.id, b);
-    update((x) => ({ ...x, images: { ...x.images, key: id } }));
-    run('key', '转写答案…', async () => {
-      const r = await transcribeAnswer(b, live.current?.m.stem.markdown || '');
       update((x) => {
-        const letters =
-          x.stem.options?.length && /^[A-H]{1,8}$/.test(r.answer.replace(/[\s,，、]/g, '')) ? [...r.answer.replace(/[\s,，、]/g, '')].sort() : undefined;
-        const md = [letters ? '' : r.answer ? `答案：${r.answer}` : '', r.markdown].filter(Boolean).join('\n\n');
+        const touched = new Set(x.touched || []);
         return {
           ...x,
-          answerKey: {
-            status: '已录入',
-            choice: letters || x.answerKey.choice,
-            markdown: md || x.answerKey.markdown,
-          },
+          nodeIds: touched.has('nodes') || x.nodeIds.length ? x.nodeIds : t.nodeIds,
+          questionTypeId: touched.has('type') ? x.questionTypeId : x.questionTypeId || t.questionTypeId,
+          difficulty: touched.has('difficulty') ? x.difficulty : x.difficulty || t.difficulty,
         };
       });
     });
+
+  // ---------- 照片：裁剪、分页 ----------
+  const pickPhotos = async (files: File[], replace?: number) => {
+    const queue: Blob[] = [];
+    for (const f of files) queue.push(await compressImage(f));
+    setCrop({ queue, replace });
+  };
+  const recrop = async (i: number) => {
+    const b = await getImageBlob(m.images.originals?.[i] || m.images.photos[i]);
+    if (b) setCrop({ queue: [b], replace: i });
+  };
+  const cropDone = (out: Blob) => {
+    const job = crop!;
+    const original = job.queue[0];
+    const rest = job.queue.slice(1);
+    setCrop(rest.length ? { queue: rest } : null);
+    run('photo', '保存照片…', async () => {
+      const id = m.id;
+      const photo = await putImage(id, out);
+      const orig = out === original ? photo : await putImage(id, original);
+      update(
+        (x) => {
+          const photos = [...x.images.photos];
+          const originals = x.images.originals?.length === photos.length ? [...x.images.originals] : [...photos];
+          if (job.replace !== undefined) {
+            photos[job.replace] = photo;
+            originals[job.replace] = orig;
+          } else {
+            photos.push(photo);
+            originals.push(orig);
+          }
+          return { ...x, images: { ...x.images, photos, originals } };
+        },
+        (bs) => {
+          const next = [...bs];
+          if (job.replace !== undefined) next[job.replace] = freshBoxes();
+          else next.push(freshBoxes());
+          return next;
+        },
+      );
+      if (job.replace !== undefined) setPage(job.replace);
+      else setPage(live.current?.m.images.photos.length || 0);
+    });
+  };
+  const removePage = (i: number) => {
+    if (!confirm(`删掉第 ${i + 1} 页？`)) return;
+    update(
+      (x) => ({
+        ...x,
+        images: {
+          ...x.images,
+          photos: x.images.photos.filter((_, j) => j !== i),
+          originals: x.images.originals?.filter((_, j) => j !== i),
+        },
+      }),
+      (bs) => bs.filter((_, j) => j !== i),
+    );
+    setPage(Math.max(0, i - 1));
+  };
+  const movePage = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= pages) return;
+    const swap = <T,>(a: T[] | undefined) => {
+      if (!a) return a;
+      const c = [...a];
+      [c[i], c[j]] = [c[j], c[i]];
+      return c;
+    };
+    update((x) => ({ ...x, images: { ...x.images, photos: swap(x.images.photos)!, originals: swap(x.images.originals) } }), (bs) => swap(bs)!);
+    setPage(j);
+  };
+  const figOffset = d.boxes.slice(0, pi).reduce((n, b) => n + b.figures.length, 0);
+  const totalFigBoxes = d.boxes.reduce((n, b) => n + b.figures.length, 0);
+
+  // ---------- 生成题目 ----------
+  const generate = () => {
+    if (m.stem.markdown.trim() && !confirm('重新生成会覆盖现在的题干和图形，继续？')) return;
+    localStorage.setItem(DIAG_KEY, withDiag ? '1' : '0');
+    return run('generate', '裁剪中…', async (setLabel) => {
+      const cur = live.current!;
+      const id = cur.m.id;
+      const stems: Blob[] = [];
+      const labeled: Blob[] = [];
+      const mines: Blob[] = [];
+      const figures: string[] = [];
+      for (let i = 0; i < cur.m.images.photos.length; i++) {
+        const src = await getImageBlob(cur.m.images.photos[i]);
+        if (!src) continue;
+        const bx = cur.boxes[i] || freshBoxes();
+        const q = padBox(bx.question || FULL, 8);
+        const stemCrop = await cropBlob(src, q);
+        stems.push(stemCrop);
+        labeled.push(await drawLabeledBoxes(stemCrop, bx.figures.map((f) => relativeBox(f, q)), figures.length + 1));
+        for (const f of bx.figures) figures.push(await putImage(id, await cropBlob(src, padBox(f, 6), { figure: true, minEdge: 600 })));
+        if (bx.answer) mines.push(await cropBlob(src, padBox(bx.answer, 8)));
+      }
+      if (!stems.length) throw new Error('没有照片');
+      const stemId = await putImage(id, await stackBlobs(stems));
+      const mineBlob = mines.length ? await stackBlobs(mines) : undefined;
+      const mineId = mineBlob ? await putImage(id, mineBlob) : undefined;
+      update((x) => ({ ...x, images: { ...x.images, stem: stemId, figures, mine: mineId || x.images.mine } }));
+
+      setLabel(mineBlob ? 'AI 生成题目、转写你的解答…' : 'AI 生成题目…');
+      const [stem, mine] = await Promise.all([
+        transcribeStem(labeled),
+        mineBlob ? transcribeHandwriting(mineBlob).catch(() => undefined) : Promise.resolve(undefined),
+      ]);
+      update((x) => ({
+        ...x,
+        stem: { markdown: stem.stem, options: stem.options.length ? stem.options : undefined },
+        myAnswerText: mine ?? x.myAnswerText,
+      }));
+      setEditStem(false);
+      const now = (await latest()).m;
+      if (withDiag) startEntryDiagnosis(now);
+      else tag(now);
+    });
   };
 
-  /** 在题干光标处插入图片 → [图N] */
+  // ---------- 题干编辑 ----------
   const insertFigure = (files: File[]) =>
     run('figure', '插入图片…', async () => {
       for (const f of files) {
         const b = await compressImage(f);
-        const fig = await cropBlob(b, [0, 0, 1000, 1000] as Box, {
-          figure: true,
-          keepColor: true,
-          minEdge: 600,
-        });
+        const fig = await cropBlob(b, FULL, { figure: true, keepColor: true, minEdge: 600 });
         const id = await putImage(m.id, fig);
-        const ta = stemRef.current;
         update((x) => {
           const n = x.images.figures.length + 1;
-          const tagText = `[图${n}]`;
-          const s = x.stem.markdown;
-          const pos = ta && editStem ? ta.selectionStart : s.length;
-          const md = s.slice(0, pos) + (pos > 0 && !/\s$/.test(s.slice(0, pos)) ? '\n\n' : '') + tagText + '\n\n' + s.slice(pos);
-          return {
-            ...x,
-            images: { ...x.images, figures: [...x.images.figures, id] },
-            stem: { ...x.stem, markdown: md },
-          };
+          const s = x.stem.markdown.trimEnd();
+          return { ...x, images: { ...x.images, figures: [...x.images.figures, id] }, stem: { ...x.stem, markdown: `${s}${s ? '\n\n' : ''}[图${n}]` } };
         });
       }
     });
-
   const removeFigure = (i: number) =>
     update((x) => {
       const figures = x.images.figures.filter((_, j) => j !== i);
@@ -257,71 +323,81 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         const k = Number(n);
         return k === i + 1 ? '' : k > i + 1 ? all.replace(String(k), String(k - 1)) : all;
       });
-      return {
-        ...x,
-        images: { ...x.images, figures },
-        stem: { ...x.stem, markdown: md },
-      };
+      return { ...x, images: { ...x.images, figures }, stem: { ...x.stem, markdown: md } };
     });
+  const setOptions = (options: string[] | undefined) => update((x) => ({ ...x, stem: { ...x.stem, options: options?.length ? options : undefined } }));
 
-  const setOptions = (options: string[] | undefined) =>
-    update((x) => ({
-      ...x,
-      stem: { ...x.stem, options: options?.length ? options : undefined },
-    }));
-  const toggleChoice = (l: string) =>
+  // ---------- 答案 ----------
+  const setChoice = (choice: string[]) =>
+    update((x) => ({ ...x, answerKey: { ...x.answerKey, choice, status: choice.length || x.answerKey.markdown?.trim() ? '已录入' : '稍后补' } }));
+  const toggleChoice = (l: string) => {
+    const cur = new Set(m.answerKey.choice || []);
+    cur.has(l) ? cur.delete(l) : cur.add(l);
+    setChoice([...cur].sort());
+  };
+  const setKeyMd = (v: string) =>
+    update((x) => ({ ...x, answerKey: { ...x.answerKey, markdown: v, status: v.trim() || x.answerKey.choice?.length ? '已录入' : '稍后补' } }));
+  const letters = (ans: string) => {
+    const t = ans.replace(/[\s,，、]/g, '').toUpperCase();
+    return m.stem.options?.length && /^[A-H]{1,8}$/.test(t) ? [...t].sort() : null;
+  };
+  const onKeyResult = (r: KeyResult) => {
+    const l = letters(r.answer);
     update((x) => {
-      const cur = new Set(x.answerKey.choice || []);
-      cur.has(l) ? cur.delete(l) : cur.add(l);
-      const choice = [...cur].sort();
-      return {
-        ...x,
-        answerKey: {
-          ...x.answerKey,
-          choice,
-          status: choice.length || x.answerKey.markdown ? '已录入' : '稍后补',
-        },
-      };
+      const md = [l ? '' : r.answer ? `答案：${r.answer}` : '', r.markdown].filter(Boolean).join('\n\n');
+      const markdown = [x.answerKey.markdown?.trim(), md].filter(Boolean).join('\n\n');
+      return { ...x, answerKey: { status: l || markdown ? '已录入' : x.answerKey.status, choice: l || x.answerKey.choice, markdown: markdown || undefined } };
     });
+  };
+  const useAiAnswer = () => {
+    const a = m.diagnosis?.aiAnswer;
+    if (!a) return;
+    const l = letters(a);
+    if (l) setChoice(l);
+    else setKeyMd(`答案：${a}（AI 算的，未核对）`);
+  };
 
   const discard = async () => {
     if (!confirm('放弃这道题？已拍的照片也会删掉。')) return;
+    detachDraft(m.id);
     await db.images.where('mistakeId').equals(m.id).delete();
     await db.kv.delete(DRAFT_KEY);
     const fresh = newMistake(m.subject);
     fresh.source = { ...m.source };
-    setD({ m: fresh, boxes: null });
+    setD({ m: fresh, boxes: [] });
+    setPage(0);
     setJobs({});
     setErrs({});
   };
 
-  const canSave = m.stem.markdown.trim().length > 0 || !!m.images.stem;
-  /** 保存前等 AI 把手上的事做完（裁剪、转写、标注），否则结果会丢 */
+  const canSave = m.stem.markdown.trim().length > 0 || !!m.images.stem || pages > 0;
+  /** 保存前等裁剪、生成、标注做完（否则结果会丢）；AI 诊断不等，回来后自动补进这道题 */
   const save = async () => {
     setSaving(true);
     try {
       while (pending.current.size) await Promise.allSettled([...pending.current]);
       await new Promise((r) => setTimeout(r, 0)); // 让最后一次 setState 生效
-      const m = live.current!.m;
-      const final: Mistake = {
-        ...m,
-        stem: { ...m.stem, markdown: m.stem.markdown.trim() },
-      };
+      const cur = live.current!.m;
+      detachDraft(cur.id);
+      const final: Mistake = { ...cur, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
       await saveMistake(final);
+      await afterSaved(final.id);
       await pruneImages(final);
       if (!editId) {
         await db.kv.delete(DRAFT_KEY);
-        localStorage.setItem('lastSubject', m.subject);
-        localStorage.setItem('lastSource', m.source.kind);
+        localStorage.setItem('lastSubject', cur.subject);
+        localStorage.setItem('lastSource', cur.source.kind);
       }
-      go(`m/${m.id}`);
+      go(`m/${cur.id}`);
     } finally {
       setSaving(false);
     }
   };
 
   const busy = Object.values(jobs).filter(Boolean) as string[];
-  const types = tagCandidates(m.subject).types;
+  const touched = new Set(m.touched || []);
+  const aiPicked = !!m.diagnosis?.atEntry;
+  const ai = (k: Touch) => aiPicked && !touched.has(k);
 
   return (
     <div className="page">
@@ -347,51 +423,22 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
               </button>
             ))}
           </div>
-          <div className="seg wrap">
-            {OUTCOMES.map((o) => (
-              <button key={o} className={m.outcome === o ? 'on' : ''} onClick={() => update((x) => ({ ...x, outcome: o }))}>
-                {o}
-              </button>
-            ))}
-          </div>
         </div>
         <div className="row wrap" style={{ marginTop: 10 }}>
           <select
             value={m.source.kind}
-            onChange={(e) =>
-              update((x) => ({
-                ...x,
-                source: {
-                  ...x.source,
-                  kind: e.target.value as Mistake['source']['kind'],
-                },
-              }))
-            }
+            onChange={(e) => update((x) => ({ ...x, source: { ...x.source, kind: e.target.value as Mistake['source']['kind'] } }))}
             style={{ width: 'auto' }}
           >
             {SOURCE_KINDS.map((k) => (
               <option key={k}>{k}</option>
             ))}
           </select>
-          <input
-            type="date"
-            value={m.source.date}
-            onChange={(e) =>
-              update((x) => ({
-                ...x,
-                source: { ...x.source, date: e.target.value },
-              }))
-            }
-          />
+          <input type="date" value={m.source.date} onChange={(e) => update((x) => ({ ...x, source: { ...x.source, date: e.target.value } }))} />
           <input
             placeholder="备注（如：第 12 题）"
             value={m.source.note || ''}
-            onChange={(e) =>
-              update((x) => ({
-                ...x,
-                source: { ...x.source, note: e.target.value },
-              }))
-            }
+            onChange={(e) => update((x) => ({ ...x, source: { ...x.source, note: e.target.value } }))}
             style={{ flex: 1, minWidth: 160 }}
           />
         </div>
@@ -399,68 +446,104 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
 
       <Card
         title="① 拍题"
-        actions={
-          <>
-            <FilePick label={m.images.photos.length ? '再加照片' : '拍照 / 选图'} onFiles={addPhotos} multiple primary={!m.images.photos.length} />
-            {m.images.photos.length > 0 && (
-              <button
-                disabled={!!jobs.recognize}
-                onClick={async () => {
-                  const b = await getImageBlob(m.images.photos[0]);
-                  if (b) recognize(b);
-                }}
-              >
-                重新识别
-              </button>
-            )}
-          </>
-        }
+        actions={pages > 0 && <FilePick label="＋加一页" onFiles={(f) => pickPhotos(f)} multiple />}
       >
-        {!m.images.photos.length && (
-          <p className="muted">拍整道题（含图和你的解答都可以）。AI 会自动框出题目、图形和你的解答，再转写成文字；手写和批改痕迹会被去掉。</p>
-        )}
-        {mainPhoto && d.boxes && (
-          <BoxEditor
-            src={mainPhoto}
-            boxes={d.boxes}
-            busy={!!jobs.recognize}
-            onChange={(b) => {
-              const answerChanged = JSON.stringify(b.answer) !== JSON.stringify(d.boxes?.answer);
-              applyBoxes(b, { transcribeMine: answerChanged });
-            }}
-          />
-        )}
-        {mainPhoto && !d.boxes && (
-          <div className="bxe-stage">
-            <img src={mainPhoto} alt="照片" />
-            {jobs.recognize && <div className="bxe-busy">AI 正在识别题目和图形…</div>}
+        {pages === 0 && (
+          <div className="empty-photo">
+            <FilePick label="📷 拍照 / 选图" onFiles={(f) => pickPhotos(f)} multiple primary />
+            <p className="muted small">拍完先裁剪，只留这一道题（连你的做题痕迹一起也行）。题目分在两页的，选两张，或者之后点「＋加一页」。</p>
           </div>
         )}
-        {m.images.photos.length > 1 && (
-          <div className="thumbs" style={{ marginTop: 10 }}>
+        {pages > 1 && (
+          <div className="row wrap pages">
             {m.images.photos.map((id, i) => (
-              <Thumb
-                key={id}
-                id={id}
-                label={i === 0 ? '题目照片' : `照片${i + 1}`}
-                onRemove={
-                  i === 0
-                    ? undefined
-                    : () =>
-                        update((x) => ({
-                          ...x,
-                          images: {
-                            ...x.images,
-                            photos: x.images.photos.filter((p) => p !== id),
-                          },
-                        }))
-                }
-              />
+              <button key={id} className={`chip ${i === pi ? 'on' : ''}`} onClick={() => setPage(i)}>
+                第 {i + 1} 页{d.boxes[i]?.figures.length ? ` · ${d.boxes[i].figures.length} 图` : ''}
+              </button>
             ))}
           </div>
         )}
-        {errs.recognize && <p className="err">识别失败：{errs.recognize}。可以手动输入题干，或点「重新识别」。</p>}
+        {pages > 0 && photoURL && (
+          <>
+            <BoxEditor
+              key={`${pi}:${m.images.photos[pi]}`}
+              src={photoURL}
+              boxes={d.boxes[pi] || freshBoxes()}
+              initial="figure"
+              figOffset={figOffset}
+              busy={jobs.generate}
+              onChange={(b) => update((x) => x, (bs) => bs.map((old, j) => (j === pi ? b : old)))}
+            />
+            <div className="row wrap" style={{ marginTop: 8 }}>
+              <button className="ghost small" onClick={() => recrop(pi)}>
+                ✂️ 重新裁剪
+              </button>
+              <FilePick label="换这张照片" className="ghost small" onFiles={(f) => pickPhotos(f.slice(0, 1), pi)} />
+              {pages > 1 && (
+                <>
+                  <button className="ghost small" disabled={pi === 0} onClick={() => movePage(pi, -1)}>
+                    ← 前移
+                  </button>
+                  <button className="ghost small" disabled={pi === pages - 1} onClick={() => movePage(pi, 1)}>
+                    后移 →
+                  </button>
+                </>
+              )}
+              <button className="ghost small danger" onClick={() => removePage(pi)}>
+                删除这页
+              </button>
+            </div>
+            <p className="muted small">
+              有图的题：点「＋图形」在图上拖出图的范围（每个图框一次）。想让 AI 转写你写的过程，选「我的解答」框出来。没有图可以直接生成。
+            </p>
+            <div className="gen-bar">
+              <label className="check">
+                <input type="checkbox" checked={withDiag} onChange={(e) => setWithDiag(e.target.checked)} />
+                同时 AI 诊断（看你的做题痕迹，预选结果、错因、题型、课次、难度）
+              </label>
+              <button className="primary" disabled={!!jobs.generate || !!jobs.photo} onClick={generate}>
+                {jobs.generate ? jobs.generate : m.stem.markdown.trim() ? '↻ 重新生成题目' : `✨ 生成题目${pages > 1 ? `（${pages} 页）` : ''}${totalFigBoxes ? ` · ${totalFigBoxes} 个图` : ''}`}
+              </button>
+            </div>
+          </>
+        )}
+        {errs.photo && <p className="err">{errs.photo}</p>}
+        {errs.generate && <p className="err">生成失败：{errs.generate}。可以再点一次，或者在下面手动输入题干。</p>}
       </Card>
+
+      {(entry.running || entry.error || aiPicked) && (
+        <Card className="diag-status">
+          {entry.running ? (
+            <p>
+              <span className="spinner" /> AI 正在看你的做题痕迹诊断…会自动预选下面的结果、题型、课次和难度。<b>不用等，现在保存也可以</b>，诊断完会自动补进这道题。
+            </p>
+          ) : entry.error ? (
+            <p className="err">
+              AI 诊断失败：{entry.error}{' '}
+              <button className="small" onClick={() => startEntryDiagnosis(m)}>
+                重试
+              </button>
+            </p>
+          ) : (
+            <>
+              <p>
+                <Badge tone="ok">AI 已诊断</Badge> 已预选：{m.outcome}
+                {m.questionTypeId ? ` · ${typeLabel(m.questionTypeId)}` : ''}
+                {m.difficulty ? ` · 难度 ${m.difficulty}` : ''}
+                {m.diagnosis?.causeCodes.length ? ` · 错因 ${m.diagnosis.causeCodes.length} 个（复盘时看）` : ''}。不对的直接改。
+              </p>
+              {m.diagnosis?.aiAnswer && m.answerKey.status === '稍后补' && (
+                <p className="small">
+                  手边没有答案？
+                  <button className="small" onClick={useAiAnswer}>
+                    先用 AI 算的答案（未核对）
+                  </button>
+                </p>
+              )}
+            </>
+          )}
+        </Card>
+      )}
 
       <Card
         title="② 题目（自动排版）"
@@ -473,27 +556,24 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
       >
         {editStem && (
           <div className="field">
-            <textarea
-              ref={stemRef}
-              rows={6}
+            <MathText
               value={m.stem.markdown}
-              placeholder="题干。公式用 $...$，图的位置写 [图1]"
-              onChange={(e) =>
-                update((x) => ({
-                  ...x,
-                  stem: { ...x.stem, markdown: e.target.value },
-                }))
-              }
+              rows={6}
+              label="题干"
+              placeholder="题干（公式点「∑ 公式」用键盘输入）"
+              onChange={(v) => update((x) => ({ ...x, stem: { ...x.stem, markdown: v } }))}
             />
             <label className="check">
               <input type="checkbox" checked={!!m.stem.options} onChange={(e) => setOptions(e.target.checked ? ['', '', '', ''] : undefined)} />
               选择题
             </label>
             {m.stem.options?.map((o, i) => (
-              <div className="row" key={i}>
+              <div className="row opt-edit" key={i}>
                 <b>{LETTERS[i]}</b>
-                <input value={o} onChange={(e) => setOptions(m.stem.options!.map((x, j) => (j === i ? e.target.value : x)))} style={{ flex: 1 }} />
-                <button className="ghost" onClick={() => setOptions(m.stem.options!.filter((_, j) => j !== i))}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <MathText value={o} rows={1} onChange={(v) => setOptions(m.stem.options!.map((x, j) => (j === i ? v : x)))} />
+                </div>
+                <button className="ghost" onClick={() => setOptions(m.stem.options!.filter((_, j) => j !== i))} aria-label="删除选项">
                   ×
                 </button>
               </div>
@@ -506,7 +586,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
             <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
           </div>
         ) : (
-          <p className="muted">{jobs.recognize ? '识别中…' : '题干会显示在这里。'}</p>
+          <p className="muted">{jobs.generate ? '生成中…' : '点上面的「生成题目」，或者点「改文字」自己输入。'}</p>
         )}
         {errs.figure && <p className="err">插入图片失败：{errs.figure}</p>}
         {m.images.figures.length > 0 && (
@@ -518,67 +598,88 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         )}
       </Card>
 
-      <Card title="③ 我的解答" actions={<FilePick label="单独拍解答" onFiles={addMinePhoto} />}>
-        {m.images.mine && <Thumb id={m.images.mine} label="解答区域" />}
-        {jobs.mine && <p className="muted">{jobs.mine}</p>}
-        {errs.mine && <p className="err">{errs.mine}</p>}
-        <textarea
-          rows={3}
+      <Card title="③ 我的解答">
+        {m.images.mine && <Thumb id={m.images.mine} label="解答原图" onRemove={() => update((x) => ({ ...x, images: { ...x.images, mine: undefined } }))} />}
+        <AnswerInput
+          kind="mine"
           value={m.myAnswerText || ''}
-          placeholder="原样转写，不纠错（没做可以空着）"
-          onChange={(e) => update((x) => ({ ...x, myAnswerText: e.target.value }))}
+          onChange={(v) => update((x) => ({ ...x, myAnswerText: v }))}
+          onPhoto={async (b) => {
+            const id = await putImage(m.id, b);
+            update((x) => ({ ...x, images: { ...x.images, mine: id } }));
+          }}
+          placeholder="原样写下你的解答，不用改对（没做可以空着）"
+          rows={3}
         />
       </Card>
 
-      <Card title="④ 标准答案" actions={<FilePick label="拍答案页" onFiles={addKeyPhoto} />}>
+      <Card title="④ 标准答案">
         {m.stem.options && (
-          <div className="seg wrap" style={{ marginBottom: 10 }}>
-            {m.stem.options.map((_, i) => (
-              <button key={i} className={m.answerKey.choice?.includes(LETTERS[i]) ? 'on' : ''} onClick={() => toggleChoice(LETTERS[i])}>
-                {LETTERS[i]}
-              </button>
-            ))}
+          <div className="row wrap" style={{ marginBottom: 10 }}>
+            <span className="muted small">选项</span>
+            <div className="seg wrap">
+              {m.stem.options.map((_, i) => (
+                <button key={i} className={m.answerKey.choice?.includes(LETTERS[i]) ? 'on' : ''} onClick={() => toggleChoice(LETTERS[i])}>
+                  {LETTERS[i]}
+                </button>
+              ))}
+            </div>
           </div>
         )}
-        {m.images.key && <Thumb id={m.images.key} label="答案页" onRemove={() => update((x) => ({ ...x, images: { ...x.images, key: undefined } }))} />}
-        {jobs.key && <p className="muted">{jobs.key}</p>}
-        {errs.key && <p className="err">{errs.key}</p>}
-        <textarea
-          rows={2}
+        {m.images.key && <Thumb id={m.images.key} label="答案原图" onRemove={() => update((x) => ({ ...x, images: { ...x.images, key: undefined } }))} />}
+        <AnswerInput
+          kind="key"
           value={m.answerKey.markdown || ''}
+          onChange={setKeyMd}
+          stemHint={m.stem.markdown}
+          onKeyResult={onKeyResult}
+          onPhoto={async (b) => {
+            const id = await putImage(m.id, b);
+            update((x) => ({ ...x, images: { ...x.images, key: id } }));
+          }}
           placeholder={m.stem.options ? '解析（可选）' : '答案 / 解析'}
-          onChange={(e) =>
-            update((x) => ({
-              ...x,
-              answerKey: {
-                ...x.answerKey,
-                markdown: e.target.value,
-                status: e.target.value.trim() || x.answerKey.choice?.length ? '已录入' : '稍后补',
-              },
-            }))
-          }
         />
         <p className="small muted">
-          {m.answerKey.status === '稍后补' ? '暂时没有答案：保存后标为「稍后补」，AI 诊断会标「未核对」。' : <Badge tone="ok">已录入</Badge>}
+          {m.answerKey.status === '稍后补' ? '暂时没有答案也可以保存，标为「稍后补」。' : <Badge tone="ok">已录入</Badge>}
         </p>
       </Card>
 
-      <Card title="⑤ 归到哪节课" actions={jobs.tag ? <span className="muted small">{jobs.tag}</span> : <button onClick={() => tag(m)}>AI 推荐</button>}>
+      <Card
+        title="⑤ 结果、题型、课次、难度"
+        actions={jobs.tag ? <span className="muted small">{jobs.tag}</span> : !entry.running && <button onClick={() => tag(m)}>AI 推荐</button>}
+      >
         {errs.tag && <p className="err">{errs.tag}</p>}
-        <NodePicker subject={m.subject} value={m.nodeIds} onChange={(ids) => update((x) => ({ ...x, nodeIds: ids }))} />
-        <div className="row wrap" style={{ marginTop: 10 }}>
-          <span className="muted small">题型</span>
+        <div className="field-row">
+          <span className="field-l">
+            结果 <AiMark show={ai('outcome')} />
+          </span>
           <div className="seg wrap">
-            {types.map((t) => (
-              <button key={t.id} className={m.questionTypeId === t.id ? 'on' : ''} onClick={() => update((x) => ({ ...x, questionTypeId: t.id }))}>
-                {t.name}
+            {OUTCOMES.map((o) => (
+              <button key={o} className={m.outcome === o ? 'on' : ''} onClick={() => update((x) => touch('outcome')({ ...x, outcome: o }))}>
+                {o === '好题' ? '⭐ 好题' : o}
               </button>
             ))}
           </div>
-          <span className="muted small">难度</span>
+        </div>
+        <div className="field-row">
+          <span className="field-l">
+            题型 <AiMark show={ai('type') && !!m.questionTypeId} />
+          </span>
+          <TypePicker subject={m.subject} value={m.questionTypeId} onChange={(id) => update((x) => touch('type')({ ...x, questionTypeId: id }))} />
+        </div>
+        <div className="field-row">
+          <span className="field-l">
+            课次 <AiMark show={ai('nodes') && m.nodeIds.length > 0} />
+          </span>
+          <NodePicker subject={m.subject} value={m.nodeIds} onChange={(ids) => update((x) => touch('nodes')({ ...x, nodeIds: ids }))} />
+        </div>
+        <div className="field-row">
+          <span className="field-l">
+            难度 <AiMark show={ai('difficulty') && !!m.difficulty} />
+          </span>
           <div className="seg">
             {[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} className={m.difficulty === n ? 'on' : ''} onClick={() => update((x) => ({ ...x, difficulty: n }))}>
+              <button key={n} className={m.difficulty === n ? 'on' : ''} onClick={() => update((x) => touch('difficulty')({ ...x, difficulty: n }))}>
                 {n}
               </button>
             ))}
@@ -595,8 +696,24 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
             放弃
           </button>
         )}
-        {busy.length > 0 && <span className="muted small">{busy.join(' · ')}{saving ? '（等 AI 做完就保存）' : '（现在点保存也可以，会等它做完）'}</span>}
+        {busy.length > 0 && (
+          <span className="muted small">
+            {busy.join(' · ')}
+            {saving ? '（等它做完就保存）' : '（现在点保存也可以，会等它做完）'}
+          </span>
+        )}
+        {!busy.length && entry.running && <span className="muted small">AI 诊断在后台进行，保存后会自动补上</span>}
       </div>
+
+      {crop && (
+        <PhotoCropper
+          key={crop.queue.length}
+          src={crop.queue[0]}
+          title={crop.queue.length > 1 ? `裁剪（还有 ${crop.queue.length - 1} 张）：只留这道题` : '裁剪：只留这道题'}
+          onCancel={() => (crop.queue.length > 1 ? setCrop({ ...crop, queue: crop.queue.slice(1) }) : setCrop(null))}
+          onDone={(b) => cropDone(b)}
+        />
+      )}
     </div>
   );
 }

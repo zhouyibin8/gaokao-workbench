@@ -1,5 +1,5 @@
 /**
- * 在照片上显示 AI 框出的区域（题目 / 图形 / 我的解答），学生可以选中某个框后在图上拖动重新框。
+ * 在照片上框区域（题目 / 图形 / 我的解答）：选中一个标签，再在图上拖动框出来。
  * 坐标统一用 0–1000 归一化。
  */
 import { useRef, useState, type PointerEvent } from 'react';
@@ -12,11 +12,28 @@ export interface Boxes {
 }
 type Target = { kind: 'question' } | { kind: 'answer' } | { kind: 'figure'; i: number };
 
-const label = (t: Target) => (t.kind === 'question' ? '题目' : t.kind === 'answer' ? '我的解答' : `图${t.i + 1}`);
+const label = (t: Target, figOffset = 0) => (t.kind === 'question' ? '题目' : t.kind === 'answer' ? '我的解答' : `图${t.i + 1 + figOffset}`);
 const same = (a: Target, b: Target) => a.kind === b.kind && (a.kind !== 'figure' || (b.kind === 'figure' && a.i === b.i));
 
-export default function BoxEditor({ src, boxes, onChange, busy }: { src: string; boxes: Boxes; onChange: (b: Boxes) => void; busy?: boolean }) {
-  const [target, setTarget] = useState<Target>({ kind: 'question' });
+export default function BoxEditor({
+  src,
+  boxes,
+  onChange,
+  busy,
+  initial = 'question',
+  figOffset = 0,
+}: {
+  src: string;
+  boxes: Boxes;
+  onChange: (b: Boxes) => void;
+  /** 显示在图上的进度文字 */
+  busy?: string;
+  /** 一开始选中哪个标签（照片已经裁成一道题时，先框图形） */
+  initial?: 'question' | 'figure' | 'answer';
+  /** 分页时前面几页已有的图形数，标签接着编号 */
+  figOffset?: number;
+}) {
+  const [target, setTarget] = useState<Target>(initial === 'figure' ? { kind: 'figure', i: boxes.figures.length } : { kind: initial });
   const [drag, setDrag] = useState<Box | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const start = useRef<[number, number] | null>(null);
@@ -64,19 +81,22 @@ export default function BoxEditor({ src, boxes, onChange, busy }: { src: string;
   return (
     <div className="bxe">
       <div className="row wrap small">
-        <span className="muted">点一个标签，再在图上拖动重新框：</span>
+        <span className="muted">点一个标签，再在图上拖动框出来：</span>
         {all.map(({ t, b, cls }) => (
-          <button key={label(t)} className={`chip ${cls} ${same(t, target) ? 'on' : ''}`} onClick={() => setTarget(t)}>
-            {label(t)}
+          <button key={label(t, figOffset)} className={`chip ${cls} ${same(t, target) ? 'on' : ''}`} onClick={() => setTarget(t)}>
+            {label(t, figOffset)}
             {!b && ' （无）'}
           </button>
         ))}
-        <button className="chip bx-f" onClick={() => setTarget({ kind: 'figure', i: boxes.figures.length })}>
-          ＋图形
+        <button
+          className={`chip bx-f ${target.kind === 'figure' && target.i === boxes.figures.length ? 'on' : ''}`}
+          onClick={() => setTarget({ kind: 'figure', i: boxes.figures.length })}
+        >
+          ＋图形{target.kind === 'figure' && target.i === boxes.figures.length ? '（在图上拖动）' : ''}
         </button>
         {target.kind === 'figure' && target.i < boxes.figures.length && (
           <button className="chip danger" onClick={() => removeFigure(target.i)}>
-            删除图{target.i + 1}
+            删除图{target.i + 1 + figOffset}
           </button>
         )}
         {target.kind === 'answer' && boxes.answer && (
@@ -90,18 +110,18 @@ export default function BoxEditor({ src, boxes, onChange, busy }: { src: string;
         {all.map(({ t, b, cls }) =>
           b ? (
             <div
-              key={label(t)}
+              key={label(t, figOffset)}
               className={`bx ${cls} ${same(t, target) ? 'on' : ''}`}
               style={{ left: `${b[0] / 10}%`, top: `${b[1] / 10}%`, width: `${(b[2] - b[0]) / 10}%`, height: `${(b[3] - b[1]) / 10}%` }}
             >
-              <span>{label(t)}</span>
+              <span>{label(t, figOffset)}</span>
             </div>
           ) : null,
         )}
         {drag && (
           <div className="bx bx-drag" style={{ left: `${drag[0] / 10}%`, top: `${drag[1] / 10}%`, width: `${(drag[2] - drag[0]) / 10}%`, height: `${(drag[3] - drag[1]) / 10}%` }} />
         )}
-        {busy && <div className="bxe-busy">AI 正在识别题目和图形…</div>}
+        {busy && <div className="bxe-busy">{busy}</div>}
       </div>
     </div>
   );

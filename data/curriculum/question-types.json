@@ -1,36 +1,480 @@
 {
- "note": "题型树（SPEC 3.3 初版）。与课程目录独立：课程目录回答「考的是哪个知识点/哪节课」，题型树回答「是什么题型」。物理、化学、生物待江西卷结构确认后细化。",
+ "note": "题型树（两级：大类 › 具体题型）。数理化生按新课标 I 卷 / 江西卷常见题型细分，录题时 AI 从具体题型里选，学生可在列表里改。语文、英语沿用 SPEC 3.3。id 被错题引用后不要改。",
  "types": [
-  { "id": "qt.yw.xdw", "subject": "语文", "name": "现代文阅读", "order": 1 },
-  { "id": "qt.yw.xdw.xx", "subject": "语文", "name": "信息类文本", "parentId": "qt.yw.xdw", "order": 1 },
-  { "id": "qt.yw.xdw.wx", "subject": "语文", "name": "文学类文本", "parentId": "qt.yw.xdw", "order": 2 },
-  { "id": "qt.yw.gd", "subject": "语文", "name": "古代诗文阅读", "order": 2 },
-  { "id": "qt.yw.gd.wyw", "subject": "语文", "name": "文言文", "parentId": "qt.yw.gd", "order": 1 },
-  { "id": "qt.yw.gd.sg", "subject": "语文", "name": "古代诗歌", "parentId": "qt.yw.gd", "order": 2 },
-  { "id": "qt.yw.gd.mx", "subject": "语文", "name": "名篇名句默写", "parentId": "qt.yw.gd", "order": 3 },
-  { "id": "qt.yw.yy", "subject": "语文", "name": "语言文字运用", "order": 3 },
-  { "id": "qt.yw.xz", "subject": "语文", "name": "写作", "order": 4 },
-  { "id": "qt.en.tl", "subject": "英语", "name": "听力", "order": 1 },
-  { "id": "qt.en.yd", "subject": "英语", "name": "阅读理解", "order": 2 },
-  { "id": "qt.en.7x5", "subject": "英语", "name": "七选五", "order": 3 },
-  { "id": "qt.en.wx", "subject": "英语", "name": "完形填空", "order": 4 },
-  { "id": "qt.en.yf", "subject": "英语", "name": "语法填空", "order": 5 },
-  { "id": "qt.en.yyw", "subject": "英语", "name": "应用文写作", "order": 6 },
-  { "id": "qt.en.dhxx", "subject": "英语", "name": "读后续写", "order": 7 },
-  { "id": "qt.ma.dx", "subject": "数学", "name": "单选", "order": 1 },
-  { "id": "qt.ma.dux", "subject": "数学", "name": "多选", "order": 2 },
-  { "id": "qt.ma.tk", "subject": "数学", "name": "填空", "order": 3 },
-  { "id": "qt.ma.jd", "subject": "数学", "name": "解答", "order": 4 },
-  { "id": "qt.ph.dx", "subject": "物理", "name": "单选", "order": 1 },
-  { "id": "qt.ph.dux", "subject": "物理", "name": "多选", "order": 2 },
-  { "id": "qt.ph.sy", "subject": "物理", "name": "实验题", "order": 3 },
-  { "id": "qt.ph.js", "subject": "物理", "name": "计算题", "order": 4 },
-  { "id": "qt.ch.dx", "subject": "化学", "name": "选择题", "order": 1 },
-  { "id": "qt.ch.fxz", "subject": "化学", "name": "非选择题", "order": 2 },
-  { "id": "qt.ch.sy", "subject": "化学", "name": "实验题", "order": 3 },
-  { "id": "qt.bi.dx", "subject": "生物", "name": "单选", "order": 1 },
-  { "id": "qt.bi.dux", "subject": "生物", "name": "多选", "order": 2 },
-  { "id": "qt.bi.fxz", "subject": "生物", "name": "非选择题", "order": 3 },
-  { "id": "qt.bi.sy", "subject": "生物", "name": "实验题", "order": 4 }
+  {
+   "id": "qt.yw.xdw",
+   "subject": "语文",
+   "name": "现代文阅读",
+   "order": 1
+  },
+  {
+   "id": "qt.yw.xdw.xx",
+   "subject": "语文",
+   "name": "信息类文本",
+   "parentId": "qt.yw.xdw",
+   "order": 1
+  },
+  {
+   "id": "qt.yw.xdw.wx",
+   "subject": "语文",
+   "name": "文学类文本",
+   "parentId": "qt.yw.xdw",
+   "order": 2
+  },
+  {
+   "id": "qt.yw.gd",
+   "subject": "语文",
+   "name": "古代诗文阅读",
+   "order": 2
+  },
+  {
+   "id": "qt.yw.gd.wyw",
+   "subject": "语文",
+   "name": "文言文",
+   "parentId": "qt.yw.gd",
+   "order": 1
+  },
+  {
+   "id": "qt.yw.gd.sg",
+   "subject": "语文",
+   "name": "古代诗歌",
+   "parentId": "qt.yw.gd",
+   "order": 2
+  },
+  {
+   "id": "qt.yw.gd.mx",
+   "subject": "语文",
+   "name": "名篇名句默写",
+   "parentId": "qt.yw.gd",
+   "order": 3
+  },
+  {
+   "id": "qt.yw.yy",
+   "subject": "语文",
+   "name": "语言文字运用",
+   "order": 3
+  },
+  {
+   "id": "qt.yw.xz",
+   "subject": "语文",
+   "name": "写作",
+   "order": 4
+  },
+  {
+   "id": "qt.en.tl",
+   "subject": "英语",
+   "name": "听力",
+   "order": 1
+  },
+  {
+   "id": "qt.en.yd",
+   "subject": "英语",
+   "name": "阅读理解",
+   "order": 2
+  },
+  {
+   "id": "qt.en.7x5",
+   "subject": "英语",
+   "name": "七选五",
+   "order": 3
+  },
+  {
+   "id": "qt.en.wx",
+   "subject": "英语",
+   "name": "完形填空",
+   "order": 4
+  },
+  {
+   "id": "qt.en.yf",
+   "subject": "英语",
+   "name": "语法填空",
+   "order": 5
+  },
+  {
+   "id": "qt.en.yyw",
+   "subject": "英语",
+   "name": "应用文写作",
+   "order": 6
+  },
+  {
+   "id": "qt.en.dhxx",
+   "subject": "英语",
+   "name": "读后续写",
+   "order": 7
+  },
+  {
+   "id": "qt.ma.xz",
+   "subject": "数学",
+   "name": "选择题",
+   "order": 1
+  },
+  {
+   "id": "qt.ma.xz.dx",
+   "subject": "数学",
+   "name": "单选题",
+   "parentId": "qt.ma.xz",
+   "order": 1
+  },
+  {
+   "id": "qt.ma.xz.dux",
+   "subject": "数学",
+   "name": "多选题",
+   "parentId": "qt.ma.xz",
+   "order": 2
+  },
+  {
+   "id": "qt.ma.tk",
+   "subject": "数学",
+   "name": "填空题",
+   "order": 2
+  },
+  {
+   "id": "qt.ma.tk.tk",
+   "subject": "数学",
+   "name": "填空题",
+   "parentId": "qt.ma.tk",
+   "order": 1
+  },
+  {
+   "id": "qt.ma.jd",
+   "subject": "数学",
+   "name": "解答题",
+   "order": 3
+  },
+  {
+   "id": "qt.ma.jd.sj",
+   "subject": "数学",
+   "name": "解三角形 / 三角函数",
+   "parentId": "qt.ma.jd",
+   "order": 1
+  },
+  {
+   "id": "qt.ma.jd.sl",
+   "subject": "数学",
+   "name": "数列",
+   "parentId": "qt.ma.jd",
+   "order": 2
+  },
+  {
+   "id": "qt.ma.jd.lj",
+   "subject": "数学",
+   "name": "立体几何",
+   "parentId": "qt.ma.jd",
+   "order": 3,
+   "desc": "空间向量、线面角、二面角"
+  },
+  {
+   "id": "qt.ma.jd.gl",
+   "subject": "数学",
+   "name": "概率与统计",
+   "parentId": "qt.ma.jd",
+   "order": 4,
+   "desc": "分布列、期望、统计案例"
+  },
+  {
+   "id": "qt.ma.jd.jx",
+   "subject": "数学",
+   "name": "解析几何",
+   "parentId": "qt.ma.jd",
+   "order": 5,
+   "desc": "圆锥曲线、直线与圆锥曲线"
+  },
+  {
+   "id": "qt.ma.jd.ds",
+   "subject": "数学",
+   "name": "函数与导数",
+   "parentId": "qt.ma.jd",
+   "order": 6,
+   "desc": "单调性、极值最值、零点、不等式证明"
+  },
+  {
+   "id": "qt.ma.jd.xdy",
+   "subject": "数学",
+   "name": "新定义 / 创新题",
+   "parentId": "qt.ma.jd",
+   "order": 7
+  },
+  {
+   "id": "qt.ph.xz",
+   "subject": "物理",
+   "name": "选择题",
+   "order": 1
+  },
+  {
+   "id": "qt.ph.xz.dx",
+   "subject": "物理",
+   "name": "单选题",
+   "parentId": "qt.ph.xz",
+   "order": 1
+  },
+  {
+   "id": "qt.ph.xz.dux",
+   "subject": "物理",
+   "name": "多选题",
+   "parentId": "qt.ph.xz",
+   "order": 2
+  },
+  {
+   "id": "qt.ph.sy",
+   "subject": "物理",
+   "name": "实验题",
+   "order": 2
+  },
+  {
+   "id": "qt.ph.sy.lx",
+   "subject": "物理",
+   "name": "力学实验",
+   "parentId": "qt.ph.sy",
+   "order": 1,
+   "desc": "打点计时器、验证牛顿定律/机械能守恒/动量守恒等"
+  },
+  {
+   "id": "qt.ph.sy.dx",
+   "subject": "物理",
+   "name": "电学实验",
+   "parentId": "qt.ph.sy",
+   "order": 2,
+   "desc": "伏安法、测电动势和内阻、电表改装、多用电表"
+  },
+  {
+   "id": "qt.ph.sy.qt",
+   "subject": "物理",
+   "name": "热学 / 光学实验",
+   "parentId": "qt.ph.sy",
+   "order": 3
+  },
+  {
+   "id": "qt.ph.js",
+   "subject": "物理",
+   "name": "计算题",
+   "order": 3
+  },
+  {
+   "id": "qt.ph.js.ld",
+   "subject": "物理",
+   "name": "运动与力",
+   "parentId": "qt.ph.js",
+   "order": 1,
+   "desc": "匀变速、牛顿运动定律、平抛圆周"
+  },
+  {
+   "id": "qt.ph.js.nl",
+   "subject": "物理",
+   "name": "能量与动量综合",
+   "parentId": "qt.ph.js",
+   "order": 2,
+   "desc": "功能关系、动量守恒、碰撞"
+  },
+  {
+   "id": "qt.ph.js.dc",
+   "subject": "物理",
+   "name": "带电粒子在电磁场中运动",
+   "parentId": "qt.ph.js",
+   "order": 3
+  },
+  {
+   "id": "qt.ph.js.gy",
+   "subject": "物理",
+   "name": "电磁感应综合",
+   "parentId": "qt.ph.js",
+   "order": 4
+  },
+  {
+   "id": "qt.ph.js.rx",
+   "subject": "物理",
+   "name": "热学计算",
+   "parentId": "qt.ph.js",
+   "order": 5,
+   "desc": "气体实验定律"
+  },
+  {
+   "id": "qt.ph.js.gx",
+   "subject": "物理",
+   "name": "光学计算",
+   "parentId": "qt.ph.js",
+   "order": 6,
+   "desc": "折射、全反射"
+  },
+  {
+   "id": "qt.ch.xz",
+   "subject": "化学",
+   "name": "选择题",
+   "order": 1
+  },
+  {
+   "id": "qt.ch.xz.stse",
+   "subject": "化学",
+   "name": "化学与生活 / STSE / 化学用语",
+   "parentId": "qt.ch.xz",
+   "order": 1
+  },
+  {
+   "id": "qt.ch.xz.na",
+   "subject": "化学",
+   "name": "阿伏加德罗常数",
+   "parentId": "qt.ch.xz",
+   "order": 2
+  },
+  {
+   "id": "qt.ch.xz.lz",
+   "subject": "化学",
+   "name": "离子反应与方程式",
+   "parentId": "qt.ch.xz",
+   "order": 3
+  },
+  {
+   "id": "qt.ch.xz.jg",
+   "subject": "化学",
+   "name": "物质结构与元素周期律",
+   "parentId": "qt.ch.xz",
+   "order": 4
+  },
+  {
+   "id": "qt.ch.xz.yj",
+   "subject": "化学",
+   "name": "有机物结构与性质",
+   "parentId": "qt.ch.xz",
+   "order": 5
+  },
+  {
+   "id": "qt.ch.xz.sy",
+   "subject": "化学",
+   "name": "实验基础（装置、操作、评价）",
+   "parentId": "qt.ch.xz",
+   "order": 6
+  },
+  {
+   "id": "qt.ch.xz.dh",
+   "subject": "化学",
+   "name": "电化学",
+   "parentId": "qt.ch.xz",
+   "order": 7
+  },
+  {
+   "id": "qt.ch.xz.ph",
+   "subject": "化学",
+   "name": "反应速率与化学平衡",
+   "parentId": "qt.ch.xz",
+   "order": 8
+  },
+  {
+   "id": "qt.ch.xz.sr",
+   "subject": "化学",
+   "name": "水溶液中的离子平衡（图像）",
+   "parentId": "qt.ch.xz",
+   "order": 9
+  },
+  {
+   "id": "qt.ch.fx",
+   "subject": "化学",
+   "name": "非选择题",
+   "order": 2
+  },
+  {
+   "id": "qt.ch.fx.lc",
+   "subject": "化学",
+   "name": "化学工艺流程",
+   "parentId": "qt.ch.fx",
+   "order": 1
+  },
+  {
+   "id": "qt.ch.fx.sy",
+   "subject": "化学",
+   "name": "化学实验综合",
+   "parentId": "qt.ch.fx",
+   "order": 2
+  },
+  {
+   "id": "qt.ch.fx.yl",
+   "subject": "化学",
+   "name": "化学反应原理综合",
+   "parentId": "qt.ch.fx",
+   "order": 3,
+   "desc": "热化学、平衡、电化学综合"
+  },
+  {
+   "id": "qt.ch.fx.yj",
+   "subject": "化学",
+   "name": "有机合成与推断",
+   "parentId": "qt.ch.fx",
+   "order": 4
+  },
+  {
+   "id": "qt.ch.fx.wj",
+   "subject": "化学",
+   "name": "物质结构与性质",
+   "parentId": "qt.ch.fx",
+   "order": 5
+  },
+  {
+   "id": "qt.bi.xz",
+   "subject": "生物",
+   "name": "选择题",
+   "order": 1
+  },
+  {
+   "id": "qt.bi.xz.dx",
+   "subject": "生物",
+   "name": "单选题",
+   "parentId": "qt.bi.xz",
+   "order": 1
+  },
+  {
+   "id": "qt.bi.xz.dux",
+   "subject": "生物",
+   "name": "多选题",
+   "parentId": "qt.bi.xz",
+   "order": 2
+  },
+  {
+   "id": "qt.bi.fx",
+   "subject": "生物",
+   "name": "非选择题",
+   "order": 2
+  },
+  {
+   "id": "qt.bi.fx.dx",
+   "subject": "生物",
+   "name": "细胞代谢（光合与呼吸）",
+   "parentId": "qt.bi.fx",
+   "order": 1
+  },
+  {
+   "id": "qt.bi.fx.yc",
+   "subject": "生物",
+   "name": "遗传规律与变异",
+   "parentId": "qt.bi.fx",
+   "order": 2,
+   "desc": "遗传系谱、概率计算"
+  },
+  {
+   "id": "qt.bi.fx.wt",
+   "subject": "生物",
+   "name": "稳态与调节",
+   "parentId": "qt.bi.fx",
+   "order": 3,
+   "desc": "神经、体液、免疫、植物激素"
+  },
+  {
+   "id": "qt.bi.fx.st",
+   "subject": "生物",
+   "name": "生态",
+   "parentId": "qt.bi.fx",
+   "order": 4
+  },
+  {
+   "id": "qt.bi.fx.js",
+   "subject": "生物",
+   "name": "生物技术与工程",
+   "parentId": "qt.bi.fx",
+   "order": 5
+  },
+  {
+   "id": "qt.bi.fx.sy",
+   "subject": "生物",
+   "name": "实验设计与分析",
+   "parentId": "qt.bi.fx",
+   "order": 6
+  }
  ]
 }

@@ -5,13 +5,14 @@ import { chat, LlmError, type ChatMessage, type ContentPart, type WebSourceRef }
 import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
-import { SchemaError, vAnswer, vCore, vDiagnosis, vQuestion, vSolve, vTag, vText, vVariant, type DiagnosisOut } from './schema';
+import { SchemaError, vAnswer, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
-import { causesFor } from './causes';
+import { causeForPrompt, causesFor } from './causes';
+import { tidyMarkdown } from './mathtext';
 import { CURRICULA, isReleased, pathOf } from './curriculum';
-import qtypes from '../../data/curriculum/question-types.json';
+import { leafTypes, typeLabel } from './qtypes';
 import type { Mistake, Variant, WebSource } from './types';
-import * as PQ from '../prompts/vision-question';
+import * as PS from '../prompts/vision-stem';
 import * as PH from '../prompts/vision-handwriting';
 import * as PA from '../prompts/vision-answer';
 import * as PT from '../prompts/tag';
@@ -74,34 +75,38 @@ async function img(b: Blob): Promise<ContentPart> {
   return { type: 'image_url', image_url: { url: await blobToDataURL(b) } };
 }
 
-export function recognizeQuestion(photo: Blob, signal?: AbortSignal) {
-  return img(photo).then((p) =>
-    callJSON({ role: 'vision', purpose: '录题·识别题目', system: PQ.SYSTEM, user: [p, { type: 'text', text: PQ.USER }], signal }, vQuestion).then((r) => r.value),
-  );
+/** 学生裁好、框好图形后生成题干；pages 是同一道题的几页（图上已用蓝框标出「图1」「图2」） */
+export async function transcribeStem(pages: Blob[], signal?: AbortSignal) {
+  const parts: ContentPart[] = [];
+  for (const b of pages) parts.push(await img(b));
+  const user = pages.length > 1 ? `共 ${pages.length} 张，是同一道题。${PS.USER}` : PS.USER;
+  const v = (await callJSON({ role: 'vision', purpose: '录题·生成题目', system: PS.SYSTEM, user: [...parts, { type: 'text', text: user }], signal }, vStem)).value;
+  return { stem: tidyMarkdown(v.stem), options: v.options };
 }
 
 export async function transcribeHandwriting(b: Blob, signal?: AbortSignal): Promise<string> {
   const p = await img(b);
-  return (await callJSON({ role: 'vision', purpose: '录题·手写解答', system: PH.SYSTEM, user: [p, { type: 'text', text: PH.USER }], signal }, vText)).value;
+  return tidyMarkdown((await callJSON({ role: 'vision', purpose: '录题·手写解答', system: PH.SYSTEM, user: [p, { type: 'text', text: PH.USER }], signal }, vText)).value);
 }
 
 /** 答案页上通常有很多题，附上题干开头帮模型找到是哪一道 */
 export async function transcribeAnswer(b: Blob, stemHint: string, signal?: AbortSignal) {
   const p = await img(b);
   const hint = stemHint.trim() ? `${PA.USER}题目开头：${stemHint.trim().slice(0, 60)}` : PA.USER;
-  return (await callJSON({ role: 'vision', purpose: '录题·答案', system: PA.SYSTEM, user: [p, { type: 'text', text: hint }], signal }, vAnswer)).value;
+  const v = (await callJSON({ role: 'vision', purpose: '录题·答案', system: PA.SYSTEM, user: [p, { type: 'text', text: hint }], signal }, vAnswer)).value;
+  return { answer: v.answer, markdown: tidyMarkdown(v.markdown) };
 }
 
 /** 自动标注的候选：该科目已上过的课程节点（第 3 层及以下），以及题型 */
 export function tagCandidates(subject: Mistake['subject']) {
   const nodes = CURRICULA.find((c) => c.subject === subject)?.nodes || [];
   const cands = nodes.filter((n) => n.depth >= 3 && isReleased(n));
-  const types = (qtypes as { types: { id: string; subject: string; name: string }[] }).types.filter((t) => t.subject === subject);
+  const types = leafTypes(subject);
   return {
     nodes: cands,
     types,
     nodeLines: cands.map((n, i) => `${i} ${pathOf(nodes, n.id).slice(1).join('›')}`).join('\n'),
-    typeLines: types.map((t, i) => `${i} ${t.name}`).join('\n'),
+    typeLines: types.map((t, i) => `${i} ${typeLabel(t.id)}${t.desc ? `（${t.desc}）` : ''}`).join('\n'),
   };
 }
 
@@ -138,28 +143,38 @@ function causeListText(subject: Mistake['subject']): string {
     .join('；');
 }
 
-export async function diagnose(
-  m: Mistake,
-  figures: Blob[],
-  opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {},
-): Promise<{ out: DiagnosisOut; sources: WebSource[] }> {
-  const text = [
+function diagnoseText(m: Mistake): string {
+  return [
     `【题目】\n${stemText(m)}`,
     `【标准答案】\n${answerKeyText(m)}`,
-    `【学生解答】\n${m.myAnswerText?.trim() || '未作答'}`,
+    `【学生解答】\n${m.myAnswerText?.trim() || '（见照片）'}`,
     `【结果】${m.outcome}`,
-    `【学生自己选的错因】${(m.reflection?.causeCodes || []).join('、') || '无'}；反思：${m.reflection?.nextTime || '无'}`,
+    `【学生自己选的错因】${(m.reflection?.causeCodes || []).map(causeForPrompt).join('、') || '无'}；反思：${m.reflection?.nextTime || '无'}`,
   ].join('\n');
+}
+
+async function diagnoseParts(m: Mistake, images: Blob[]): Promise<string | ContentPart[]> {
+  const text = diagnoseText(m);
+  if (!images.length) return text;
   const parts: ContentPart[] = [];
-  for (const f of figures) parts.push(await img(f));
+  for (const f of images) parts.push(await img(f));
   parts.push({ type: 'text', text });
+  return parts;
+}
+
+/** 复盘后（或重新）诊断。images：题目区域（含做题痕迹）、解答区域、图形 */
+export async function diagnose(
+  m: Mistake,
+  images: Blob[],
+  opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {},
+): Promise<{ out: DiagnosisOut; sources: WebSource[] }> {
   const bio = m.subject === '生物';
   const { value, sources } = await callJSON(
     {
       role: 'reasoning',
       purpose: bio ? '诊断（联网）' : '诊断',
       system: PD.system(m.subject, causeListText(m.subject)),
-      user: figures.length ? parts : text,
+      user: await diagnoseParts(m, images),
       webSearch: bio,
       timeoutMs: 180000,
       ...opts,
@@ -167,6 +182,34 @@ export async function diagnose(
     vDiagnosis,
   );
   return { out: value, sources };
+}
+
+/** 录题时诊断：看做题痕迹，同时预选结果、错因、题型、课次、难度 */
+export async function diagnoseAtEntry(
+  m: Mistake,
+  images: Blob[],
+  opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {},
+): Promise<{ out: EntryDiagnosisOut; sources: WebSource[]; nodeIds: string[]; questionTypeId?: string }> {
+  const bio = m.subject === '生物';
+  const c = tagCandidates(m.subject);
+  const { value, sources } = await callJSON(
+    {
+      role: 'reasoning',
+      purpose: bio ? '录题·诊断（联网）' : '录题·诊断',
+      system: PD.system(m.subject, causeListText(m.subject), { nodeLines: c.nodeLines, typeLines: c.typeLines }),
+      user: await diagnoseParts(m, images),
+      webSearch: bio,
+      timeoutMs: 180000,
+      ...opts,
+    },
+    (j) => vEntryDiagnosis(j, c.nodes.length, c.types.length),
+  );
+  return {
+    out: value,
+    sources,
+    nodeIds: value.tag.nodes.map((i) => c.nodes[i].id),
+    questionTypeId: value.tag.type !== null ? c.types[value.tag.type].id : undefined,
+  };
 }
 
 export async function redraftCore(m: Mistake, signal?: AbortSignal): Promise<{ text: string; sources: WebSource[] }> {

@@ -144,3 +144,92 @@ export async function cropBlob(src: Blob, box: Box, opt: CropOptions = {}): Prom
     c.width = c.height = 0;
   }
 }
+
+/** 把照片上的框换算成「题目区域」里的相对坐标（0–1000），超出部分截掉 */
+export function relativeBox(inner: Box, outer: Box): Box | null {
+  const w = outer[2] - outer[0];
+  const h = outer[3] - outer[1];
+  if (w <= 0 || h <= 0) return null;
+  const r = (v: number, o: number, len: number) => Math.max(0, Math.min(1000, ((v - o) / len) * 1000));
+  const b: Box = [r(inner[0], outer[0], w), r(inner[1], outer[1], h), r(inner[2], outer[0], w), r(inner[3], outer[1], h)];
+  return b[2] - b[0] > 5 && b[3] - b[1] > 5 ? b : null;
+}
+
+/** 在图上画蓝框并标「图1」「图2」，告诉模型哪个图是几号。start：起始编号（分页时接着上一页）；null 的框跳过但占号 */
+export async function drawLabeledBoxes(src: Blob, boxes: (Box | null)[], start = 1): Promise<Blob> {
+  if (!boxes.some(Boolean)) return src;
+  const img = await loadBitmap(src);
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(img, 0, 0);
+  const lw = Math.max(3, Math.round(c.width / 300));
+  const fs = Math.max(20, Math.round(c.width / 28));
+  boxes.forEach((b, i) => {
+    if (!b) return;
+    const p = boxToPixels(b, c.width, c.height);
+    ctx.strokeStyle = '#1d4ed8';
+    ctx.lineWidth = lw;
+    ctx.strokeRect(p.x, p.y, p.w, p.h);
+    ctx.font = `bold ${fs}px sans-serif`;
+    const label = `图${i + start}`;
+    const tw = ctx.measureText(label).width + fs * 0.4;
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(p.x, Math.max(0, p.y - fs * 1.2), tw, fs * 1.2);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, p.x + fs * 0.2, Math.max(fs, p.y - fs * 0.25));
+  });
+  try {
+    return await toBlob(c, 'image/jpeg', 0.88);
+  } finally {
+    c.width = c.height = 0;
+  }
+}
+
+/** 顺时针旋转 90° 的倍数 */
+export async function rotateBlob(src: Blob, quarterTurns: number): Promise<Blob> {
+  const q = ((quarterTurns % 4) + 4) % 4;
+  if (!q) return src;
+  const img = await loadBitmap(src);
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = q % 2 ? h : w;
+  c.height = q % 2 ? w : h;
+  const ctx = c.getContext('2d')!;
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((q * Math.PI) / 2);
+  ctx.drawImage(img, -w / 2, -h / 2);
+  try {
+    return await toBlob(c, 'image/jpeg', 0.9);
+  } finally {
+    c.width = c.height = 0;
+  }
+}
+
+/** 几张图竖着拼成一张（分页的题目、跨页的解答），宽度统一，中间留白 */
+export async function stackBlobs(srcs: Blob[]): Promise<Blob> {
+  if (srcs.length === 1) return srcs[0];
+  const imgs = [];
+  for (const s of srcs) imgs.push(await loadBitmap(s));
+  const w = Math.min(2000, Math.max(...imgs.map((i) => i.naturalWidth)));
+  const gap = Math.round(w / 40);
+  const hs = imgs.map((i) => Math.round((i.naturalHeight * w) / i.naturalWidth));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = hs.reduce((a, b) => a + b, 0) + gap * (imgs.length - 1);
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  let y = 0;
+  imgs.forEach((i, k) => {
+    ctx.drawImage(i, 0, y, w, hs[k]);
+    y += hs[k] + gap;
+  });
+  try {
+    return await toBlob(c, 'image/jpeg', 0.88);
+  } finally {
+    c.width = c.height = 0;
+  }
+}

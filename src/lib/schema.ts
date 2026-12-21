@@ -2,8 +2,8 @@
  * 模型输出的 JSON 校验（SPEC 12：需要单元测试）。每个函数要么返回规整后的对象，要么抛出带原因的错误。
  * 宽进严出：缺可选字段给默认值；必填字段缺失或类型不对就报错，由调用方重试或提示。
  */
-import { clampBox, type Box } from './imageproc';
 import { isCauseCode } from './causes';
+import { OUTCOMES, type Outcome } from './types';
 
 export class SchemaError extends Error {}
 
@@ -29,25 +29,11 @@ export function stripOptionLabel(s: string): string {
   return s.replace(/^\s*[（(]?[A-H][)）.．、:：]\s*/, '');
 }
 
-export interface QuestionRecognition {
-  stem: string;
-  options: string[];
-  questionBox: Box | null;
-  figures: Box[];
-  answerBox: Box | null;
-}
-export function vQuestion(j: unknown): QuestionRecognition {
+export function vStem(j: unknown): { stem: string; options: string[] } {
   const o = obj(j);
   const stem = str(o, 'stem_markdown');
   if (!stem) throw new SchemaError('题干为空');
-  const figs = Array.isArray(o.figures) ? (o.figures as unknown[]).map(clampBox).filter((b): b is Box => !!b) : [];
-  return {
-    stem,
-    options: strArr(o, 'options').map(stripOptionLabel),
-    questionBox: clampBox(o.question_box),
-    figures: figs.slice(0, 6),
-    answerBox: clampBox(o.answer_box),
-  };
+  return { stem, options: strArr(o, 'options').map(stripOptionLabel) };
 }
 
 export function vText(j: unknown): string {
@@ -135,4 +121,17 @@ export function vSolve(j: unknown): string {
   const a = str(obj(j), 'answer');
   if (!a) throw new SchemaError('没有答案');
   return a;
+}
+
+/** 录题时的诊断：诊断字段 + 标注（课次、题型、难度）+ 结果 + AI 的答案 */
+export interface EntryDiagnosisOut extends DiagnosisOut {
+  tag: { nodes: number[]; type: number | null; difficulty: number | null };
+  outcome: Outcome | null;
+  answer: string;
+}
+export function vEntryDiagnosis(j: unknown, nodeCount: number, typeCount: number): EntryDiagnosisOut {
+  const d = vDiagnosis(j);
+  const o = obj(j);
+  const oc = str(o, 'outcome', false) as Outcome;
+  return { ...d, tag: vTag(j, nodeCount, typeCount), outcome: OUTCOMES.includes(oc) ? oc : null, answer: str(o, 'answer', false) };
 }

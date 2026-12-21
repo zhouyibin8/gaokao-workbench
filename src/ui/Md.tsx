@@ -1,16 +1,13 @@
 import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import remarkGfm from 'remark-gfm';
-import rehypeKatex from 'rehype-katex';
-import 'katex/contrib/mhchem';
+import { tidyMarkdown } from '../lib/mathtext';
+import { P, rehypePlugins, remarkPlugins } from './mdConfig';
 
 export function Md({ children }: { children: string }) {
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}>
-        {children}
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={{ p: P }}>
+        {tidyMarkdown(children)}
       </ReactMarkdown>
     </div>
   );
 }
-

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { afterReflection, applyReview, dayStart, DAY, dueQueue, reviewKindFor } from '../src/lib/srs';
 import { answersMatch, choiceSet, toNumber } from '../src/lib/answer';
 import { parseCitations, hasCitationOrNotCovered } from '../src/lib/citation';
-import { vDiagnosis, vQuestion, vTag, vVariant, SchemaError, stripOptionLabel } from '../src/lib/schema';
+import { vDiagnosis, vEntryDiagnosis, vStem, vTag, vVariant, SchemaError, stripOptionLabel } from '../src/lib/schema';
+import { leafTypes, typeLabel, typeGroups } from '../src/lib/qtypes';
+import { relativeBox } from '../src/lib/imageproc';
+import { splitMath, joinMath } from '../src/lib/mathtext';
 import { costOf, isDeepSeekPeak } from '../src/lib/cost';
 import { enhancePixels, clampBox } from '../src/lib/imageproc';
 import { collectSources } from '../src/lib/llm';
@@ -107,12 +110,15 @@ describe('生物出处校验', () => {
 });
 
 describe('模型输出 JSON 校验', () => {
-  it('识别题目：框归一化、选项去字母', () => {
-    const q = vQuestion({ stem_markdown: '求 [图1]', options: ['A. 1', '(B) 2'], question_box: [10, 20, 990, 600], figures: [[600, 100, 900, 400], [1, 1, 2, 2]], answer_box: null });
-    expect(q.options).toEqual(['1', '2']);
-    expect(q.figures).toEqual([[600, 100, 900, 400]]);
-    expect(q.answerBox).toBeNull();
-    expect(() => vQuestion({ stem_markdown: '' })).toThrow(SchemaError);
+  it('生成题目：选项去字母，题干必填', () => {
+    expect(vStem({ stem_markdown: '求 [图1]', options: ['A. 1', '(B) 2'] })).toEqual({ stem: '求 [图1]', options: ['1', '2'] });
+    expect(() => vStem({ stem_markdown: '' })).toThrow(SchemaError);
+  });
+  it('录题诊断：结果只认四种，标注越界丢弃', () => {
+    const base = { hints: ['a', 'b'], solution: 's', cause_codes: [], core: 'c' };
+    const d = vEntryDiagnosis({ ...base, outcome: '好题', nodes: [1, 50], type: 2, difficulty: 4, answer: 'B' }, 3, 3);
+    expect(d).toMatchObject({ outcome: '好题', answer: 'B', tag: { nodes: [1], type: 2, difficulty: 4 } });
+    expect(vEntryDiagnosis({ ...base, outcome: '随便' }, 3, 3).outcome).toBeNull();
   });
   it('诊断：两级提示必填，错因编码必须在表里', () => {
     const d = vDiagnosis({ error_step: 'x', cause_codes: ['K1', 'ZZ9'], agrees: 'true', hints: ['a', 'b'], solution: 's', core: 'c' });
@@ -172,5 +178,34 @@ describe('联网来源 / 备份', () => {
   it('备份不含 Key', () => {
     const s = stripKeys({ apiKey: 'sk-1', roleProviders: { vision: { enabled: true, platform: 'bailian', baseURL: 'x', apiKey: 'sk-2' } } });
     expect(JSON.stringify(s)).not.toContain('sk-');
+  });
+});
+
+describe('题型列表', () => {
+  it('四科都有两级题型，具体题型带大类名', () => {
+    for (const sub of ['数学', '物理', '化学', '生物'] as const) {
+      expect(typeGroups(sub).length).toBeGreaterThanOrEqual(2);
+      expect(leafTypes(sub).length).toBeGreaterThanOrEqual(5);
+    }
+    expect(typeLabel('qt.ma.jd.sl')).toBe('解答题 › 数列');
+    expect(typeLabel('qt.ma.tk.tk')).toBe('填空题');
+    expect(typeLabel('nope')).toBe('');
+  });
+});
+
+describe('框坐标换算', () => {
+  it('照片坐标 → 题目区域内坐标', () => {
+    expect(relativeBox([600, 100, 900, 400], [0, 0, 1000, 500])).toEqual([600, 200, 900, 800]);
+    expect(relativeBox([0, 900, 100, 950], [0, 0, 1000, 500])).toBeNull();
+  });
+});
+
+describe('文字与公式拆分', () => {
+  it('拆开再拼回去不变', () => {
+    for (const t of ['斜面倾角 $\\theta=30^\\circ$，求 $a$。', '$$x^2$$\n第二行', '没有公式', '价格 5 元 $', '']) {
+      expect(joinMath(splitMath(t))).toBe(t);
+    }
+    expect(splitMath('a $x$ b').map((x) => x.type)).toEqual(['text', 'math', 'text']);
+    expect(splitMath('$x$')[0]).toEqual({ type: 'math', value: 'x', display: false });
   });
 });

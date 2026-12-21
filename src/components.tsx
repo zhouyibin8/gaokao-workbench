@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import type { DiffOp } from './lib/cer';
 
-export function Card({ title, children, actions }: { title?: ReactNode; children: ReactNode; actions?: ReactNode }) {
+export function Card({ title, children, actions, className = '' }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <section className="card">
+    <section className={`card ${className}`}>
       {(title || actions) && (
         <header className="card-h">
           {title && <h2>{title}</h2>}

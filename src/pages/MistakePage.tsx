@@ -7,15 +7,17 @@ import { useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { diagnose, makeVariant } from '../lib/ai';
-import { causeName, causesFor } from '../lib/causes';
+import { causeName, causesFor, customCause, parseCustomCause, recentCustomCauses, rememberCustomCauses } from '../lib/causes';
 import { explainError } from '../lib/llm';
-import { deleteMistake, getImageBlob, patchMistake, useImageURL, useLive } from '../lib/mistakes';
+import { deleteMistake, patchMistake, useImageURL, useLive } from '../lib/mistakes';
 import { loadSettings } from '../lib/settings';
 import { afterReflection } from '../lib/srs';
 import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import CoreSentenceCard, { CitationCheck, Sources } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
+import { causesAgree, diagnosisImages, toDiagnosis, useEntryDiagnosis, withCore } from '../lib/entryJobs';
+import { typeLabel } from '../lib/qtypes';
 
 export const STATUS_TONE: Record<Mistake['status'], 'warn' | 'info' | 'ok' | 'neutral'> = { 待复盘: 'warn', 巩固中: 'info', 待变式验证: 'info', 已掌握: 'ok' };
 
@@ -34,27 +36,83 @@ export function AnswerKey({ m }: { m: Mistake }) {
   );
 }
 
+function CustomCause({ group, onAdd }: { group: string; onAdd: (code: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [t, setT] = useState('');
+  if (!open)
+    return (
+      <button className="chip ghost" onClick={() => setOpen(true)}>
+        ＋自定义
+      </button>
+    );
+  const add = () => {
+    if (t.trim()) onAdd(customCause(group, t));
+    setT('');
+    setOpen(false);
+  };
+  return (
+    <span className="row custom-cause">
+      <input
+        autoFocus
+        value={t}
+        placeholder="自己写，比如：没看清单位"
+        maxLength={30}
+        onChange={(e) => setT(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && add()}
+      />
+      <button className="chip on" onClick={add} disabled={!t.trim()}>
+        添加
+      </button>
+      <button className="chip ghost" onClick={() => setOpen(false)}>
+        取消
+      </button>
+    </span>
+  );
+}
+
 function Reflection({ m }: { m: Mistake }) {
-  const [codes, setCodes] = useState<string[]>(m.reflection?.causeCodes || []);
+  // 录题时做过 AI 诊断的，错因先替她预选好，她可以改
+  const preset = !m.reflection && !!m.diagnosis?.atEntry && m.diagnosis.causeCodes.length > 0;
+  const [codes, setCodes] = useState<string[]>(m.reflection?.causeCodes || (preset ? m.diagnosis!.causeCodes : []));
+  const [recent, setRecent] = useState(recentCustomCauses);
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const toggle = (c: string) => setCodes((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length >= 2 ? [cur[1], c] : [...cur, c]));
-  const ok = codes.length > 0 && a.trim() && b.trim();
+  const good = m.outcome === '好题';
+  const ok = (good || codes.length > 0) && a.trim() && b.trim();
   return (
     <Card title="① 先自己复盘">
-      <p className="muted small">选 1–2 个错因，再写一句「下次看到 ___ 就想到 ___」。写完才能看 AI 的诊断。</p>
-      {causesFor(m.subject).map((g) => (
-        <div key={g.code} className="cause-g">
-          <span className="muted small">{g.name}</span>
-          <div className="row wrap">
-            {g.items.map((i) => (
-              <button key={i.code} className={`chip ${codes.includes(i.code) ? 'on' : ''}`} onClick={() => toggle(i.code)}>
-                {i.name}
-              </button>
-            ))}
+      <p className="muted small">
+        {good ? '好题：错因可以不选，' : '选 1–2 个错因（每类最后可以「＋自定义」自己写），'}再写一句「下次看到 ___ 就想到 ___」。写完才能看 AI 的提示和解析。
+      </p>
+      {preset && <p className="small"><Badge tone="info">AI 预选</Badge> 根据做题痕迹预选了错因，不对就点掉、换成你自己的判断。</p>}
+      {causesFor(m.subject).map((g) => {
+        const custom = [...new Set([...codes, ...recent])].filter((c) => parseCustomCause(c)?.group === g.code);
+        return (
+          <div key={g.code} className="cause-g">
+            <span className="muted small">{g.name}</span>
+            <div className="row wrap">
+              {g.items.map((i) => (
+                <button key={i.code} className={`chip ${codes.includes(i.code) ? 'on' : ''}`} onClick={() => toggle(i.code)}>
+                  {i.name}
+                </button>
+              ))}
+              {custom.map((c) => (
+                <button key={c} className={`chip custom ${codes.includes(c) ? 'on' : ''}`} onClick={() => toggle(c)}>
+                  ✎ {causeName(c)}
+                </button>
+              ))}
+              <CustomCause
+                group={g.code}
+                onAdd={(c) => {
+                  setRecent((r) => (r.includes(c) ? r : [c, ...r]));
+                  if (!codes.includes(c)) toggle(c);
+                }}
+              />
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
       <div className="row wrap" style={{ marginTop: 12 }}>
         <span>下次看到</span>
         <input value={a} onChange={(e) => setA(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
@@ -65,7 +123,15 @@ function Reflection({ m }: { m: Mistake }) {
         <button
           className="primary"
           disabled={!ok}
-          onClick={() => patchMistake(m.id, (x) => ({ ...x, reflection: { causeCodes: codes, nextTime: `下次看到${a.trim()}就想到${b.trim()}`, at: Date.now() } }))}
+          onClick={() => {
+            rememberCustomCauses(codes);
+            patchMistake(m.id, (x) => ({
+              ...x,
+              reflection: { causeCodes: codes, nextTime: `下次看到${a.trim()}就想到${b.trim()}`, at: Date.now() },
+              // 录题时的诊断：等她自己判断完再算「一致 / 不一致」
+              diagnosis: x.diagnosis ? { ...x.diagnosis, agreesWithStudent: causesAgree(x.diagnosis.causeCodes, codes, x.diagnosis.agreesWithStudent) } : x.diagnosis,
+            }));
+          }}
         >
           提交复盘
         </button>
@@ -81,34 +147,14 @@ function DiagnosisCard({ m }: { m: Mistake }) {
   const d = m.diagnosis;
   const bio = m.subject === '生物';
 
+  const entry = useEntryDiagnosis(m.id);
   const run = async () => {
     setBusy(true);
     setErr('');
     setProgress(0);
     try {
-      const figs: Blob[] = [];
-      for (const id of m.images.figures) {
-        const b = await getImageBlob(id);
-        if (b) figs.push(b);
-      }
-      const { out, sources } = await diagnose(m, figs, { onProgress: setProgress });
-      await patchMistake(m.id, (x) => ({
-        ...x,
-        diagnosis: {
-          errorStep: out.errorStep,
-          causeCodes: out.causeCodes,
-          // 只要和学生选的错因有交集就算一致（不完全依赖模型自己报的 agrees）
-          agreesWithStudent: out.causeCodes.length ? out.causeCodes.some((c) => (x.reflection?.causeCodes || []).includes(c)) : out.agrees,
-          reason: out.reason,
-          hints: out.hints,
-          fullSolution: out.solution,
-          suspectAnswerKey: out.suspectAnswerKey,
-          sources: bio ? sources : undefined,
-          at: Date.now(),
-        },
-        hintLevelViewed: 0,
-        core: x.core?.status === '已确认' ? x.core : out.core ? { text: out.core, aiText: out.core, sources: bio ? sources : undefined, status: '待确认' } : x.core,
-      }));
+      const { out, sources } = await diagnose(m, await diagnosisImages(m), { onProgress: setProgress });
+      await patchMistake(m.id, (x) => ({ ...x, diagnosis: toDiagnosis(x, out, sources), hintLevelViewed: 0, core: withCore(x, out.core, sources) }));
     } catch (e) {
       setErr(explainError(e));
     } finally {
@@ -117,8 +163,15 @@ function DiagnosisCard({ m }: { m: Mistake }) {
   };
 
   if (!d) {
+    if (entry.running)
+      return (
+        <Card title="② AI 诊断">
+          <p className="muted">录题时开始的 AI 诊断还在进行，好了会自动显示在这里…</p>
+        </Card>
+      );
     return (
       <Card title="② AI 诊断">
+        {entry.error && <p className="err">录题时的诊断没成功：{entry.error}</p>}
         <p className="muted small">{bio ? '生物题会先联网搜索人教版课本原文，再诊断；结论要你对照课本核对。' : 'AI 会独立判断你错在哪一步、错因是什么。'}</p>
         <button className="primary" disabled={busy} onClick={run}>
           {busy ? (progress ? `诊断中…（已收到 ${progress} 字）` : bio ? '联网搜索课本中…' : '诊断中…') : '开始诊断'}
@@ -134,6 +187,9 @@ function DiagnosisCard({ m }: { m: Mistake }) {
   return (
     <Card title="② AI 诊断" actions={<button className="ghost small" disabled={busy} onClick={run}>{busy ? '重新诊断中…' : '重新诊断'}</button>}>
       {err && <p className="err">{err}</p>}
+      {d.hadAnswerKey === false && m.answerKey.status === '已录入' && (
+        <p className="warnbox small">AI 诊断时还没有标准答案，现在已经录入了，建议点右上角「重新诊断」。</p>
+      )}
       {d.suspectAnswerKey && <p className="warnbox">AI 怀疑标准答案可能有误，请核对答案来源（以你录入的答案为准）。</p>}
       <h3>错在哪一步</h3>
       <blockquote className="quote">
@@ -192,6 +248,14 @@ function DiagnosisCard({ m }: { m: Mistake }) {
   );
 }
 
+/** 复盘前只告诉她 AI 诊断好了没有，不露结论（先思考，后提示） */
+function EntryStatus({ m }: { m: Mistake }) {
+  const e = useEntryDiagnosis(m.id);
+  if (e.running) return <p className="muted small">AI 诊断进行中…复盘提交后就能看提示和解析。</p>;
+  if (m.diagnosis) return <p className="muted small">AI 诊断已完成，复盘提交后可以看。</p>;
+  return null;
+}
+
 export default function MistakePage({ id, go }: { id: string; go: (r: string) => void }) {
   const m = useLive(() => db.mistakes.get(id), [id]);
   const [variantMsg, setVariantMsg] = useState('');
@@ -243,6 +307,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       </div>
       <p className="muted small">
         {m.source.kind} · {m.source.date} {m.source.note && `· ${m.source.note}`} · {m.outcome}
+        {m.questionTypeId ? ` · ${typeLabel(m.questionTypeId)}` : ''}
         {m.difficulty ? ` · 难度 ${m.difficulty}` : ''}
       </p>
       {m.nodeIds.length > 0 && (
@@ -291,7 +356,10 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       </div>
 
       {!reflected ? (
-        <Reflection m={m} />
+        <>
+          <Reflection m={m} />
+          <EntryStatus m={m} />
+        </>
       ) : (
         <Card title="① 我的复盘">
           <p>
