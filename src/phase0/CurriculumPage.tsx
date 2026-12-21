@@ -7,6 +7,10 @@ function Meta({ n }: { n: CurriculumNode }) {
   return (
     <>
       {m.live && <Badge tone="info">直播讲</Badge>}
+      {m.level && <Badge tone={m.level === '难点' ? 'bad' : m.level === '重点' ? 'warn' : 'neutral'}>{String(m.level)}</Badge>}
+      {m.dazhao && <span className="muted small"> 大招 {String(m.dazhao)}</span>}
+      {m.tag && <Badge tone={m.tag === '直播' ? 'info' : 'neutral'}>{String(m.tag)}</Badge>}
+      {m.teacher && n.depth === 1 && <span className="muted small"> {String(m.teacher)}</span>}
       {m.book && n.kind === 'lesson' && <Badge>{String(m.book)}</Badge>}
       {m.form === '直播' && <Badge tone="info">直播</Badge>}
       {m.date && (

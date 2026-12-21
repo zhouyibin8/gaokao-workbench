@@ -9,13 +9,25 @@ export const ROLES: { id: Role; label: string; hint: string }[] = [
   { id: 'fast', label: '快速（fast）', hint: '查词、简单分类' },
 ];
 
+export type Platform = 'deepseek' | 'ark' | 'bailian' | 'custom';
+
+/** 某个角色改用另一个平台（例如 vision 用百炼/方舟的视觉模型） */
+export interface RoleProvider {
+  enabled: boolean;
+  platform: Platform;
+  baseURL: string;
+  apiKey: string;
+}
+
 export interface Settings {
   apiKey: string;
-  platform: 'ark' | 'bailian' | 'custom';
+  platform: Platform;
   baseURL: string;
   transport: 'direct' | 'relay';
   relayURL: string;
   models: Record<Role, string>;
+  /** 每个角色可单独指定平台；不启用时用上面的主平台 */
+  roleProviders: Partial<Record<Role, RoleProvider>>;
   /** 每个角色附加到请求体的 JSON（如关闭深度思考），默认空 */
   extraBody: Record<Role, string>;
   timeoutMs: number;
@@ -31,7 +43,14 @@ export interface Settings {
  */
 export interface PlatformPreset { label: string; baseURL: string; console: string; note: string; noThinking: string }
 
-export const PLATFORM_PRESETS: Record<Settings['platform'], PlatformPreset> = {
+export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
+  deepseek: {
+    label: 'DeepSeek',
+    baseURL: 'https://api.deepseek.com',
+    console: 'https://platform.deepseek.com/',
+    note: '模型名以 DeepSeek 开放平台文档为准。DeepSeek 用模型名区分是否深度思考：识别、写作、快速三个角色请填不思考的模型。识别（vision）必须填支持图片输入的模型；如果手写识别效果不好，可以让识别角色单独改用其他平台。DeepSeek 自动缓存重复的提示词前缀，命中部分更便宜。',
+    noThinking: '',
+  },
   ark: {
     label: '火山方舟（豆包）',
     baseURL: 'https://ark.cn-beijing.volces.com/api/v3',
@@ -52,7 +71,7 @@ export const PLATFORM_PRESETS: Record<Settings['platform'], PlatformPreset> = {
 export const NO_THINKING_ROLES: Role[] = ['vision', 'writing', 'fast'];
 
 /** 切换平台时更新附加参数：只替换空值或其他平台的预设值，不覆盖手动改过的 */
-export function extraBodyForPlatform(cur: Record<Role, string>, platform: Settings['platform']): Record<Role, string> {
+export function extraBodyForPlatform(cur: Record<Role, string>, platform: Platform): Record<Role, string> {
   const presets = new Set(Object.values(PLATFORM_PRESETS).map((p) => p.noThinking).filter(Boolean));
   const next = { ...cur };
   for (const r of NO_THINKING_ROLES) {
@@ -64,11 +83,12 @@ export function extraBodyForPlatform(cur: Record<Role, string>, platform: Settin
 
 export const DEFAULT_SETTINGS: Settings = {
   apiKey: '',
-  platform: 'ark',
-  baseURL: PLATFORM_PRESETS.ark.baseURL,
+  platform: 'deepseek',
+  baseURL: PLATFORM_PRESETS.deepseek.baseURL,
   transport: 'relay',
   relayURL: '/api/llm',
   models: { vision: '', reasoning: '', writing: '', fast: '' },
+  roleProviders: {},
   extraBody: { vision: '', reasoning: '', writing: '', fast: '' }, // 首次加载时按平台填入关闭思考的参数
   timeoutMs: 60000,
   price: {},
@@ -90,6 +110,7 @@ export async function loadSettings(): Promise<Settings> {
     ...stored,
     models: { ...DEFAULT_SETTINGS.models, ...(stored.models || {}) },
     extraBody: { ...DEFAULT_SETTINGS.extraBody, ...(stored.extraBody || {}) },
+    roleProviders: { ...(stored.roleProviders || {}) },
   };
   if (!row) cache.extraBody = extraBodyForPlatform(cache.extraBody, cache.platform);
   return cache;
@@ -113,4 +134,11 @@ export function useSettings(): Settings | null {
     };
   }, []);
   return s;
+}
+
+/** 某个角色实际使用的平台、地址和 Key */
+export function providerFor(s: Settings, role: Role): { platform: Platform; baseURL: string; apiKey: string; override: boolean } {
+  const o = s.roleProviders[role];
+  if (o?.enabled) return { platform: o.platform, baseURL: o.baseURL, apiKey: o.apiKey, override: true };
+  return { platform: s.platform, baseURL: s.baseURL, apiKey: s.apiKey, override: false };
 }

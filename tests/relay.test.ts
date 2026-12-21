@@ -43,6 +43,12 @@ describe('relay', () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it('allows DeepSeek by default', async () => {
+    const f = vi.fn(async () => new Response('{}'));
+    const r = await handleRelay(req({ headers: { 'x-target-url': 'https://api.deepseek.com/chat/completions', authorization: 'Bearer k' }, body: '{}' }), {}, f);
+    expect(r.status).toBe(200);
+  });
+
   it('requires a key', async () => {
     const r = await handleRelay(req({ headers: { 'x-target-url': ARK }, body: '{}' }), {}, vi.fn());
     expect(r.status).toBe(401);

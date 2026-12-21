@@ -14,6 +14,7 @@ export function buildReport(rows: P0Result[], s: Settings): string {
   L.push(`- 平台：${s.platform}　baseURL：${s.baseURL}`);
   L.push(`- 当前 transport：${s.transport}　中转地址：${s.relayURL}`);
   L.push(`- 模型：vision=${s.models.vision || '—'}，reasoning=${s.models.reasoning || '—'}，writing=${s.models.writing || '—'}，fast=${s.models.fast || '—'}`);
+  for (const [role, p] of Object.entries(s.roleProviders || {})) if (p?.enabled) L.push(`- ${role} 角色改用：${p.platform}（${p.baseURL}）`);
   const extras = Object.entries(s.extraBody).filter(([, v]) => v.trim());
   if (extras.length) L.push(`- 附加参数：${extras.map(([k, v]) => `${k}=${v}`).join('；')}`);
   L.push('');

@@ -4,6 +4,7 @@ import { cnNum, deriveKey, parseOutline, OUTLINES, type CurriculumNode } from '.
 import math from '../data/curriculum/math.json';
 import chemistry from '../data/curriculum/chemistry.json';
 import biology from '../data/curriculum/biology.json';
+import physics from '../data/curriculum/physics.json';
 
 const children = (nodes: CurriculumNode[], pid: string | null) => nodes.filter((n) => n.parentId === pid);
 
@@ -78,7 +79,14 @@ describe('transcription consistency', () => {
     }
     expect(nodes.filter((n) => n.kind === 'lesson').length).toBe(75);
   });
+  it('physics: every lesson has a level (基础/重点/难点) or a series tag', () => {
+    const nodes = physics.nodes as unknown as CurriculumNode[];
+    const lessons = nodes.filter((n) => n.kind === 'lesson');
+    expect(lessons.length).toBe(316);
+    expect(children(nodes, 'ph.wy').length).toBe(23);
+    for (const l of lessons) expect(['基础', '重点', '难点'].includes(String(l.meta?.level)) || !!l.meta?.tag || l.parentId === 'ph.wy.dim-geo' || l.parentId === 'ph.wy.seq' || l.parentId === 'ph.wy.geo', l.name).toBe(true);
+  });
   it('all configured outlines exist', () => {
-    expect(Object.keys(OUTLINES).sort()).toEqual(['biology', 'chemistry', 'math']);
+    expect(Object.keys(OUTLINES).sort()).toEqual(['biology', 'chemistry', 'math', 'physics']);
   });
 });

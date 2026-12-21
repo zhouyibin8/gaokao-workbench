@@ -8,8 +8,11 @@
    "parentId": null,
    "depth": 1,
    "kind": "course",
-   "name": "生物网课",
-   "order": 1
+   "name": "万猛生物",
+   "order": 1,
+   "meta": {
+    "teacher": "万猛"
+   }
   },
   {
    "id": "bi.course.c01",

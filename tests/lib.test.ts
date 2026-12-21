@@ -86,3 +86,23 @@ describe('extraBodyForPlatform', () => {
     expect(r.reasoning).toBe('');
   });
 });
+
+import { providerFor, DEFAULT_SETTINGS } from '../src/lib/settings';
+import { buildReport } from '../src/lib/report';
+describe('per-role provider', () => {
+  const s = {
+    ...DEFAULT_SETTINGS,
+    apiKey: 'sk-main-secret',
+    roleProviders: { vision: { enabled: true, platform: 'bailian' as const, baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1', apiKey: 'sk-vision-secret' } },
+  };
+  it('uses the override only for that role', () => {
+    expect(providerFor(s, 'vision')).toMatchObject({ platform: 'bailian', apiKey: 'sk-vision-secret', override: true });
+    expect(providerFor(s, 'fast')).toMatchObject({ platform: 'deepseek', baseURL: 'https://api.deepseek.com', apiKey: 'sk-main-secret', override: false });
+    expect(providerFor({ ...s, roleProviders: { vision: { ...s.roleProviders.vision, enabled: false } } }, 'vision').override).toBe(false);
+  });
+  it('report never contains any key', () => {
+    const md = buildReport([], s);
+    expect(md).toContain('vision 角色改用：bailian');
+    expect(md).not.toContain('secret');
+  });
+});

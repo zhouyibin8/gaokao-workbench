@@ -1,0 +1,341 @@
+# 王宇物理 · 大招 {key=wy; teacher=王宇}
+// 每节课的 key（l01、l02…）一经生成就不要改；新增课次请用一个没用过的 key。
+## 直线运动 {key=kin}
+### 基本公式推导 {key=l01; level=基础; dazhao=1-6}
+### 如何分段写独立方程 {key=l02; level=基础; dazhao=1-6}
+### 打点计时器公式类题型 {key=l03; level=基础; dazhao=1-6}
+### 平均速度公式解题 {key=l04; level=基础; dazhao=1-6}
+### 追及相遇独立方程法 {key=l05; level=基础; dazhao=1-6}
+### 相对运动法 {key=l06; level=重点; dazhao=1-6}
+### 相对运动法•练题 {key=l07; level=重点; dazhao=1-6}
+### 04经典真题•全国•叠块 {key=l08; level=难点; dazhao=1-6}
+### 13经典真题•新课标2•叠块•压轴 {key=l09; level=难点; dazhao=1-6}
+### 15经典真题•新课标1•压轴•叠块 {key=l10; level=难点; dazhao=1-6}
+### 15经典真题•新课标2•压轴•叠块 {key=l11; level=难点; dazhao=1-6}
+### 一道经典题的三种解法 {key=l12; level=重点; dazhao=1-6}
+### 先加后减•先减后加 {key=l13; level=基础; dazhao=7-10}
+### 运动图像中的追及相遇 {key=l14; level=基础; dazhao=7-10}
+### 匀减速的追及相遇图像 {key=l15; level=基础; dazhao=7-10}
+### 运动图像函数分析(1) {key=l16; level=基础; dazhao=7-10}
+### 运动图像函数分析(2) {key=l17; level=基础; dazhao=7-10}
+### 运动图像函数分析•练题(3) {key=l18; level=基础; dazhao=7-10}
+## 相互作用 {key=force}
+### 摩擦角•方法论 {key=l01; level=重点; dazhao=11-18}
+### 摩擦角•练题 {key=l02; level=重点; dazhao=11-18}
+### 做圆及拉密定理•方法论 {key=l03; level=重点; dazhao=11-18}
+### 做圆及拉密定理•题型讲解① {key=l04; level=重点; dazhao=11-18}
+### 做圆及拉密定理•题型讲解② {key=l05; level=重点; dazhao=11-18}
+### 做圆及拉密定理•题型讲解③ {key=l06; level=重点; dazhao=11-18}
+### 做圆及拉密定理•题型讲解④ {key=l07; level=重点; dazhao=11-18}
+### 做圆及拉密定理•题型讲解⑤ {key=l08; level=重点; dazhao=11-18}
+### 做圆及拉密定理•题型讲解⑥ {key=l09; level=重点; dazhao=11-18}
+### 受力分析的独立方程原理 {key=l10; level=基础; dazhao=11-18}
+### 平衡类受力的独立方程原理及练题 {key=l11; level=基础; dazhao=11-18}
+### 加速度类受力的独立方程原理及练题 {key=l12; level=基础; dazhao=11-18}
+### 水平匀速圆周受力的独立方程原理及练题 {key=l13; level=重点; dazhao=11-18}
+### 共交力系•方法论 {key=l14; level=难点; dazhao=11-18}
+### 共交力系•练题 {key=l15; level=难点; dazhao=11-18}
+### 滑轮模型1•结论及应用 {key=l16; level=基础; dazhao=11-18}
+### 滑轮模型2•绳受力的一般特点 {key=l17; level=基础; dazhao=11-18}
+### 滑轮模型3•关联加速度 {key=l18; level=基础; dazhao=11-18}
+### 滑轮模型4•通过滑轮做功一道题看本质 {key=l19; level=基础; dazhao=11-18}
+## 牛顿运动定律 {key=newton}
+### 整体隔离法•独立方程原理 {key=l01; level=重点; dazhao=19-23}
+### 系统牛二律•整体隔离法(1) {key=l02; level=难点; dazhao=19-23}
+### 系统牛二律•整体隔离法•练题(2) {key=l03; level=难点; dazhao=19-23}
+### 内力公式•方法论(1) {key=l04; level=基础; dazhao=19-23}
+### 内力公式•练题(2) {key=l05; level=基础; dazhao=19-23}
+### 内力公式•板块•方法论(1) {key=l06; level=基础; dazhao=19-23}
+### 内力公式•板块•练题(2) {key=l07; level=基础; dazhao=19-23}
+### 加速度瞬时判断(1) {key=l08; level=基础; dazhao=24-28}
+### 超重和失重(2) {key=l09; level=基础; dazhao=24-28}
+### 等时圆(3) {key=l10; level=重点; dazhao=24-28}
+### 振子的动力学模型•总结 {key=l11; level=难点; dazhao=24-28}
+### 振子的动力学模型•应用 {key=l12; level=难点; dazhao=24-28}
+### 弹簧分离1•练题 {key=l13; level=重点; dazhao=24-28}
+### 弹簧分离2•练题 {key=l14; level=重点; dazhao=24-28}
+### 弹簧质量块1•练题 {key=l15; level=重点; dazhao=24-28}
+### 弹簧质量块2•练题 {key=l16; level=重点; dazhao=24-28}
+## 曲线运动 {key=curve}
+### 曲线运动成因 {key=l01; level=基础; dazhao=29-36}
+### 运动的分解(1) {key=l02; level=基础; dazhao=29-36}
+### 运动的分解(2) {key=l03; level=基础; dazhao=29-36}
+### 运动的合成•方法论(1) {key=l04; level=基础; dazhao=29-36}
+### 运动的合成•小船过河(2) {key=l05; level=重点; dazhao=29-36}
+### 二维平面直线运动 {key=l06; level=基础; dazhao=29-36}
+### 15经典真题•新课标2•二维直线•独立方程解法 {key=l07; level=基础; dazhao=29-36}
+### 17新课标2•压轴•独立方程解法 {key=l08; level=重点; dazhao=29-36}
+### 平抛运动 {key=l09; level=基础; dazhao=29-36}
+### 平抛运动•轨迹方程•练题 {key=l10; level=重点; dazhao=29-36}
+### 平抛运动•技巧方程 {key=l11; level=重点; dazhao=29-36}
+### 平抛运动•技巧方程•练题 {key=l12; level=重点; dazhao=29-36}
+### 技巧方程•动能定理 {key=l13; level=基础; dazhao=29-36}
+### 斜面平抛•七大模型 {key=l14; level=难点; dazhao=29-36}
+### 斜面平抛•练题 {key=l15; level=难点; dazhao=29-36}
+### 竖直圆•方法论 {key=l16; level=基础; dazhao=29-36}
+### 圆盘性质与被动力先后顺序(1) {key=l17; level=难点; dazhao=29-36}
+### 圆盘摩擦(2) {key=l18; level=难点; dazhao=29-36}
+### 升华：惯性离心力(3) {key=l19; level=难点; dazhao=29-36}
+### 题型讲解(4) {key=l20; level=难点; dazhao=29-36}
+## 天体物理 {key=grav}
+### 天体独立方程理论 {key=l01; level=基础; dazhao=37-42}
+### 第一个关键词小结论 {key=l02; level=基础; dazhao=37-42}
+### 第二个关键词小结论 {key=l03; level=基础; dazhao=37-42}
+### 第三个关键词小结论 {key=l04; level=基础; dazhao=37-42}
+### 张角•遮光角 {key=l05; level=重点; dazhao=37-42}
+### 比值类问题的数学表达 {key=l06; level=基础; dazhao=37-42}
+### 万有引力的深度分析 {key=l07; level=基础; dazhao=37-42}
+### 天体中的追及相遇 {key=l08; level=重点; dazhao=37-42}
+### 轨道问题•双圆(1) {key=l09; level=基础; dazhao=43-50}
+### 轨道问题•双圆•练题(2) {key=l10; level=基础; dazhao=43-50}
+### 轨道问题•椭圆轨道 {key=l11; level=基础; dazhao=43-50}
+### 轨道问题•椭圆比圆 {key=l12; level=基础; dazhao=43-50}
+### 轨道问题•缓慢变轨 {key=l13; level=基础; dazhao=43-50}
+### 轨道问题•急速变轨 {key=l14; level=基础; dazhao=43-50}
+### 多星问题•双星 {key=l15; level=基础; dazhao=43-50}
+### 双星中的机械能 {key=l16; level=基础; dazhao=43-50}
+### 多星问题•三星 {key=l17; level=难点; dazhao=43-50}
+### 多星问题•拉格朗日点 {key=l18; level=难点; dazhao=43-50}
+## 功能关系 {key=energy}
+### 做功的基础 {key=l01; level=基础; dazhao=51-54}
+### 做功的基础•练题 {key=l02; level=基础; dazhao=51-54}
+### 机车启动 {key=l03; level=基础; dazhao=51-54}
+### 机车启动•练题 {key=l04; level=基础; dazhao=51-54}
+### 全过程动能定理 {key=l05; level=基础; dazhao=51-54}
+### 上抛下落动能定理 {key=l06; level=基础; dazhao=51-54}
+### 09真题•上海•上抛下落动能定理的技巧化简 {key=l07; level=重点; dazhao=51-54}
+### 绳杆连接体类的动能定理•方法论 {key=l08; level=基础; dazhao=51-54}
+### 绳杆连接体类的动能定理•练题(1) {key=l09; level=基础; dazhao=51-54}
+### 绳杆连接体类的动能定理•练题(2) {key=l10; level=基础; dazhao=51-54}
+### 功能原理 {key=l11; level=基础; dazhao=51-54}
+### 功能原理•练题 {key=l12; level=基础; dazhao=51-54}
+### 水平匀速传送带(1) {key=l13; level=重点; dazhao=55-58}
+### 倾斜传送带(2) {key=l14; level=重点; dazhao=55-58}
+### 反向传送带(3) {key=l15; level=重点; dazhao=55-58}
+## 动量及碰撞 {key=momentum}
+### 完全弹性碰撞 {key=l01; level=基础; dazhao=59-64}
+### 完弹本质 {key=l02; level=基础; dazhao=59-64}
+### 完全弹性中的传递系数 {key=l03; level=难点; dazhao=59-64}
+### 完全非弹性碰撞技巧 {key=l04; level=基础; dazhao=59-64}
+### 完全非弹性碰撞•练题 {key=l05; level=基础; dazhao=59-64}
+### 碰撞可能发生的条件 {key=l06; level=重点; dazhao=59-64}
+### 反冲 {key=l07; level=基础; dazhao=59-64}
+### 反冲势能摩擦板 {key=l08; level=难点; dazhao=59-64}
+### 质心法及人船模型(1) {key=l09; level=重点; dazhao=59-67}
+### 大招笔记经典题型讲解(2) {key=l10; level=重点; dazhao=59-67}
+### 22全国乙压轴讲解(3) {key=l11; level=重点; dazhao=59-67}
+### 复杂多过程碰撞•独立方程理论 {key=l12; level=基础; dazhao=59-64}
+### 复杂多过程碰撞•独立方程理论•练题 {key=l13; level=基础; dazhao=59-67}
+### 解读动量定理 {key=l14; level=基础; dazhao=59-67}
+### 系统动量定理 {key=l15; level=难点; dazhao=59-67}
+### 连续流体问题（含电流微观推导）•方法论(1) {key=l16; level=基础; dazhao=59-67}
+### 连续流体问题•练题(2) {key=l17; level=基础; dazhao=59-67}
+## 电场 {key=efield}
+### 电场介绍及库伦力 {key=l01; level=基础; dazhao=68-73}
+### 电场强度 {key=l02; level=基础; dazhao=68-73}
+### 电场力做功 {key=l03; level=基础; dazhao=68-73}
+### 电势能及电场力做功关系 {key=l04; level=基础; dazhao=68-73}
+### 三小球平衡 {key=l05; level=基础; dazhao=68-73}
+### 小球碰触 {key=l06; level=基础; dazhao=68-73}
+### 五问五法十一公式(1) {key=l07; level=基础; dazhao=68-73}
+### 五问五法十一公式(2) {key=l08; level=基础; dazhao=68-73}
+### 五问五法十一公式•练题(3) {key=l09; level=基础; dazhao=68-73}
+### 多电荷体系•等量异种电荷•连及中场势分布 {key=l10; level=重点; dazhao=68-73}
+### 多电荷体系•等量异种电荷•连场强电势分布 {key=l11; level=重点; dazhao=68-73}
+### 多电荷体系•等量异种电荷•连场强电势分布•练题 {key=l12; level=重点; dazhao=68-73}
+### 电场中的曲线运动(1) {key=l13; level=基础; dazhao=68-73}
+### 电场中的曲线运动(2) {key=l14; level=基础; dazhao=68-73}
+### 电场中的曲线运动•点电荷(3) {key=l15; level=基础; dazhao=68-73}
+### 匀强电场•三大考点(1) {key=l16; level=基础; dazhao=74-78}
+### 匀强电场•三大考点(2) {key=l17; level=基础; dazhao=74-78}
+### 匀强电场•三大考点•练题(3) {key=l18; level=基础; dazhao=74-78}
+### 匀强电场•三大考点•电势场强图像(4) {key=l19; level=基础; dazhao=74-78}
+### E-x图像 {key=l20; level=基础; dazhao=74-78}
+### E-x图像•练题 {key=l21; level=基础; dazhao=74-78}
+### 电容器动态分析•方法论(1) {key=l22; level=基础; dazhao=74-78}
+### 电容器动态分析•练题(2) {key=l23; level=基础; dazhao=74-78}
+### 电容器中的粒子运动 {key=l24; level=基础; dazhao=74-78}
+### 等效场（电场中的动力学） {key=l25; level=基础; dazhao=74-78}
+### 等效场•竖直圆（电场中的动力学） {key=l26; level=基础; dazhao=74-78}
+### 等效场•练题(电场中的动力学) {key=l27; level=基础; dazhao=74-78}
+### 示波器•方形波•方法论(1) {key=l28; level=重点; dazhao=74-78}
+### 示波器•方形波•练题(2) {key=l29; level=重点; dazhao=74-78}
+### 示波器与扫描图像(3) {key=l30; level=重点; dazhao=74-78}
+### 示波器•非方形波•方法论(1) {key=l31; level=重点; dazhao=74-78}
+### 示波器•非方形波•练题(2) {key=l32; level=重点; dazhao=74-78}
+## 电路 {key=circuit}
+### 电流部分电路欧姆定律(1) {key=l01; level=基础; dazhao=74-78}
+### 电流基础•练习(2) {key=l02; level=基础; dazhao=74-78}
+### 闭合电路欧姆定律及练题(3) {key=l03; level=基础; dazhao=74-78}
+### 伏安特性曲线(4) {key=l04; level=基础; dazhao=74-78}
+### 电路串并联(5) {key=l05; level=基础; dazhao=74-78}
+### 电路功率及效率(6) {key=l06; level=基础; dazhao=74-78}
+## 磁场 {key=bfield}
+### 独立图形理论•速偏=圆心=2位偏 {key=l01; level=基础; dazhao=79-86}
+### 方形磁场区域 {key=l02; level=基础; dazhao=79-86}
+### 圆形磁场区域 {key=l03; level=基础; dazhao=79-86}
+### 圆形磁场区域•练题 {key=l04; level=基础; dazhao=79-86}
+### 半无限大磁场区域 {key=l05; level=基础; dazhao=79-86}
+### 相切问题•直线相切 {key=l06; level=基础; dazhao=79-86}
+### 相切问题•圆形相切 {key=l07; level=基础; dazhao=79-86}
+### 电磁复合场•方法论 {key=l08; level=基础; dazhao=79-86}
+### 桥梁公式 07经典真题•宁夏 {key=l09; level=基础; dazhao=79-86}
+### 桥梁公式 18经典真题•新课标 {key=l10; level=基础; dazhao=79-86}
+### 桥梁公式 08经典真题•全国 {key=l11; level=基础; dazhao=79-86}
+### 磁流体发电机•叠加场STS问题 {key=l12; level=基础; dazhao=87-93}
+### 电磁流量计•霍尔效应仪 {key=l13; level=基础; dazhao=87-93}
+### 回旋加速器装置描述(1) {key=l14; level=基础; dazhao=87-93}
+### 如何求加速的最大速度(2) {key=l15; level=基础; dazhao=87-93}
+### 如何求被加速次数(3) {key=l16; level=基础; dazhao=87-93}
+### 证明电加速时间可以忽略(4) {key=l17; level=基础; dazhao=87-93}
+### 如何求交变电压周期(5) {key=l18; level=基础; dazhao=87-93}
+### 如何根据约束条件求最大速度(6) {key=l19; level=基础; dazhao=87-93}
+### 粒子源问题 {key=l20; level=重点; dazhao=87-93}
+### 反向磁场问题 {key=l21; level=难点; dazhao=87-93}
+### 磁聚焦•一般模型(1) {key=l22; level=难点; dazhao=87-93}
+### 磁聚焦•升级模型(2) {key=l23; level=难点; dazhao=87-93}
+### 磁聚焦类•压轴•练题(3) {key=l24; level=难点; dazhao=87-93}
+### 配速法和洛伦兹力分量式•题型讲解(1) {key=l25; level=难点; dazhao=87-96}
+### 13福建压轴讲解(2) {key=l26; level=难点; dazhao=87-96}
+### 23江苏压轴讲解(3) {key=l27; level=难点; dazhao=87-96}
+## 电磁感应 {key=induction}
+### Bt推It {key=l01; level=基础; dazhao=94-96}
+### Bt推Ft {key=l02; level=基础; dazhao=94-96}
+### Bt计算类问题 {key=l03; level=基础; dazhao=94-96}
+### 线框穿磁场图像问题•单一磁场匀速穿(1) {key=l04; level=基础; dazhao=94-96}
+### 线框穿磁场图像问题•反向磁场匀速及匀加速(2) {key=l05; level=基础; dazhao=94-96}
+### 线框穿磁场图像问题•练题 {key=l06; level=基础; dazhao=94-96}
+### 关键词1•最大速度 {key=l07; level=基础; dazhao=94-96}
+### 关键词2+3•加速度+功率 {key=l08; level=基础; dazhao=94-96}
+### 关键词4•“热量” {key=l09; level=基础; dazhao=94-96}
+### 关键词5+6•电量+总时间+总位移 {key=l10; level=基础; dazhao=94-96}
+### 三步六类法•练题 {key=l11; level=基础; dazhao=94-96}
+### 线框穿磁场计算类•线框竖直方向穿磁场运动图像分析 {key=l12; level=基础; dazhao=97-98}
+### 线框穿磁场计算类•练题 {key=l13; level=基础; dazhao=97-98}
+### 上抛下落框的定性比较 {key=l14; level=重点; dazhao=97-98}
+### 双棒•等宽初速(1) {key=l15; level=重点; dazhao=97-98}
+### 双棒•不等宽(2) {key=l16; level=重点; dazhao=97-98}
+### 双棒•恒力(3) {key=l17; level=重点; dazhao=97-98}
+### 双棒•练题1 {key=l18; level=重点; dazhao=97-98}
+### 双棒•练题2 {key=l19; level=重点; dazhao=97-98}
+## 恒交流电 {key=ac}
+### 功率及功率分配 {key=l01; level=基础; dazhao=99-102}
+### 重要电路化简方法 {key=l02; level=基础; dazhao=99-102}
+### 节点法及回路法独立方程应用 {key=l03; level=基础; dazhao=99-102}
+### 含容电路 {key=l04; level=基础; dazhao=99-102}
+### 含容电路•16经典真题•新课标2•第17题 {key=l05; level=基础; dazhao=99-102}
+### 含容电路•练题(1) {key=l06; level=基础; dazhao=99-102}
+### 含容电路•练题(2) {key=l07; level=基础; dazhao=99-102}
+### 基尔霍夫定律 {key=l08; level=重点; dazhao=99-102}
+### 戴维南原理 {key=l09; level=重点; dazhao=99-102}
+### 串反并同应用及练题 {key=l10; level=基础; dazhao=99-102}
+### 两种方式的产生(1) {key=l11; level=基础; dazhao=99-102}
+### 切割产生配四值(2) {key=l12; level=基础; dazhao=99-102}
+### 四值(3) {key=l13; level=基础; dazhao=99-102}
+### 题目训练(4) {key=l14; level=基础; dazhao=99-102}
+### 变压器 {key=l15; level=基础; dazhao=99-102}
+### 自感互感•纯电路 {key=l16; level=基础; dazhao=99-102}
+### 自感互感•灯泡闪灭 {key=l17; level=基础; dazhao=99-102}
+### 自感互感•电容棒 {key=l18; level=重点; dazhao=99-102}
+### 自感互感•练题 {key=l19; level=基础; dazhao=99-102}
+## 力学实验 {key=mech-lab}
+### 打点计时器类通解 {key=l01; level=基础; dazhao=103-108}
+### 打点计时器类通解•练题 {key=l02; level=基础; dazhao=103-108}
+### 力学模型装置 {key=l03; level=基础; dazhao=103-108}
+### 函数本质 {key=l04; level=基础; dazhao=103-108}
+### 验证牛顿运动定律 {key=l05; level=基础; dazhao=103-108}
+### 验证牛顿定律•练题 {key=l06; level=基础; dazhao=103-108}
+### 验证机械能守恒 {key=l07; level=基础; dazhao=103-108}
+### 验证机械能守恒•练题 {key=l08; level=基础; dazhao=103-108}
+### 验证动量守恒 {key=l09; level=基础; dazhao=103-108}
+### 验证动量守恒•练题 {key=l10; level=基础; dazhao=103-108}
+## 电路实验 {key=circ-lab}
+### 电路实验开场白(1) {key=l01; level=基础; dazhao=109-113}
+### 伏安法中的内外接(2) {key=l02; level=基础; dazhao=109-113}
+### 如何选择内外接及快速做法(3) {key=l03; level=基础; dazhao=109-113}
+### 试探法判断内接还是外接(4) {key=l04; level=基础; dazhao=109-113}
+### 分压限流的基础理解(5) {key=l05; level=基础; dazhao=109-113}
+### 列表判断分压限流的优劣势和选法•重点(6) {key=l06; level=基础; dazhao=109-113}
+### 选分压还是限流•练题 {key=l07; level=基础; dazhao=109-113}
+### 如何选择器材(1) {key=l08; level=基础; dazhao=109-113}
+### 如何选择器材•练题(2) {key=l09; level=基础; dazhao=109-113}
+### 电桥平衡和替代法(3) {key=l10; level=重点; dazhao=109-113}
+### 双U和双A法(4) {key=l11; level=重点; dazhao=109-113}
+### 其他法测电阻•练题(5) {key=l12; level=基础; dazhao=109-113}
+### 描绘小灯泡伏安特性曲线 {key=l13; level=基础; dazhao=109-113}
+### 电表认知及改装公式(1) {key=l14; level=基础; dazhao=109-113}
+### 限流半偏法测表头内阻及误差分析(2) {key=l15; level=基础; dazhao=109-113}
+### 分压半偏法测表头内阻及误差分析(3) {key=l16; level=基础; dazhao=109-113}
+### 电表改装•练题(4) {key=l17; level=重点; dazhao=109-113}
+### 选新电池还是旧电池(1) {key=l18; level=重点; dazhao=109-113}
+### 如何多次测量求平均值(2) {key=l19; level=基础; dazhao=109-113}
+### 注意事项及移轴(3) {key=l20; level=基础; dazhao=109-113}
+### 内接法操作及误差分析(4) {key=l21; level=基础; dazhao=109-113}
+### 外接操作与误差分析及戴维南分析(5) {key=l22; level=基础; dazhao=109-113}
+### 题目练习(6) {key=l23; level=基础; dazhao=109-113}
+### 其他方法测量电源电动势和内阻(7) {key=l24; level=基础; dazhao=109-113}
+### 万用电表的应用 {key=l25; level=基础; dazhao=109-113}
+### 电表校准 {key=l26; level=基础; dazhao=109-113}
+## 热学 {key=thermo}
+### 热动力学方程：如何写方程(1) {key=l01; level=基础; dazhao=114-116}
+### 热动力学方程：例题精讲(2) {key=l02; level=基础; dazhao=114-116}
+### 热动力学方程：例题精讲(3) {key=l03; level=基础; dazhao=114-116}
+## 振动波动图像 {key=wave}
+### 振动和波动两类图像详讲 {key=l01; level=基础; dazhao=117-121}
+### 振动加波动图像 {key=l02; level=基础; dazhao=117-121}
+### 波波图像 {key=l03; level=基础; dazhao=117-121}
+### 练题 {key=l04; level=基础; dazhao=117-121}
+## 氢光核 {key=atom}
+### 光电效应 {key=l01; level=基础; dazhao=122}
+### 氢原子能级 {key=l02; level=基础; dazhao=122}
+### 氢原子能级•练题 {key=l03; level=基础; dazhao=122}
+### 核反应 {key=l04; level=基础; dazhao=122}
+## 量纲法和几何法 {key=dim-geo}
+### 引入(1) {key=l01}
+### 通过量纲知道运算方向(2) {key=l02}
+### 量纲法及例题(3) {key=l03}
+### 量纲法练习题(4) {key=l04}
+### 几何数学在磁场中的应用(5) {key=l05}
+### 几何数学光路中的应用(6) {key=l06}
+## 二次函数法 {key=quad}
+### 并联和为定类型•方法轮(1) {key=l01; tag=电路}
+### 并联和为定类型•练题(2) {key=l02; tag=电路}
+### 并联和为定类型拓展(3) {key=l03; tag=电路}
+### 并联和为定类型拓展类•练题(4) {key=l04; tag=电路}
+### 传统分压类•题型(5) {key=l05; tag=电路}
+### 传统分压类•拓展(6) {key=l06; tag=电路}
+### 传统分压类•练题(7) {key=l07; tag=电路}
+### 二次函数在曲线运动中的应用(1) {key=l08; tag=应用}
+### 二次函数在复杂碰撞压轴题中的应用(2) {key=l09; tag=应用}
+## 求导和极值 {key=deriv}
+### 两个经典题•如何用均值求极值(1) {key=l01; tag=方法轮}
+### 与三角函数有关的求极值问题(2) {key=l02; tag=方法轮}
+### 同轴专题动能定理解极值(3) {key=l03; tag=方法轮}
+### 电磁感应感动生求导问题(4) {key=l04; tag=方法轮}
+### 经典例题•四川圆周均值(1) {key=l05; tag=练题}
+### 平抛轨迹求交点均值题(2) {key=l06; tag=练题}
+### 经典例题•感生结合求导(3) {key=l07; tag=练题}
+### 经典例题•收尾速度(4) {key=l08; tag=练题}
+## 物理中的数列问题 {key=seq}
+### 物理中数列极限拓展及独立方程列法(1) {key=l01}
+### 上抛下落存在阻力求路程(2) {key=l02}
+### 上抛下落存在阻力求时间(3) {key=l03}
+### 上抛下落反弹损失动能求路程(4) {key=l04}
+### 经典真题•21全国乙(5) {key=l05}
+### 经典真题•20山东(6) {key=l06}
+### 运动学、碰撞、粒子运动中的数列问题 {key=l07; tag=数列与极限}
+## 几何及解三角形 {key=geo}
+### 勾股定理类、正弦定理类、余弦定理类 {key=l01}
+## 27版直播 {key=live27}
+### 选择题直播：选项是怎么设计的+量纲法 {key=l01; tag=直播}
+### 选择题直播：估算法 {key=l02; tag=直播}
+### 选择题直播：比值法和差值法 {key=l03; tag=直播}
+### 实验题直播：实验题怎么设计的，怎么得过程分 {key=l04; tag=直播}
+### 实验题直播：物理实验中的函数本质&估读 {key=l05; tag=直播}
+### 计算题直播：独立方程答题模板&简并方程 {key=l06; tag=直播}
+### 数物结合直播•数学物理方法•升华讲解(1) {key=l07; tag=直播}
+### 数物结合直播•数学物理方法•升华讲解(2) {key=l08; tag=直播}
+### 数物结合直播•数学物理方法•升华讲解(3) {key=l09; tag=直播}
+### 建模直播：非标准语言、抽象、泛化类考法 {key=l10; tag=直播}
+### 空降结论直播：动力学及碰撞类空降结论 {key=l11; tag=直播}
+### 后续过程直播：动力学、电磁感应后续结论类 {key=l12; tag=直播}

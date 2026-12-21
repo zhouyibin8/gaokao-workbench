@@ -19,6 +19,7 @@
  */
 
 export const DEFAULT_UPSTREAMS = [
+  'api.deepseek.com', // DeepSeek
   'ark.cn-beijing.volces.com', // 火山方舟
   'dashscope.aliyuncs.com', // 阿里云百炼（北京）
 ];

@@ -8,6 +8,7 @@ export interface UsageLog {
   model: string;
   inTokens: number;
   outTokens: number;
+  cacheHitTokens?: number;
   purpose: string;
   transport: string;
   ok: boolean;

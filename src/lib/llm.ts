@@ -1,5 +1,5 @@
 import { db } from './db';
-import { loadSettings, type Role, type Settings } from './settings';
+import { loadSettings, providerFor, type Role, type Settings } from './settings';
 import { SSEParser } from './sse';
 
 export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
@@ -31,6 +31,8 @@ export interface ChatResult {
   transport: Settings['transport'];
   inTokens: number;
   outTokens: number;
+  /** 输入中命中平台缓存的 token 数（DeepSeek / 百炼等会返回），命中部分更便宜 */
+  cacheHitTokens: number;
   ms: number;
   firstTokenMs: number | null;
   requestBytes: number;
@@ -69,11 +71,13 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   const s = await loadSettings();
   const model = opts.model || s.models[opts.role];
   const transport = opts.transport || s.transport;
-  if (!s.apiKey) throw new LlmError('config', '还没有填写 API Key（设置页）');
-  if (!s.baseURL) throw new LlmError('config', '还没有填写 baseURL（设置页）');
+  const prov = providerFor(s, opts.role);
+  const where = prov.override ? `「${opts.role}」角色单独设置的` : '';
+  if (!prov.apiKey) throw new LlmError('config', `还没有填写${where} API Key（设置页）`);
+  if (!prov.baseURL) throw new LlmError('config', `还没有填写${where} baseURL（设置页）`);
   if (!model) throw new LlmError('config', `还没有为「${opts.role}」角色填写模型名（设置页）`);
 
-  const target = s.baseURL.replace(/\/+$/, '') + '/chat/completions';
+  const target = prov.baseURL.replace(/\/+$/, '') + '/chat/completions';
   const stream = opts.stream ?? true;
   let extra: Record<string, unknown> = {};
   if (s.extraBody[opts.role]?.trim()) {
@@ -94,7 +98,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   };
   const bodyText = JSON.stringify(body);
   const headers: Record<string, string> = {
-    authorization: `Bearer ${s.apiKey}`,
+    authorization: `Bearer ${prov.apiKey}`,
     'content-type': 'application/json',
     accept: stream ? 'text/event-stream' : 'application/json',
   };
@@ -120,6 +124,13 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   let reasoning = '';
   let inTokens = 0;
   let outTokens = 0;
+  let cacheHitTokens = 0;
+  const readUsage = (u: any) => {
+    if (!u) return;
+    inTokens = u.prompt_tokens ?? inTokens;
+    outTokens = u.completion_tokens ?? outTokens;
+    cacheHitTokens = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? cacheHitTokens;
+  };
   let ok = false;
   try {
     let res: Response;
@@ -162,10 +173,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
             if (d.reasoning_content) reasoning += d.reasoning_content;
             if ((d.content || d.reasoning_content) && firstTokenMs === null) firstTokenMs = performance.now() - t0;
           }
-          if (j.usage) {
-            inTokens = j.usage.prompt_tokens ?? inTokens;
-            outTokens = j.usage.completion_tokens ?? outTokens;
-          }
+          readUsage(j.usage);
         }
       };
       for (;;) {
@@ -192,8 +200,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       }
       text = j.choices?.[0]?.message?.content ?? '';
       reasoning = j.choices?.[0]?.message?.reasoning_content ?? '';
-      inTokens = j.usage?.prompt_tokens ?? 0;
-      outTokens = j.usage?.completion_tokens ?? 0;
+      readUsage(j.usage);
       firstTokenMs = performance.now() - t0;
       opts.onDelta?.(text, reasoning);
     }
@@ -205,6 +212,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       transport,
       inTokens,
       outTokens,
+      cacheHitTokens,
       ms: performance.now() - t0,
       firstTokenMs,
       requestBytes: new Blob([bodyText]).size,
@@ -213,7 +221,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     clearTimeout(timer);
     opts.signal?.removeEventListener('abort', onAbort);
     db.usage
-      .add({ at: Date.now(), role: opts.role, model, inTokens, outTokens, purpose: opts.purpose, transport, ok })
+      .add({ at: Date.now(), role: opts.role, model, inTokens, outTokens, cacheHitTokens, purpose: opts.purpose, transport, ok })
       .catch(() => {});
   }
 }

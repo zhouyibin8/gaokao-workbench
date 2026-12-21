@@ -122,6 +122,7 @@ export function parseOutline(text: string, cfg: OutlineConfig): CurriculumNode[]
 
 export const OUTLINES: Record<string, OutlineConfig> = {
   math: { subject: '数学', prefix: 'ma', kinds: ['course', 'chapter', 'type', 'model'] },
+  physics: { subject: '物理', prefix: 'ph', kinds: ['course', 'chapter', 'lesson'] },
   chemistry: { subject: '化学', prefix: 'ch', kinds: ['course', 'term', 'lesson'] },
   biology: { subject: '生物', prefix: 'bi', kinds: ['course', 'chapter', 'section', 'lesson'] },
 };

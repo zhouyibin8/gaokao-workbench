@@ -4,7 +4,7 @@ import { db } from '../lib/db';
 import { chat, explainError, LlmError, probeRelay, type ChatMessage } from '../lib/llm';
 import { formatBytes } from '../lib/image';
 import { extractJSON } from '../lib/jsonExtract';
-import { ROLES, useSettings, type Role, type Settings } from '../lib/settings';
+import { providerFor, ROLES, useSettings, type Role, type Settings } from '../lib/settings';
 import * as P from '../prompts/ping';
 
 type Transport = Settings['transport'];
@@ -61,7 +61,7 @@ async function runOne(transport: Transport, test: TestId, role: Role, model: str
       note = j.ok ? `JSON 正常：${JSON.stringify(j.value)}` : `非 JSON：${r.text.slice(0, 60)}`;
     }
     if (r.reasoning) note += `（含思考内容 ${Array.from(r.reasoning).length} 字）`;
-    return { ...base, ok: true, ms: r.ms, firstTokenMs: r.firstTokenMs, tokens: `${r.inTokens}/${r.outTokens}`, note };
+    return { ...base, ok: true, ms: r.ms, firstTokenMs: r.firstTokenMs, tokens: `${r.inTokens}${r.cacheHitTokens ? `（缓存${r.cacheHitTokens}）` : ''}/${r.outTokens}`, note };
   } catch (e) {
     return { ...base, ok: false, note: explainError(e) + (e instanceof LlmError ? ` [${e.kind}]` : '') };
   }
@@ -147,7 +147,7 @@ export default function ConnPage() {
           </label>
         </div>
         <p className="muted small">
-          当前平台：{s.baseURL || '未设置'}；文字测试模型：{s.models[testRole] || '未设置'}；vision 模型：{s.models.vision || '未设置'}
+          文字测试：{providerFor(s, testRole).baseURL || '未设置'} · {s.models[testRole] || '未设置模型'}；图片测试：{providerFor(s, 'vision').baseURL || '未设置'} · {s.models.vision || '未设置模型'}
         </p>
         <div className="row">{summary('direct')} {summary('relay')}</div>
         {rows.length > 0 && (

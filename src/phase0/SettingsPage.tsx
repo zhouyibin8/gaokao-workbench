@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Card, Badge } from '../components';
 import { db } from '../lib/db';
-import { extraBodyForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Settings } from '../lib/settings';
+import { extraBodyForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Platform, type Role, type RoleProvider, type Settings } from '../lib/settings';
 
 function useUsage() {
   const [u, setU] = useState<{ today: number[]; month: number[] }>({ today: [0, 0, 0], month: [0, 0, 0] });
@@ -37,6 +37,12 @@ export default function SettingsPage() {
     setSaved(false);
   };
   const preset = PLATFORM_PRESETS[draft.platform];
+  const rp = (r: Role): RoleProvider => draft.roleProviders[r] || { enabled: false, platform: 'bailian', baseURL: PLATFORM_PRESETS.bailian.baseURL, apiKey: '' };
+  const setRp = (r: Role, patch: Partial<RoleProvider>) => {
+    const next = { ...rp(r), ...patch };
+    const extraBody = patch.platform ? { ...draft.extraBody, [r]: extraBodyForPlatform(draft.extraBody, patch.platform)[r] } : draft.extraBody;
+    set({ roleProviders: { ...draft.roleProviders, [r]: next }, extraBody });
+  };
 
   return (
     <div className="page">
@@ -117,6 +123,25 @@ export default function SettingsPage() {
               autoCorrect="off"
               spellCheck={false}
             />
+            <details open={rp(r.id).enabled}>
+              <summary>{rp(r.id).enabled ? `改用其他平台：${PLATFORM_PRESETS[rp(r.id).platform].label}` : '改用其他平台（可选）'}</summary>
+              <label className="check">
+                <input type="checkbox" checked={rp(r.id).enabled} onChange={(e) => setRp(r.id, { enabled: e.target.checked })} /> 这个角色不用主平台
+              </label>
+              {rp(r.id).enabled && (
+                <>
+                  <div className="seg wrap">
+                    {(Object.keys(PLATFORM_PRESETS) as Platform[]).map((p) => (
+                      <button key={p} className={rp(r.id).platform === p ? 'on' : ''} onClick={() => setRp(r.id, { platform: p, baseURL: PLATFORM_PRESETS[p].baseURL || rp(r.id).baseURL })}>
+                        {PLATFORM_PRESETS[p].label}
+                      </button>
+                    ))}
+                  </div>
+                  <input aria-label={`${r.id} baseURL`} value={rp(r.id).baseURL} onChange={(e) => setRp(r.id, { baseURL: e.target.value.trim() })} placeholder="baseURL" autoCapitalize="off" spellCheck={false} />
+                  <input aria-label={`${r.id} API Key`} type="password" value={rp(r.id).apiKey} onChange={(e) => setRp(r.id, { apiKey: e.target.value.trim() })} placeholder="这个平台的 API Key" autoComplete="off" autoCapitalize="off" spellCheck={false} />
+                </>
+              )}
+            </details>
             <details open={!!draft.extraBody[r.id]}>
               <summary>附加参数{draft.extraBody[r.id] ? '（已关闭深度思考，省 token）' : '（高级）'}</summary>
               <textarea

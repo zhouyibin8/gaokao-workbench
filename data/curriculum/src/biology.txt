@@ -1,4 +1,4 @@
-# 生物网课 {key=course}
+# 万猛生物 {key=course; teacher=万猛}
 ## 第一章 组成细胞的分子 {textbook=必修1}
 ### 第一节 元素与无机物
 #### 1.1.1.1 元素与无机物 {page=3}

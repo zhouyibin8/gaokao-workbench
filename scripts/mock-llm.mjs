@@ -4,6 +4,10 @@ import http from 'node:http';
 
 const PORT = Number(process.env.PORT || 8787);
 
+function hasImageBody(body) {
+  return body.messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'));
+}
+
 function reply(body) {
   const sys = body.messages.find((m) => m.role === 'system')?.content || '';
   const user = body.messages.find((m) => m.role === 'user')?.content;
@@ -36,7 +40,8 @@ http
     for await (const c of req) raw += c;
     const body = JSON.parse(raw);
     const text = reply(body);
-    const usage = { prompt_tokens: Math.round(raw.length / 4), completion_tokens: text.length, total_tokens: 0 };
+    const usage = { prompt_tokens: Math.round(raw.length / 4), completion_tokens: text.length, prompt_cache_hit_tokens: 64, total_tokens: 0 };
+    if (req.url.startsWith('/vision/') && !hasImageBody(body)) usage.completion_tokens = -1; // 标记：文字请求不该走 vision 平台
     if (!body.stream) {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: text } }], usage }));

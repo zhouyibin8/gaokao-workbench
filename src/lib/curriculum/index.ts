@@ -2,12 +2,13 @@ import type { CurriculumNode, Subject } from './outline';
 import math from '../../../data/curriculum/math.json';
 import chemistry from '../../../data/curriculum/chemistry.json';
 import biology from '../../../data/curriculum/biology.json';
+import physics from '../../../data/curriculum/physics.json';
 
 export type { CurriculumNode, Subject };
 
 export const CURRICULA: { subject: Subject; nodes: CurriculumNode[] }[] = [
   { subject: '数学', nodes: math.nodes as unknown as CurriculumNode[] },
-  { subject: '物理', nodes: [] }, // 待提供网课课表
+  { subject: '物理', nodes: physics.nodes as unknown as CurriculumNode[] },
   { subject: '化学', nodes: chemistry.nodes as unknown as CurriculumNode[] },
   { subject: '生物', nodes: biology.nodes as unknown as CurriculumNode[] },
 ];
