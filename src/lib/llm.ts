@@ -22,6 +22,15 @@ export interface ChatOptions {
   onDelta?: (textSoFar: string, reasoningSoFar: string) => void;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** 合并在设置里的附加参数之后（例如生物联网搜索时关闭思考） */
+  extra?: Record<string, unknown>;
+  /** DeepSeek 联网搜索：模型自己决定搜不搜，搜索在服务端完成 */
+  webSearch?: boolean;
+}
+
+export interface WebSourceRef {
+  url: string;
+  title: string;
 }
 
 export interface ChatResult {
@@ -36,6 +45,37 @@ export interface ChatResult {
   ms: number;
   firstTokenMs: number | null;
   requestBytes: number;
+  /** 联网搜索时：回答引用的网页（annotations）和搜到的网页（server_tool_calls） */
+  citations: WebSourceRef[];
+  searched: WebSourceRef[];
+}
+
+/** 从 DeepSeek 联网工具的返回里取出网页来源（字段见 api-docs.deepseek.com/guides/web_tools） */
+export function collectSources(msg: any): { citations: WebSourceRef[]; searched: WebSourceRef[] } {
+  const seen = new Set<string>();
+  const citations: WebSourceRef[] = [];
+  for (const a of msg?.annotations || []) {
+    const c = a?.url_citation;
+    if (c?.url && !seen.has(c.url)) {
+      seen.add(c.url);
+      citations.push({ url: c.url, title: c.title && c.title !== c.url ? c.title : '' });
+    }
+  }
+  const seen2 = new Set<string>();
+  const searched: WebSourceRef[] = [];
+  for (const step of msg?.server_tool_calls || []) {
+    for (const call of step?.calls || []) {
+      const list = [...(call?.sources || []), ...(call?.page ? [call.page] : [])];
+      for (const src of list) {
+        if (src?.url && !seen2.has(src.url)) {
+          seen2.add(src.url);
+          searched.push({ url: src.url, title: src.title || src.site_name || '' });
+        }
+      }
+    }
+  }
+  for (const c of citations) if (!c.title) c.title = searched.find((x) => x.url === c.url)?.title || c.url;
+  return { citations, searched };
 }
 
 export type LlmErrorKind = 'config' | 'network' | 'http' | 'timeout' | 'abort' | 'parse';
@@ -95,6 +135,8 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
     ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
     ...extra,
+    ...(opts.extra || {}),
+    ...(opts.webSearch ? { tools: [{ type: 'deepseek_web_search' }] } : {}),
   };
   const bodyText = JSON.stringify(body);
   const headers: Record<string, string> = {
@@ -125,6 +167,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   let inTokens = 0;
   let outTokens = 0;
   let cacheHitTokens = 0;
+  let sourceMsg: any = {};
   const readUsage = (u: any) => {
     if (!u) return;
     inTokens = u.prompt_tokens ?? inTokens;
@@ -168,6 +211,8 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
           }
           if (j.error) throw new LlmError('http', '平台在流中返回错误', undefined, JSON.stringify(j.error));
           const d = j.choices?.[0]?.delta;
+          if (d?.annotations) sourceMsg.annotations = [...(sourceMsg.annotations || []), ...d.annotations];
+          if (d?.server_tool_calls) sourceMsg.server_tool_calls = d.server_tool_calls;
           if (d) {
             if (d.content) text += d.content;
             if (d.reasoning_content) reasoning += d.reasoning_content;
@@ -200,6 +245,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       }
       text = j.choices?.[0]?.message?.content ?? '';
       reasoning = j.choices?.[0]?.message?.reasoning_content ?? '';
+      sourceMsg = j.choices?.[0]?.message || {};
       readUsage(j.usage);
       firstTokenMs = performance.now() - t0;
       opts.onDelta?.(text, reasoning);
@@ -216,6 +262,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       ms: performance.now() - t0,
       firstTokenMs,
       requestBytes: new Blob([bodyText]).size,
+      ...collectSources(sourceMsg),
     };
   } finally {
     clearTimeout(timer);

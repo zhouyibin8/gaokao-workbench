@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { Mistake, StoredImage } from './types';
 
 export interface KV { key: string; value: unknown }
 export interface UsageLog {
@@ -25,12 +26,18 @@ class WorkbenchDB extends Dexie {
   kv!: Table<KV, string>;
   usage!: Table<UsageLog, number>;
   p0!: Table<P0Result, number>;
+  mistakes!: Table<Mistake, string>;
+  images!: Table<StoredImage, string>;
   constructor() {
     super('gaokao-workbench');
     this.version(1).stores({
       kv: 'key',
       usage: '++id, at, role, purpose',
       p0: '++id, at, kind',
+    });
+    this.version(2).stores({
+      mistakes: 'id, subject, status, createdAt, srs.nextReviewAt, *nodeIds',
+      images: 'id, mistakeId',
     });
   }
 }

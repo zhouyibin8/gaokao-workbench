@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Badge, Card, DiffView, Md, ms } from '../components';
+import { Badge, Card, DiffView, ms } from '../components';
+import { Md } from '../ui/Md';
 import { cer, countUnclear } from '../lib/cer';
 import { db } from '../lib/db';
 import { blobToDataURL, compressImage, formatBytes } from '../lib/image';

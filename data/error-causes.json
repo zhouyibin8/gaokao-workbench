@@ -1,0 +1,47 @@
+{
+  "note": "错因体系（SPEC 4.2 初版）。两级：大类 → 细项。subjects 为空表示通用；可按实际数据增删合并，已被错题引用的 code 不要改。",
+  "groups": [
+    { "code": "K", "name": "知识", "items": [
+      { "code": "K1", "name": "概念理解偏差" },
+      { "code": "K2", "name": "公式、定理、规律记错" },
+      { "code": "K3", "name": "知识点遗漏或没学好" },
+      { "code": "K-B1", "name": "术语不规范", "subjects": ["生物"] },
+      { "code": "K-B2", "name": "课本结论记不准", "subjects": ["生物"] },
+      { "code": "K-C1", "name": "方程式或反应条件记错", "subjects": ["化学"] },
+      { "code": "K-C2", "name": "物质性质记混", "subjects": ["化学"] }
+    ]},
+    { "code": "M", "name": "方法", "items": [
+      { "code": "M1", "name": "没有思路" },
+      { "code": "M2", "name": "模型建不起来" },
+      { "code": "M3", "name": "方法选错或绕远" },
+      { "code": "M-M1", "name": "分类讨论遗漏", "subjects": ["数学"] },
+      { "code": "M-M2", "name": "转化与化归不到位", "subjects": ["数学"] },
+      { "code": "M-P1", "name": "受力分析漏力或多力", "subjects": ["物理"] },
+      { "code": "M-P2", "name": "过程或状态拆分错误", "subjects": ["物理"] },
+      { "code": "M-P3", "name": "公式适用条件用错", "subjects": ["物理"] },
+      { "code": "M-C1", "name": "守恒法不会用", "subjects": ["化学"] },
+      { "code": "M-C2", "name": "有机推断断链", "subjects": ["化学"] },
+      { "code": "M-B1", "name": "遗传推断或概率计算错误", "subjects": ["生物"] }
+    ]},
+    { "code": "R", "name": "审题", "items": [
+      { "code": "R1", "name": "漏看条件" },
+      { "code": "R2", "name": "题意理解错" },
+      { "code": "R3", "name": "图表或曲线信息没读出" },
+      { "code": "R-X1", "name": "实验题的自变量、因变量、对照、无关变量没找对", "subjects": ["生物", "化学"] }
+    ]},
+    { "code": "E", "name": "运算与表达", "items": [
+      { "code": "E1", "name": "计算失误" },
+      { "code": "E2", "name": "步骤不规范或不完整" },
+      { "code": "E3", "name": "单位、有效数字、正负号或方向" },
+      { "code": "E-M1", "name": "定义域或取值范围漏写", "subjects": ["数学"] },
+      { "code": "E-C1", "name": "配平或化学用语不规范", "subjects": ["化学"] },
+      { "code": "E-B1", "name": "答题要点不全", "subjects": ["生物"] },
+      { "code": "E-B2", "name": "表述不严谨", "subjects": ["生物"] }
+    ]},
+    { "code": "T", "name": "应试", "items": [
+      { "code": "T1", "name": "时间不够" },
+      { "code": "T2", "name": "紧张或粗心" },
+      { "code": "T3", "name": "蒙的" }
+    ]}
+  ]
+}

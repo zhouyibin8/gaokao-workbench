@@ -13,6 +13,36 @@ function reply(body) {
   const sys = body.messages.find((m) => m.role === 'system')?.content || '';
   const user = body.messages.find((m) => m.role === 'user')?.content;
   const hasImage = Array.isArray(user) && user.some((p) => p.type === 'image_url');
+  // ---- Phase 1 ----
+  if (sys.includes('识别错题照片'))
+    return JSON.stringify({
+      stem_markdown: '如图，物体沿光滑斜面 [图1] 由静止下滑，斜面倾角 $\\theta=30^\\circ$，$g=10\\,\\text{m/s}^2$，则加速度大小为（　）',
+      options: ['A. $2\\,\\text{m/s}^2$', 'B. $5\\,\\text{m/s}^2$', 'C. $8\\,\\text{m/s}^2$', 'D. $10\\,\\text{m/s}^2$'],
+      question_box: [40, 40, 960, 560],
+      figures: [[620, 120, 940, 420]],
+      answer_box: [40, 600, 960, 960],
+    });
+  if (sys.includes('转写答案页')) return JSON.stringify({ answer: 'B', markdown: '$a=g\\sin\\theta=5\\,\\text{m/s}^2$' });
+  if (sys.includes('标注。')) return JSON.stringify({ nodes: [3], type: 0, difficulty: 2 });
+  if (sys.includes('诊断学生错题')) {
+    const bio = sys.includes('生物硬规则');
+    return JSON.stringify({
+      error_step: '$a=g\\cos\\theta$',
+      cause_codes: bio ? ['K-B2'] : ['M-P1'],
+      agrees: false,
+      reason: '把重力沿斜面的分力算成了垂直分力。',
+      hints: ['先画受力图，看哪个力沿斜面。', '沿斜面方向只有 $mg\\sin\\theta$。'],
+      solution: bio ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】。叶绿体……【必修1 第9章第1节】' : '$ma=mg\\sin\\theta$，得 $a=5\\,\\text{m/s}^2$，选 B。',
+      suspect_answer_key: false,
+      core: bio ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】' : '光滑斜面上 a = g sinθ，先分解重力再列牛二',
+    });
+  }
+  if (sys.includes('一句最核心的话')) return JSON.stringify({ core: '斜面问题先沿斜面、垂直斜面分解重力' });
+  if (sys.includes('命题老师')) {
+    globalThis.__variantN = (globalThis.__variantN || 0) + 1;
+    return JSON.stringify({ stem: '光滑斜面倾角 $37^\\circ$，$g=10$，物体下滑加速度为（　）', options: ['$4$', '$6$', '$8$', '$10$'], answer: 'B', solution: '$a=g\\sin37^\\circ=6$', changed: '改了倾角' });
+  }
+  if (sys.includes('独立解这道')) return JSON.stringify({ answer: process.env.MOCK_VARIANT_WRONG ? 'C' : 'B' });
   if (sys.includes('语文作文')) return JSON.stringify({ title: '坚持', text: '我们要再接再厉，不断的前进。\n\n第二段【?】内容。', unclear_count: 1 });
   if (sys.includes('英语作文')) return JSON.stringify({ title: '', text: 'Yesterday I go to the library.', unclear_count: 0 });
   if (sys.includes('手写解题过程')) return JSON.stringify({ text: '$F=ma=2\\times 3=5\\,\\text{N}$', unclear_count: 0 });
@@ -48,9 +78,20 @@ http
     const text = reply(body);
     const usage = { prompt_tokens: Math.round(raw.length / 4), completion_tokens: text.length, prompt_cache_hit_tokens: 64, total_tokens: 0 };
     if (req.url.startsWith('/vision/') && !hasImageBody(body)) usage.completion_tokens = -1; // 标记：文字请求不该走 vision 平台
+    const web = Array.isArray(body.tools) && body.tools.some((t) => t.type === 'deepseek_web_search');
+    if (web && body.response_format) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      return res.end('{"error":{"message":"response_format not allowed with web tools"}}');
+    }
+    const ext = web
+      ? {
+          annotations: [{ type: 'url_citation', url_citation: { url: 'https://example.edu/pep-bio-1', title: '人教版必修1 第3章第2节 细胞器之间的分工合作', start_index: 0, end_index: 5 } }],
+          server_tool_calls: [{ index: 0, calls: [{ index: 0, type: 'deepseek_web_search', kind: 'search', status: 'completed', sources: [{ type: 'url', url: 'https://example.edu/pep-bio-1', title: '人教版必修1 细胞器' }, { type: 'url', url: 'https://example.org/bio-notes', title: '高中生物笔记' }] }] }],
+        }
+      : {};
     if (!body.stream) {
       res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: text } }], usage }));
+      return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: text, ...ext } }], usage }));
     }
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
     const pieces = text.match(/[\s\S]{1,8}/g) || [];
@@ -58,6 +99,7 @@ http
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`);
       await new Promise((r) => setTimeout(r, 5));
     }
+    if (web) res.write(`data: ${JSON.stringify({ choices: [{ delta: ext, finish_reason: 'stop' }] })}\n\n`);
     res.write(`data: ${JSON.stringify({ choices: [], usage })}\n\n`);
     res.end('data: [DONE]\n\n');
   })

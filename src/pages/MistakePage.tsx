@@ -1,0 +1,374 @@
+/**
+ * 错题详情 + 复盘与诊断（SPEC 4.3）。
+ * 顺序：学生先复盘（选错因 + 写一句反思）→ AI 诊断 → 先看「错在哪一步」和「你的判断 vs AI」→
+ * 依次点开 提示1 → 提示2 → 完整解析 → 确认「核心一句话」→ 完成复盘，进入巩固中。
+ */
+import { useState } from 'react';
+import { Badge, Card } from '../components';
+import { db } from '../lib/db';
+import { diagnose, makeVariant } from '../lib/ai';
+import { causeName, causesFor } from '../lib/causes';
+import { explainError } from '../lib/llm';
+import { deleteMistake, getImageBlob, patchMistake, useImageURL, useLive } from '../lib/mistakes';
+import { loadSettings } from '../lib/settings';
+import { afterReflection } from '../lib/srs';
+import type { Mistake } from '../lib/types';
+import QuestionView, { FigMd } from '../ui/QuestionView';
+import CoreSentenceCard, { CitationCheck, Sources } from '../ui/CoreSentence';
+import { nodePath } from '../ui/NodePicker';
+
+export const STATUS_TONE: Record<Mistake['status'], 'warn' | 'info' | 'ok' | 'neutral'> = { 待复盘: 'warn', 巩固中: 'info', 待变式验证: 'info', 已掌握: 'ok' };
+
+function Img({ id, alt }: { id?: string; alt: string }) {
+  const url = useImageURL(id);
+  return url ? <img className="ref-img" src={url} alt={alt} /> : null;
+}
+
+export function AnswerKey({ m }: { m: Mistake }) {
+  if (m.answerKey.status === '稍后补') return <p className="muted">还没有录入标准答案（稍后补）。</p>;
+  return (
+    <div>
+      {m.answerKey.choice?.length ? <p>答案：<b>{m.answerKey.choice.join('')}</b></p> : null}
+      {m.answerKey.markdown && <FigMd text={m.answerKey.markdown} figures={m.images.figures} />}
+    </div>
+  );
+}
+
+function Reflection({ m }: { m: Mistake }) {
+  const [codes, setCodes] = useState<string[]>(m.reflection?.causeCodes || []);
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const toggle = (c: string) => setCodes((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length >= 2 ? [cur[1], c] : [...cur, c]));
+  const ok = codes.length > 0 && a.trim() && b.trim();
+  return (
+    <Card title="① 先自己复盘">
+      <p className="muted small">选 1–2 个错因，再写一句「下次看到 ___ 就想到 ___」。写完才能看 AI 的诊断。</p>
+      {causesFor(m.subject).map((g) => (
+        <div key={g.code} className="cause-g">
+          <span className="muted small">{g.name}</span>
+          <div className="row wrap">
+            {g.items.map((i) => (
+              <button key={i.code} className={`chip ${codes.includes(i.code) ? 'on' : ''}`} onClick={() => toggle(i.code)}>
+                {i.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="row wrap" style={{ marginTop: 12 }}>
+        <span>下次看到</span>
+        <input value={a} onChange={(e) => setA(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
+        <span>就想到</span>
+        <input value={b} onChange={(e) => setB(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
+      </div>
+      <div className="row" style={{ marginTop: 12 }}>
+        <button
+          className="primary"
+          disabled={!ok}
+          onClick={() => patchMistake(m.id, (x) => ({ ...x, reflection: { causeCodes: codes, nextTime: `下次看到${a.trim()}就想到${b.trim()}`, at: Date.now() } }))}
+        >
+          提交复盘
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function DiagnosisCard({ m }: { m: Mistake }) {
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [err, setErr] = useState('');
+  const d = m.diagnosis;
+  const bio = m.subject === '生物';
+
+  const run = async () => {
+    setBusy(true);
+    setErr('');
+    setProgress(0);
+    try {
+      const figs: Blob[] = [];
+      for (const id of m.images.figures) {
+        const b = await getImageBlob(id);
+        if (b) figs.push(b);
+      }
+      const { out, sources } = await diagnose(m, figs, { onProgress: setProgress });
+      await patchMistake(m.id, (x) => ({
+        ...x,
+        diagnosis: {
+          errorStep: out.errorStep,
+          causeCodes: out.causeCodes,
+          // 只要和学生选的错因有交集就算一致（不完全依赖模型自己报的 agrees）
+          agreesWithStudent: out.causeCodes.length ? out.causeCodes.some((c) => (x.reflection?.causeCodes || []).includes(c)) : out.agrees,
+          reason: out.reason,
+          hints: out.hints,
+          fullSolution: out.solution,
+          suspectAnswerKey: out.suspectAnswerKey,
+          sources: bio ? sources : undefined,
+          at: Date.now(),
+        },
+        hintLevelViewed: 0,
+        core: x.core?.status === '已确认' ? x.core : out.core ? { text: out.core, aiText: out.core, sources: bio ? sources : undefined, status: '待确认' } : x.core,
+      }));
+    } catch (e) {
+      setErr(explainError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!d) {
+    return (
+      <Card title="② AI 诊断">
+        <p className="muted small">{bio ? '生物题会先联网搜索人教版课本原文，再诊断；结论要你对照课本核对。' : 'AI 会独立判断你错在哪一步、错因是什么。'}</p>
+        <button className="primary" disabled={busy} onClick={run}>
+          {busy ? (progress ? `诊断中…（已收到 ${progress} 字）` : bio ? '联网搜索课本中…' : '诊断中…') : '开始诊断'}
+        </button>
+        {err && <p className="err">{err}</p>}
+      </Card>
+    );
+  }
+
+  const mine = m.reflection?.causeCodes || [];
+  const level = m.hintLevelViewed;
+  const view = (n: 1 | 2 | 3) => patchMistake(m.id, (x) => ({ ...x, hintLevelViewed: Math.max(x.hintLevelViewed, n) as Mistake['hintLevelViewed'] }));
+  return (
+    <Card title="② AI 诊断" actions={<button className="ghost small" disabled={busy} onClick={run}>{busy ? '重新诊断中…' : '重新诊断'}</button>}>
+      {err && <p className="err">{err}</p>}
+      {d.suspectAnswerKey && <p className="warnbox">AI 怀疑标准答案可能有误，请核对答案来源（以你录入的答案为准）。</p>}
+      <h3>错在哪一步</h3>
+      <blockquote className="quote">
+        <FigMd text={d.errorStep || '（未定位）'} inline />
+      </blockquote>
+      <h3>你的判断 vs AI 的判断</h3>
+      <div className={`vs ${d.agreesWithStudent ? '' : 'differ'}`}>
+        <div>
+          <span className="muted small">你</span>
+          <div>{mine.map(causeName).join('、') || '—'}</div>
+        </div>
+        <div>
+          <span className="muted small">AI</span>
+          <div>{d.causeCodes.map(causeName).join('、') || '—'}</div>
+        </div>
+      </div>
+      <p className="small">{d.reason}</p>
+      {!d.agreesWithStudent && <p className="warnbox small">判断不一致：再想一想，可以回到上面改你的错因。</p>}
+
+      <h3>提示与解析</h3>
+      <div className="hints">
+        {level >= 1 ? (
+          <div className="hint">
+            <b>提示 1</b> <FigMd text={d.hints[0]} inline />
+          </div>
+        ) : (
+          <button onClick={() => view(1)}>看提示 1（方向）</button>
+        )}
+        {level >= 2 ? (
+          <div className="hint">
+            <b>提示 2</b> <FigMd text={d.hints[1]} inline />
+          </div>
+        ) : (
+          level >= 1 && <button onClick={() => view(2)}>看提示 2（关键步骤）</button>
+        )}
+        {level >= 3 ? (
+          <div className="hint full">
+            <b>完整解析</b>
+            <FigMd text={d.fullSolution} figures={m.images.figures} />
+            {bio && <CitationCheck text={d.fullSolution + d.hints.join('')} />}
+          </div>
+        ) : (
+          level >= 2 && <button onClick={() => view(3)}>看完整解析</button>
+        )}
+      </div>
+      {bio && (
+        <>
+          <Sources sources={d.sources} />
+          <label className="check">
+            <input type="checkbox" checked={!!d.checkedByStudent} onChange={(e) => patchMistake(m.id, (x) => ({ ...x, diagnosis: { ...x.diagnosis!, checkedByStudent: e.target.checked } }))} />
+            我已对照课本核对过诊断里的知识点
+          </label>
+        </>
+      )}
+    </Card>
+  );
+}
+
+export default function MistakePage({ id, go }: { id: string; go: (r: string) => void }) {
+  const m = useLive(() => db.mistakes.get(id), [id]);
+  const [variantMsg, setVariantMsg] = useState('');
+  if (m === undefined) return <p className="muted">加载中…</p>;
+  if (!m) return <p>这道题不存在或已删除。</p>;
+
+  const finish = async () => {
+    const s = await loadSettings();
+    await patchMistake(m.id, (x) => ({ ...x, ...afterReflection(Date.now(), s.srsIntervals) }));
+  };
+  const genVariant = async () => {
+    setVariantMsg('生成中…');
+    try {
+      const v = await makeVariant(m, { onStatus: setVariantMsg });
+      if (!v) {
+        await patchMistake(m.id, (x) => ({ ...x, variantSkipped: true }));
+        setVariantMsg('3 次生成的答案都没通过独立校验，本题暂不生成变式（复习时用原题验证）。');
+      } else {
+        await patchMistake(m.id, (x) => ({ ...x, variants: [...x.variants, v], variantSkipped: false }));
+        setVariantMsg('');
+      }
+    } catch (e) {
+      setVariantMsg(explainError(e));
+    }
+  };
+
+  const reflected = !!m.reflection;
+  const coreOk = m.core?.status === '已确认';
+  return (
+    <div className="page">
+      <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+        <h1>
+          {m.subject}错题 <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>
+        </h1>
+        <div className="row">
+          <button onClick={() => go(`edit/${m.id}`)}>编辑</button>
+          <button
+            className="ghost danger"
+            onClick={async () => {
+              if (confirm('删除这道错题？')) {
+                await deleteMistake(m.id);
+                go('list');
+              }
+            }}
+          >
+            删除
+          </button>
+        </div>
+      </div>
+      <p className="muted small">
+        {m.source.kind} · {m.source.date} {m.source.note && `· ${m.source.note}`} · {m.outcome}
+        {m.difficulty ? ` · 难度 ${m.difficulty}` : ''}
+      </p>
+      {m.nodeIds.length > 0 && (
+        <div className="row wrap small">
+          {m.nodeIds.map((n) => (
+            <span key={n} className="chip">
+              {nodePath(m.subject, n)}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <Card>
+        <div className="paper">
+          <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
+        </div>
+        <details>
+          <summary>原图</summary>
+          <div className="thumbs">
+            {m.images.photos.map((p) => (
+              <Img key={p} id={p} alt="照片" />
+            ))}
+          </div>
+        </details>
+      </Card>
+
+      <div className="split">
+        <Card title="我的解答">
+          {m.myAnswerText ? <FigMd text={m.myAnswerText} /> : <p className="muted">未作答</p>}
+          {m.images.mine && (
+            <details>
+              <summary>解答原图</summary>
+              <Img id={m.images.mine} alt="我的解答" />
+            </details>
+          )}
+        </Card>
+        <Card title="标准答案">
+          <AnswerKey m={m} />
+          {m.images.key && (
+            <details>
+              <summary>答案原图</summary>
+              <Img id={m.images.key} alt="答案" />
+            </details>
+          )}
+        </Card>
+      </div>
+
+      {!reflected ? (
+        <Reflection m={m} />
+      ) : (
+        <Card title="① 我的复盘">
+          <p>
+            {m.reflection!.causeCodes.map((c) => (
+              <span key={c} className="chip on">
+                {causeName(c)}
+              </span>
+            ))}
+          </p>
+          <p>{m.reflection!.nextTime}</p>
+          {m.status === '待复盘' && (
+            <button className="ghost small" onClick={() => patchMistake(m.id, (x) => ({ ...x, reflection: undefined }))}>
+              改错因
+            </button>
+          )}
+        </Card>
+      )}
+
+      {reflected && <DiagnosisCard m={m} />}
+
+      {reflected && (
+        <Card title="③ 核心一句话">
+          <CoreSentenceCard key={`${m.core?.aiText ?? ''}|${m.core?.status ?? ''}`} m={m} />
+        </Card>
+      )}
+
+      {m.status === '待复盘' && (
+        <div className="sticky-actions row wrap">
+          <button className="primary" disabled={!reflected || !coreOk} onClick={finish}>
+            完成复盘，开始巩固
+          </button>
+          <span className="muted small">{!reflected ? '先完成复盘' : !coreOk ? '先确认核心一句话' : '第一次复习在明天'}</span>
+        </div>
+      )}
+
+      {m.status !== '待复盘' && (
+        <Card title="复习记录" actions={<span className="muted small">下次复习：{new Date(m.srs.nextReviewAt).toLocaleDateString()}</span>}>
+          {m.reviews.length === 0 ? (
+            <p className="muted">还没有复习过。</p>
+          ) : (
+            <ul className="plain">
+              {m.reviews.map((r, i) => (
+                <li key={i}>
+                  {new Date(r.at).toLocaleDateString()} · {r.kind} · {r.selfRating ? `自评${r.selfRating} · ` : ''}
+                  {r.correct ? <Badge tone="ok">对</Badge> : <Badge tone="bad">错</Badge>}
+                  {r.seconds ? <span className="muted small"> {r.seconds} 秒</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {m.status !== '待复盘' && (
+        <Card title="变式题" actions={<button onClick={genVariant}>生成一道变式</button>}>
+          <p className="muted small">AI 生成后会另开一次调用独立求解，两个答案一致才保留。</p>
+          {variantMsg && <p className="small">{variantMsg}</p>}
+          {m.variantSkipped && !m.variants.length && <p className="small muted">本题暂不生成变式，复习时用原题验证。</p>}
+          {m.variants.map((v, i) => (
+            <details key={i} className="variant">
+              <summary>
+                变式 {i + 1} <Badge tone="info">AI 生成</Badge> {v.verified && <Badge tone="ok">答案已独立校验</Badge>} <span className="small muted">{v.changed}</span>
+              </summary>
+              <div className="paper">
+                <QuestionView stem={v.stem} options={v.options} />
+              </div>
+              <p>
+                答案：<b>{v.answer}</b>
+              </p>
+              <FigMd text={v.solution} />
+            </details>
+          ))}
+        </Card>
+      )}
+      <p className="small muted">
+        录入于 {new Date(m.createdAt).toLocaleString()} · 提示查看到第 {m.hintLevelViewed} 级
+      </p>
+    </div>
+  );
+}

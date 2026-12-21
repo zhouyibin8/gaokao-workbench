@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Badge, Card, Md, ms } from '../components';
+import { Badge, Card, ms } from '../components';
+import { Md } from '../ui/Md';
 import { db } from '../lib/db';
 import { blobToDataURL, formatBytes } from '../lib/image';
 import { extractJSON } from '../lib/jsonExtract';

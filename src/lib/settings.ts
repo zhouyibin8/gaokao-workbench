@@ -35,6 +35,8 @@ export interface Settings {
   monthlySoftLimitCNY: number;
   srsIntervals: number[];
   dailyReviewCap: number;
+  /** 复习时先回忆「核心一句话」（知识检验） */
+  knowledgeCheck: boolean;
 }
 
 /**
@@ -122,6 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
   monthlySoftLimitCNY: 50,
   srsIntervals: [1, 3, 7, 15, 30],
   dailyReviewCap: 20,
+  knowledgeCheck: true,
 };
 
 const KEY = 'settings';
@@ -171,4 +174,12 @@ export function providerFor(s: Settings, role: Role): { platform: Platform; base
   const o = s.roleProviders[role];
   if (o?.enabled) return { platform: o.platform, baseURL: o.baseURL, apiKey: o.apiKey, override: true };
   return { platform: s.platform, baseURL: s.baseURL, apiKey: s.apiKey, override: false };
+}
+
+/** 数据被整体替换后（导入备份）重新读取设置 */
+export async function reloadSettings(): Promise<Settings> {
+  cache = null;
+  const s = await loadSettings();
+  listeners.forEach((l) => l(s));
+  return s;
 }

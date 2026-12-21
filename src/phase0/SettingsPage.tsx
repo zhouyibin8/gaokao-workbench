@@ -1,32 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Card, Badge } from '../components';
-import { db } from '../lib/db';
 import { extraBodyForPlatform, modelsForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Platform, type Role, type RoleProvider, type Settings } from '../lib/settings';
-
-function useUsage() {
-  const [u, setU] = useState<{ today: number[]; month: number[] }>({ today: [0, 0, 0], month: [0, 0, 0] });
-  useEffect(() => {
-    const now = new Date();
-    const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const mon0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    db.usage
-      .where('at')
-      .aboveOrEqual(mon0)
-      .toArray()
-      .then((rows) => {
-        const agg = (rs: typeof rows) => [rs.length, rs.reduce((a, r) => a + r.inTokens, 0), rs.reduce((a, r) => a + r.outTokens, 0)];
-        setU({ today: agg(rows.filter((r) => r.at >= day0)), month: agg(rows) });
-      });
-  }, []);
-  return u;
-}
 
 export default function SettingsPage() {
   const s = useSettings();
   const [draft, setDraft] = useState<Settings | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [saved, setSaved] = useState(false);
-  const usage = useUsage();
   useEffect(() => {
     if (s && !draft) setDraft(s);
   }, [s, draft]);
@@ -46,7 +26,7 @@ export default function SettingsPage() {
 
   return (
     <div className="page">
-      <h1>设置（API）</h1>
+      <h1>设置</h1>
       <p className="muted">
         API Key 只保存在这台设备的浏览器数据库里，不会写进代码，也不会上传到部署服务器。别人拿到网址也用不了你的 Key。
       </p>
@@ -161,6 +141,31 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <Card title="复习">
+        <div className="field">
+          <label htmlFor="iv">复习间隔（天，逗号分隔）</label>
+          <input
+            id="iv"
+            defaultValue={draft.srsIntervals.join(',')}
+            onChange={(e) => {
+              const xs = e.target.value.split(/[,，\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+              if (xs.length) set({ srsIntervals: xs });
+            }}
+          />
+        </div>
+        <div className="row wrap">
+          <label htmlFor="cap">每天最多复习</label>
+          <input id="cap" type="number" min={1} max={200} value={draft.dailyReviewCap} onChange={(e) => set({ dailyReviewCap: Math.max(1, Number(e.target.value) || 20) })} style={{ width: 100 }} />
+          <span>题</span>
+          <label htmlFor="lim">每月费用软上限 ¥</label>
+          <input id="lim" type="number" min={1} value={draft.monthlySoftLimitCNY} onChange={(e) => set({ monthlySoftLimitCNY: Math.max(1, Number(e.target.value) || 50) })} style={{ width: 100 }} />
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={draft.knowledgeCheck} onChange={(e) => set({ knowledgeCheck: e.target.checked })} />
+          复习前先回忆「核心一句话」（知识检验）
+        </label>
+      </Card>
+
       <div className="row sticky-actions">
         <button
           className="primary"
@@ -174,33 +179,6 @@ export default function SettingsPage() {
         {saved && <Badge tone="ok">已保存</Badge>}
       </div>
 
-      <Card title="用量（本机记录）">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th></th>
-              <th>调用次数</th>
-              <th>输入 token</th>
-              <th>输出 token</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>今日</td>
-              {usage.today.map((n, i) => (
-                <td key={i}>{n.toLocaleString()}</td>
-              ))}
-            </tr>
-            <tr>
-              <td>本月</td>
-              {usage.month.map((n, i) => (
-                <td key={i}>{n.toLocaleString()}</td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-        <small className="muted">费用估算和月度软上限在 Phase 1 加入（需要先确定平台和单价）。硬上限请在平台控制台设置。</small>
-      </Card>
     </div>
   );
 }

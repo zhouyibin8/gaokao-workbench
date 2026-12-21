@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Badge, Card, Md } from '../components';
+import { Badge, Card } from '../components';
+import { Md } from '../ui/Md';
 import { db } from '../lib/db';
 import { buildReport } from '../lib/report';
 import { loadSettings } from '../lib/settings';
