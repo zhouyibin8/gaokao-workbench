@@ -267,3 +267,17 @@ describe('课本划线挖空卡', () => {
     expect(clozeFromSelection(p, 0, 0)).toBeNull();
   });
 });
+
+import { stripInkPixels } from '../src/lib/imageproc';
+describe('去红笔 / 去蓝笔', () => {
+  const px = (...c: number[][]) => new Uint8ClampedArray(c.flatMap((x) => [...x, 255]));
+  it('红、蓝按色相去掉，黑字和灰纸不动', () => {
+    const d = px([210, 40, 40], [40, 70, 200], [20, 20, 20], [235, 232, 225], [120, 120, 120]);
+    expect(stripInkPixels(d, { red: true }, [250, 250, 250])).toBe(1);
+    expect([...d.slice(0, 3)]).toEqual([250, 250, 250]);
+    expect([...d.slice(4, 7)]).toEqual([40, 70, 200]);
+    expect(stripInkPixels(d, { blue: true }, [250, 250, 250])).toBe(1);
+    expect([...d.slice(8, 11)]).toEqual([20, 20, 20]);
+    expect([...d.slice(12, 15)]).toEqual([235, 232, 225]);
+  });
+});

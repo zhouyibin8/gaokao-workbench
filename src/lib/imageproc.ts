@@ -233,3 +233,133 @@ export async function stackBlobs(srcs: Blob[]): Promise<Blob> {
     c.width = c.height = 0;
   }
 }
+
+/** 像素的色相（0–360）、饱和度、明度（0–1） */
+function hsv(r: number, g: number, b: number): [number, number, number] {
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const d = mx - mn;
+  let h = 0;
+  if (d) {
+    if (mx === r) h = ((g - b) / d) % 6;
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return [h, mx ? d / mx : 0, mx / 255];
+}
+
+/**
+ * 去红笔 / 去蓝笔：按色相把红色（老师批改）或蓝色（自己的笔迹）像素刷成纸色。黑色印刷字饱和度低，不受影响。
+ * 只换颜色像素，不做灰度化，照片其它部分保持原样。返回改了多少像素。
+ */
+export function stripInkPixels(d: Uint8ClampedArray, opt: { red?: boolean; blue?: boolean }, paper: [number, number, number] = [255, 255, 255], width = 0): number {
+  const n = d.length / 4;
+  const mask = new Uint8Array(n);
+  let hit = 0;
+  for (let i = 0; i < n; i++) {
+    const [h, s, v] = hsv(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+    if (s < 0.22 || v < 0.18) continue;
+    if ((opt.red && (h <= 20 || h >= 330)) || (opt.blue && h >= 190 && h <= 260)) {
+      mask[i] = 1;
+      hit++;
+    }
+  }
+  // 笔画边缘的淡色像素（抗锯齿、洇开）饱和度不够，向外扩几个像素一起刷掉；深色像素（印刷字）不动
+  const out = width > 0 ? new Uint8Array(mask) : mask;
+  if (width > 0) {
+    for (let i = 0; i < n; i++) {
+      if (!mask[i]) continue;
+      const x = i % width;
+      const y = (i - x) / width;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx;
+          const yy = y + dy;
+          if (xx < 0 || xx >= width || yy < 0) continue;
+          const j = yy * width + xx;
+          if (j >= n || out[j]) continue;
+          const lum = 0.299 * d[j * 4] + 0.587 * d[j * 4 + 1] + 0.114 * d[j * 4 + 2];
+          if (lum > 110) out[j] = 1;
+        }
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (!out[i]) continue;
+    d[i * 4] = paper[0];
+    d[i * 4 + 1] = paper[1];
+    d[i * 4 + 2] = paper[2];
+  }
+  return hit;
+}
+
+/** 纸的颜色：亮度最高的一批像素的平均（拍照的纸往往偏灰偏黄，刷成纯白会很扎眼） */
+function paperColor(d: Uint8ClampedArray): [number, number, number] {
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 16) hist[Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])]++;
+  const total = hist.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  let cut = 255;
+  for (; cut > 0 && acc < total * 0.3; cut--) acc += hist[cut];
+  let r = 0, g = 0, b = 0, k = 0;
+  for (let i = 0; i < d.length; i += 16) {
+    if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] >= cut) {
+      r += d[i];
+      g += d[i + 1];
+      b += d[i + 2];
+      k++;
+    }
+  }
+  return k ? [Math.round(r / k), Math.round(g / k), Math.round(b / k)] : [255, 255, 255];
+}
+
+export async function stripInkBlob(src: Blob, opt: { red?: boolean; blue?: boolean }): Promise<Blob> {
+  if (!opt.red && !opt.blue) return src;
+  const img = await loadBitmap(src);
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  try {
+    const data = ctx.getImageData(0, 0, c.width, c.height);
+    stripInkPixels(data.data, opt, paperColor(data.data), c.width);
+    ctx.putImageData(data, 0, 0);
+    return await toBlob(c, 'image/jpeg', 0.9);
+  } finally {
+    c.width = c.height = 0;
+  }
+}
+
+/** 套索：只留圈里的部分（圈外刷白），再裁到圈的外接框。pts 是 0–1000 坐标 */
+export async function lassoBlob(src: Blob, pts: [number, number][]): Promise<Blob> {
+  const img = await loadBitmap(src);
+  const W = img.naturalWidth;
+  const H = img.naturalHeight;
+  const xs = pts.map((p) => (p[0] / 1000) * W);
+  const ys = pts.map((p) => (p[1] / 1000) * H);
+  const pad = 8;
+  const x0 = Math.max(0, Math.floor(Math.min(...xs) - pad));
+  const y0 = Math.max(0, Math.floor(Math.min(...ys) - pad));
+  const x1 = Math.min(W, Math.ceil(Math.max(...xs) + pad));
+  const y1 = Math.min(H, Math.ceil(Math.max(...ys) + pad));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, x1 - x0);
+  c.height = Math.max(1, y1 - y0);
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.save();
+  ctx.beginPath();
+  xs.forEach((x, i) => (i ? ctx.lineTo(x - x0, ys[i] - y0) : ctx.moveTo(x - x0, ys[i] - y0)));
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(img, -x0, -y0);
+  ctx.restore();
+  try {
+    return await toBlob(c, 'image/jpeg', 0.88);
+  } finally {
+    c.width = c.height = 0;
+  }
+}
