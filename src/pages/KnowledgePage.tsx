@@ -109,7 +109,7 @@ export default function KnowledgePage({ go }: { go: (r: string) => void }) {
                 <li key={m.id}>
                   <button className="ghost krow" onClick={() => go(`m/${m.id}`)}>
                     <FigMd text={m.core!.text} inline />
-                    {m.core!.keyStep && <span className="small key-step"> · 第一步：{m.core!.keyStep}</span>}
+                    {m.core!.keyStep && <span className="small key-step"> · 第一步：<FigMd text={m.core!.keyStep} inline /></span>}
                     <span className="no-print">
                       {m.core!.status !== '已确认' && <Badge tone="warn">待确认</Badge>}
                       {m.subject === '生物' && m.core!.status === '已确认' && <Badge tone="ok">已对照课本</Badge>}

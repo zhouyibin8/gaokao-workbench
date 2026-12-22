@@ -5,7 +5,8 @@ import { chat, LlmError, type ChatMessage, type ContentPart, type WebSourceRef }
 import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
-import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
+  vAltSolution, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -24,6 +25,7 @@ import * as PR from '../prompts/review-check';
 import * as PN from '../prompts/notes';
 import * as PE from '../prompts/vision-essay';
 import * as PG from '../prompts/essay-grade';
+import * as PQ from '../prompts/alt-solution';
 
 export interface CallOpts {
   role: Role;
@@ -260,6 +262,17 @@ export async function redraftCore(m: Mistake, signal?: AbortSignal): Promise<{ t
     vCoreFull,
   );
   return { text: value.core, keyStep: value.keyStep, sources: mergeSrc(ex, sources) };
+}
+
+/** 一题多解卡：常规通法 vs 考场快解 */
+export async function draftAltSolution(m: Mistake, signal?: AbortSignal) {
+  const user = [
+    `【题目】\n${stemText(m)}`,
+    `【答案】\n${answerKeyText(m)}`,
+    m.diagnosis ? `【解析】\n${m.diagnosis.fullSolution}` : '',
+    m.altSolution?.normal ? `【学生自己的解法要点】\n${m.altSolution.normal}` : '',
+  ].filter(Boolean).join('\n');
+  return (await callJSON({ role: 'writing', purpose: '一题多解', system: PQ.system(m.subject), user, timeoutMs: 120000, signal }, vAltSolution)).value;
 }
 
 /**

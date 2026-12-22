@@ -99,3 +99,33 @@ describe('读后续写', () => {
     expect(PG.user('x', '', '[0] x')).not.toContain('阅读原文');
   });
 });
+
+import { mcqKindOf, isMultiChoice } from '../src/lib/answer';
+import { applyReview as ar, ideaDrillOn } from '../src/lib/srs';
+
+describe('数学：错选 / 漏选、思路快刷', () => {
+  const base = { questionTypeId: 'qt.ma.xz.dux', answerKey: { choice: ['A', 'C'] } } as never;
+  it('多选按选项判断错选 / 漏选，自己标的优先', () => {
+    expect(isMultiChoice(base)).toBe(true);
+    expect(mcqKindOf({ ...(base as object), myChoice: ['A', 'B'] } as never)).toBe('错选');
+    expect(mcqKindOf({ ...(base as object), myChoice: ['A'] } as never)).toBe('漏选');
+    expect(mcqKindOf({ ...(base as object), myChoice: ['A', 'C'] } as never)).toBeUndefined();
+    expect(mcqKindOf({ ...(base as object), myChoice: ['A'], mcqKind: '错选' } as never)).toBe('错选');
+    expect(mcqKindOf({ questionTypeId: 'qt.ma.xz.dx', answerKey: { choice: ['B'] }, myChoice: ['A'] } as never)).toBeUndefined();
+  });
+  it('思路快刷：做对一次后和完整重做交替；思路对了升档但不算连续做对', () => {
+    const m = {
+      subject: '数学', difficulty: 4, stem: { markdown: 'x', options: [] }, status: '巩固中', variants: [], variantSkipped: false,
+      srs: { step: 1, nextReviewAt: 0, consecutiveCorrect: 1 }, reviews: [{ kind: '原题', correct: true }],
+    } as never;
+    expect(ideaDrillOn(m)).toBe(true);
+    expect(reviewKindFor(m, '解题')).toBe('思路');
+    expect(reviewKindFor({ ...(m as object), reviews: [{ kind: '思路', correct: true }] } as never, '解题')).toBe('原题');
+    expect(reviewKindFor({ ...(m as object), ideaDrill: false } as never, '解题')).toBe('原题');
+    expect(ideaDrillOn({ subject: '数学', difficulty: 2, stem: { markdown: '', options: [] } })).toBe(false);
+    const after = ar({ status: '巩固中', srs: { step: 1, nextReviewAt: 0, consecutiveCorrect: 1 } }, '思路', true, Date.now(), [3, 8, 21, 45, 90]);
+    expect(after.srs.step).toBe(2);
+    expect(after.srs.consecutiveCorrect).toBe(1);
+    expect(after.status).toBe('巩固中');
+  });
+});

@@ -16,6 +16,7 @@ import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
 import ReviewFocusEditor from '../ui/ReviewFocus';
+import { AltSolutionCard, IdeaDrillToggle, McqCard } from '../ui/SolveExtras';
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
 import { LookupArea } from '../ui/Lookup';
@@ -415,6 +416,8 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </Card>
       </div>
 
+      <McqCard m={m} />
+
       {!reflected ? (
         <>
           <Reflection m={m} />
@@ -449,8 +452,11 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       {track === '解题' && (
         <Card title="🎯 复习聚焦（可选）">
           <ReviewFocusEditor m={m} />
+          <IdeaDrillToggle m={m} />
         </Card>
       )}
+
+      {reflected && track === '解题' && <AltSolutionCard m={m} />}
 
       <Card title="📝 笔记 / 关键步骤">
         <MistakeNoteCard m={m} />

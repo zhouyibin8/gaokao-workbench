@@ -26,6 +26,16 @@ export function figureDependent(m: Pick<Mistake, 'stem' | 'images'>): boolean {
 export function variantPlanOf(m: Pick<Mistake, 'variantPlan' | 'stem' | 'images'>): VariantPlan {
   return m.variantPlan ?? (figureDependent(m) ? 'peer' : 'ai');
 }
+/**
+ * 「只写破题思路」快刷：压轴大题完整做一遍要 15 分钟，卡住的往往是前两分钟（几何条件怎么翻译、辅助函数怎么构造）。
+ * 打开后复习时「思路抽测」和「完整重做」交替：高频练思路，低频练完整计算。
+ * 默认：数学、物理的非选择题，难度 ≥ 4 时打开。
+ */
+export function ideaDrillOn(m: Partial<Pick<Mistake, 'ideaDrill' | 'subject' | 'stem' | 'difficulty'>>): boolean {
+  if (m.ideaDrill !== undefined) return m.ideaDrill;
+  return (m.subject === '数学' || m.subject === '物理') && !m.stem?.options?.length && (m.difficulty || 0) >= 4;
+}
+
 export const VARIANT_PLAN_LABEL: Record<VariantPlan, string> = { ai: 'AI 出变式题', peer: '同知识点的另一道题', delay: '隔 14 天独立重做原题' };
 export type Track = '解题' | '背诵';
 export const TRACKS: Track[] = ['解题', '背诵'];
@@ -75,7 +85,7 @@ export function afterReflection(at: number, intervals: number[]): SrsState {
 }
 
 /** 这次复习应该做什么 */
-export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantSkipped'> & Partial<Pick<Mistake, 'variantPlan' | 'stem' | 'images'>>, track: Track = '解题'): ReviewKind {
+export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantSkipped'> & Partial<Pick<Mistake, 'variantPlan' | 'stem' | 'images' | 'ideaDrill' | 'subject' | 'difficulty' | 'reviews' | 'srs'>>, track: Track = '解题'): ReviewKind {
   if (m.status === '待变式验证') {
     if (track === '背诵') return '原题';
     const plan = m.stem ? variantPlanOf(m as Pick<Mistake, 'variantPlan' | 'stem' | 'images'>) : (m.variantPlan ?? 'ai');
@@ -83,6 +93,11 @@ export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantS
     return plan === 'ai' && !m.variantSkipped ? '变式' : '原题';
   }
   if (m.status === '已掌握') return '抽查';
+  // 思路快刷：巩固中、做对过至少一次后，和完整重做交替（上一次是完整重做 → 这次只写思路）
+  if (track === '解题' && m.status === '巩固中' && (m.srs?.step || 0) > 0 && ideaDrillOn(m)) {
+    const last = m.reviews?.[m.reviews.length - 1];
+    if (last && last.kind !== '思路' && last.correct) return '思路';
+  }
   return '原题';
 }
 
@@ -99,6 +114,12 @@ export function applyReview(cur: SrsState, kind: ReviewKind, outcome: boolean | 
     return { status: '巩固中', srs: { step: 0, nextReviewAt: dayStart(at, interval(intervals, 0)), consecutiveCorrect: 0 } };
   }
   const unsure = o.rating === '半会';
+  if (kind === '思路') {
+    // 思路对了：升一档（间隔照常拉长），但不算「连续做对」——进最后一关还得靠完整重做
+    if (unsure) return { status: cur.status, srs: { ...cur.srs, nextReviewAt: dayStart(at, interval(intervals, cur.srs.step)) } };
+    const step = cur.srs.step + 1;
+    return { status: cur.status, srs: { ...cur.srs, step, nextReviewAt: dayStart(at, interval(intervals, step)) } };
+  }
   if (cur.status === '巩固中') {
     if (unsure) {
       // 对了但不太确定：不升档、不计连续次数；背诵明天再来，解题按当前档再来一次

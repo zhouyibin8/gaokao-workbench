@@ -675,3 +675,11 @@ input.pick { width: 24px; height: 24px; min-height: 0; flex: none; }
 .inbox-shot { width: 110px; height: 140px; object-fit: cover; border-radius: 8px; background: #eee; flex: none; }
 .inbox-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .inbox-stem { max-height: 5.5em; overflow: hidden; }
+
+/* 一题多解两栏 */
+.alt-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.alt-cols > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.alt-cols > div:last-child { background: var(--brand-soft); }
+.alt-cols h4 { margin: 0 0 6px; font-size: 14px; }
+@media (max-width: 700px) { .alt-cols { grid-template-columns: 1fr; } }
+.idea-banner { background: var(--brand-soft); border-radius: 10px; padding: 8px 12px; }

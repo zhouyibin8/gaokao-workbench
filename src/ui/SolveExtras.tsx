@@ -1,0 +1,157 @@
+/**
+ * 数学 / 物理错题的附加卡片：
+ * - 多选题：错选还是漏选（新高考多选错选 0 分、漏选得部分分，策略完全不同）+ 反例
+ * - 「只写破题思路」快刷开关
+ * - 一题多解：常规通法 vs 考场快解
+ */
+import { useState } from 'react';
+import { Card } from '../components';
+import { draftAltSolution } from '../lib/ai';
+import { isMultiChoice, mcqKindOf } from '../lib/answer';
+import { explainError } from '../lib/llm';
+import { patchMistake } from '../lib/mistakes';
+import { ideaDrillOn } from '../lib/srs';
+import type { AltSolution, McqKind, Mistake } from '../lib/types';
+import { FigMd } from './QuestionView';
+
+const MCQ_HINT: Record<McqKind, string> = {
+  错选: '选了一个不成立的选项，整题 0 分。问题在「判断错了」：以后拿不准的选项宁可不选。下面写一个反例，说明它为什么不成立。',
+  漏选: '少选了一个正确选项，只得部分分。问题在「不敢选 / 没想到」：复习时专门看漏掉的那一项是怎么判断成立的。',
+};
+
+export function McqCard({ m }: { m: Mistake }) {
+  const auto = mcqKindOf({ ...m, mcqKind: undefined });
+  const kind = mcqKindOf(m);
+  const [ce, setCe] = useState(m.counterexample || '');
+  if (!isMultiChoice(m) || !['数学', '物理', '生物', '化学'].includes(m.subject)) return null;
+  const set = (k: McqKind) => patchMistake(m.id, (x) => ({ ...x, mcqKind: k === auto ? undefined : k }));
+  const wrong = (m.myChoice || []).filter((l) => !(m.answerKey.choice || []).includes(l));
+  return (
+    <Card title="多选题：错选还是漏选">
+      <div className="seg">
+        {(['错选', '漏选'] as McqKind[]).map((k) => (
+          <button key={k} className={kind === k ? 'on' : ''} onClick={() => set(k)}>
+            {k}
+            {auto === k ? '（按选项判断）' : ''}
+          </button>
+        ))}
+      </div>
+      {kind ? <p className="small">{MCQ_HINT[kind]}</p> : <p className="muted small">选了自己的答案（ABCD）就能自动判断；也可以直接点。</p>}
+      {kind === '错选' && (
+        <label className="field">
+          <span className="small">反例：{wrong.length ? `选项 ${wrong.join('、')} ` : '错选的那一项'}为什么不成立？</span>
+          <textarea
+            rows={2}
+            value={ce}
+            onChange={(e) => setCe(e.target.value)}
+            onBlur={() => patchMistake(m.id, (x) => ({ ...x, counterexample: ce.trim() || undefined }))}
+            placeholder={m.subject === '数学' ? '例：取 a=−1，b=0，则 a²>b² 但 a<b，所以 C 不成立' : '例：若两车同向，相对速度是差不是和，所以 B 不成立'}
+            aria-label="反例"
+          />
+        </label>
+      )}
+    </Card>
+  );
+}
+
+export function IdeaDrillToggle({ m }: { m: Mistake }) {
+  if (m.subject !== '数学' && m.subject !== '物理') return null;
+  const on = ideaDrillOn(m);
+  return (
+    <div className="row wrap" style={{ marginTop: 10 }}>
+      <label className="row small">
+        <input type="checkbox" checked={on} onChange={(e) => patchMistake(m.id, (x) => ({ ...x, ideaDrill: e.target.checked }))} />
+        ⚡ 思路快刷：做对一次以后，复习在「只写破题思路（30 秒）」和「完整重做」之间交替
+      </label>
+      {m.ideaDrill === undefined && <span className="muted small">{on ? '（难度 ≥ 4 的大题默认打开）' : '（默认只对难度 ≥ 4 的大题打开）'}</span>}
+    </div>
+  );
+}
+
+export function AltSolutionCard({ m }: { m: Mistake }) {
+  const [a, setA] = useState<AltSolution>(m.altSolution || { normal: '', quick: '', saves: '', limits: '' });
+  const [busy, setBusy] = useState('');
+  const [editing, setEditing] = useState(!m.altSolution?.quick);
+  if (m.subject !== '数学' && m.subject !== '物理') return null;
+  const save = (v: AltSolution) => patchMistake(m.id, (x) => ({ ...x, altSolution: v.normal.trim() || v.quick.trim() ? v : undefined }));
+  const ask = async () => {
+    setBusy('AI 正在写快解…');
+    try {
+      const out = await draftAltSolution({ ...m, altSolution: a });
+      const v = { normal: a.normal.trim() || out.normal, quick: out.quick, saves: out.saves, limits: out.limits, ai: true };
+      setA(v);
+      await save(v);
+      setEditing(false);
+    } catch (e) {
+      setBusy(explainError(e));
+      return;
+    }
+    setBusy('');
+  };
+  const field = (k: keyof Omit<AltSolution, 'ai'>, label: string, rows: number, ph: string) => (
+    <label className="field">
+      <span className="small">{label}</span>
+      <textarea rows={rows} value={a[k]} onChange={(e) => setA({ ...a, [k]: e.target.value })} onBlur={() => save(a)} placeholder={ph} aria-label={label} />
+    </label>
+  );
+  return (
+    <Card
+      title="一题多解：常规通法 vs 考场快解"
+      actions={
+        <>
+          {!editing && (
+            <button className="ghost small" onClick={() => setEditing(true)}>
+              编辑
+            </button>
+          )}
+          <button className="ghost small" disabled={!!busy && busy.endsWith('…')} onClick={ask}>
+            {busy.endsWith('…') ? busy : '✨ 让 AI 写快解'}
+          </button>
+        </>
+      }
+    >
+      {busy && !busy.endsWith('…') && <p className="bad-text small">{busy}</p>}
+      {editing ? (
+        <>
+          <div className="split">
+            {field('normal', '常规通法（我的解法要点）', 5, '1. 设… 2. 联立… 3. …')}
+            {field('quick', m.subject === '数学' ? '考场快解（特殊值 / 数形结合 / 二级结论…）' : '考场快解（整体法 / 等效 / 图像法 / 守恒…）', 5, '可以让 AI 写')}
+          </div>
+          {field('saves', '快解省掉了哪一步', 1, '例：省掉了联立消元')}
+          {field('limits', '什么时候不能用', 1, '例：只适用于选择题；必须先确认是等比数列')}
+          {a.quick.trim() && (
+            <button className="small" onClick={() => setEditing(false)}>
+              完成
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="alt-cols">
+            <div>
+              <h4>常规通法</h4>
+              <FigMd text={a.normal || '（没写）'} />
+            </div>
+            <div>
+              <h4>⚡ 考场快解</h4>
+              <FigMd text={a.quick} />
+            </div>
+          </div>
+          {a.saves && (
+            <p className="small">
+              <b>省在哪：</b>
+              {a.saves}
+            </p>
+          )}
+          {a.limits && (
+            <p className="small warn-text">
+              <b>不能用的时候：</b>
+              {a.limits}
+            </p>
+          )}
+          {a.ai && <p className="muted small">AI 写的，用之前自己验证一遍。</p>}
+        </>
+      )}
+    </Card>
+  );
+}

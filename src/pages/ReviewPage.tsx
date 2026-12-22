@@ -54,6 +54,24 @@ function WorkPhoto({ id }: { id: string }) {
   return url ? <img src={url} alt="重做过程" className="work-photo" /> : null;
 }
 
+/** 思路抽测交给 AI 判卷时的要求 */
+const IDEA_FOCUS = '只写了破题思路（第一步做什么、关键转化），没有算完；只判思路方向对不对，不要求计算过程和最终答案';
+
+/** 思路抽测计时：30 秒是目标，超过不拦，只提示 */
+function IdeaTimer({ t0 }: { t0: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const sec = Math.floor((now - t0) / 1000);
+  return (
+    <p className={`small ${sec > 30 ? 'warn-text' : 'muted'}`} aria-live="off">
+      ⏱ {sec} 秒{sec > 30 ? '（超过 30 秒了：想不到就直接看思路）' : ' / 30 秒'}
+    </p>
+  );
+}
+
 function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const s = useSettings();
   const track: Track = trackOf(m);
@@ -126,7 +144,9 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const figures = isVariant ? [] : base.images.figures;
   const keyLetters = isVariant ? (variant && /^[A-H]+$/.test(variant.answer.replace(/[\s,，、]/g, '')) ? [...variant.answer.replace(/[\s,，、]/g, '')].sort() : undefined) : base.answerKey.choice;
   const autoJudge = !!options?.length && !!keyLetters?.length;
-  const needPhoto = track === '解题' && !autoJudge;
+  /** 思路抽测：只写破题思路，不算完 */
+  const idea = kind === '思路';
+  const needPhoto = track === '解题' && !autoJudge && !idea;
   /** 复习聚焦只对原题有效（变式是新题，小问不一定对得上） */
   const focus = kind === '原题' || kind === '抽查' ? m.reviewFocus : undefined;
   const paperRef = useRef<HTMLDivElement>(null);
@@ -195,7 +215,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
 
   const title = (
     <>
-      {kind === '变式' ? '变式题' : kind === '同类题' ? '同知识点的另一道题' : kind === '抽查' ? '长间隔抽查' : m.status === '待变式验证' ? '隔 14 天独立重做原题' : '原题重做'} <Badge tone="info">{track}</Badge>{' '}
+      {kind === '思路' ? '⚡ 思路抽测' : kind === '变式' ? '变式题' : kind === '同类题' ? '同知识点的另一道题' : kind === '抽查' ? '长间隔抽查' : m.status === '待变式验证' ? '隔 14 天独立重做原题' : '原题重做'} <Badge tone="info">{track}</Badge>{' '}
       {isVariant && <Badge tone="info">AI 生成 · 答案已换路径校验</Badge>}
       {kind === '同类题' && peer && <Badge tone="info">错题库 · {peer.source.kind} {peer.source.date}</Badge>}
     </>
@@ -251,10 +271,13 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
         ) : null}
       </div>
 
+      {phase === 'redo' && idea && <IdeaTimer t0={t0.current} />}
       {phase === 'redo' && (
         <div className="redo-work">
           <p className="muted small">
-            {track === '解题'
+            {idea
+              ? '不用算完：在草稿板上写第一步做什么、关键怎么转化（几何条件怎么翻译、设什么、构造什么），30 秒左右。写不出就点「做完了」直接看。'
+              : track === '解题'
               ? autoJudge
                 ? '在草稿板上算（或纸上），再点你选的答案。'
                 : '在下面的草稿板上用笔完整重做一遍（必须全对才算对），也可以改成拍草稿纸。'
@@ -355,7 +378,14 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
 
       {(phase === 'reveal' || phase === 'relearn') && (
         <>
-          <h3>答案</h3>
+          <h3>{idea ? '破题思路' : '答案'}</h3>
+          {idea && !m.core?.keyStep && !m.altSolution?.quick && <p className="muted small">这道题还没有「关键第一步」，对照下面的答案和解析判断。</p>}
+          {idea && m.altSolution?.quick && (
+            <div className="idea-banner small">
+              <b>考场快解：</b>
+              <FigMd text={m.altSolution.quick} />
+            </div>
+          )}
           {isVariant ? (
             <>
               <p>
@@ -390,7 +420,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                 {m.core.keyStep && (
                   <div className="small">
                     <b>关键第一步：</b>
-                    {m.core.keyStep}
+                    <FigMd text={m.core.keyStep} inline />
                   </div>
                 )}
               </div>
@@ -418,7 +448,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                   onClick={async () => {
                     setAiBusy('AI 判卷中…');
                     try {
-                      setAi(await checkRedo(m, work.blob, isVariant ? variant! : undefined, undefined, focus));
+                      setAi(await checkRedo(m, work.blob, isVariant ? variant! : undefined, undefined, idea ? IDEA_FOCUS : focus));
                     } catch (e) {
                       setAi({ correct: false, comment: `判卷失败：${explainError(e)}（自己判断就好）` });
                     } finally {
@@ -452,11 +482,11 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </div>
           ) : (
             <div className="row wrap">
-              <span>{track === '解题' ? '全对了吗？（过程和答案都对）' : '答对了吗？'}</span>
+              <span>{idea ? '思路对上了吗？（第一步和关键转化）' : track === '解题' ? '全对了吗？（过程和答案都对）' : '答对了吗？'}</span>
               <button className="primary" onClick={() => finish(true)}>
-                {track === '解题' ? '全对' : '对'}
+                {idea ? '对上了' : track === '解题' ? '全对' : '对'}
               </button>
-              <button onClick={() => finish(false)}>{track === '解题' ? '有错' : '错'}</button>
+              <button onClick={() => finish(false)}>{idea ? '没想到' : track === '解题' ? '有错' : '错'}</button>
             </div>
           )}
         </>

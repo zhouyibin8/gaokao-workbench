@@ -40,6 +40,7 @@ function reply(body) {
     const words = String(user).split(',').map((w) => w.trim()).filter(Boolean);
     return JSON.stringify({ topics: Object.fromEntries(words.map((w, i) => [w, i % 2 ? '学校与学习' : '旅行与交通'])) });
   }
+  if (sys.includes('常规通法 vs 考场快解')) return JSON.stringify({ normal: '1. 列方程 2. 联立求解', quick: '取特殊值 $x=0$ 代入排除', saves: '省掉了联立消元', limits: '只适用于选择题' });
   if (sys.includes('图片是学生重做')) return JSON.stringify({ correct: false, comment: '第二步把 sinθ 写成了 cosθ' });
   if (sys.includes('知识笔记')) {
     if (sys.includes('生物')) return '# 分泌蛋白的合成和运输\n\n## 课本要点\n\n- 分泌蛋白先在内质网加工，再到高尔基体【必修1 第52页】\n\n## 易混概念对比\n\n| 细胞器 | 作用 |\n|---|---|\n| 内质网 | 加工 |\n| 高尔基体 | 再加工、分类 |';

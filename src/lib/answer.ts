@@ -1,3 +1,4 @@
+import type { McqKind, Mistake } from './types';
 /**
  * 答案标准化与比对（SPEC 4.5：变式题生成答案 vs 独立求解答案）。纯函数，有单元测试。
  * 数值先统一（分数、小数、百分数、科学计数），去掉单位和 LaTeX 包装再比；
@@ -92,4 +93,24 @@ export function answersMatch(a: string, b: string): boolean {
     used.add(i);
     return true;
   });
+}
+
+/** 多选题吗：题型是多选，或者答案不止一个字母 */
+export function isMultiChoice(m: Pick<Mistake, 'questionTypeId' | 'answerKey'>): boolean {
+  return !!m.questionTypeId?.endsWith('.dux') || (m.answerKey.choice?.length || 0) > 1;
+}
+
+/**
+ * 多选题错在哪：选了答案里没有的 → 错选（新高考 0 分）；只选了一部分 → 漏选（按比例得分）。
+ * 自己标过（mcqKind）以自己的为准；选对了或者信息不够返回 undefined。
+ */
+export function mcqKindOf(m: Pick<Mistake, 'questionTypeId' | 'answerKey' | 'myChoice' | 'mcqKind'>): McqKind | undefined {
+  if (m.mcqKind) return m.mcqKind;
+  if (!isMultiChoice(m)) return undefined;
+  const key = m.answerKey.choice || [];
+  const mine = m.myChoice || [];
+  if (!key.length || !mine.length) return undefined;
+  if (mine.some((l) => !key.includes(l))) return '错选';
+  if (mine.length < key.length) return '漏选';
+  return undefined;
 }

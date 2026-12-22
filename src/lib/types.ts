@@ -12,9 +12,21 @@ export type SourceKind = '网课' | '作业' | '周测' | '月考' | '联考' | 
 export const SOURCE_KINDS: SourceKind[] = ['网课', '作业', '周测', '月考', '联考', '模考', '真题'];
 export type Outcome = '做错' | '不会做' | '蒙对' | '好题';
 export const OUTCOMES: Outcome[] = ['做错', '不会做', '蒙对', '好题'];
-export type ReviewKind = '知识检验' | '原题' | '变式' | '同类题' | '抽查';
+export type ReviewKind = '知识检验' | '原题' | '变式' | '同类题' | '抽查' | '思路';
 export type SelfRating = '会' | '半会' | '不会';
 export type VariantPlan = 'ai' | 'peer' | 'delay';
+export type McqKind = '错选' | '漏选';
+export interface AltSolution {
+  /** 常规通法 / 我的解法要点 */
+  normal: string;
+  /** 考场快解：特殊值、极限、数形结合、二级结论… */
+  quick: string;
+  /** 快解省掉了哪一步 */
+  saves: string;
+  /** 什么条件下不能用 */
+  limits: string;
+  ai?: boolean;
+}
 
 /** 网页来源（生物联网搜索返回） */
 export interface WebSource {
@@ -133,6 +145,14 @@ export interface Mistake {
    * 不填按题目自动选：强依赖配图的题默认 peer（找不到就 delay），其他 ai。
    */
   variantPlan?: VariantPlan;
+  /** 多选题：错选（选了错项，0 分）还是漏选（没选全，部分分）。不填按我的选择和答案自动判断 */
+  mcqKind?: McqKind;
+  /** 错选时记一个反例：错的那个选项为什么不成立（进「反例库」） */
+  counterexample?: string;
+  /** 「只写破题思路」快刷：解题类大题复习时，思路抽测和完整重做交替。不填按题目自动判断 */
+  ideaDrill?: boolean;
+  /** 一题多解：常规通法 vs 考场快解（数学、物理） */
+  altSolution?: AltSolution;
   /** 复习聚焦：复习时只做这一部分（如「只重做第(3)问」「只列第一步方程」） */
   reviewFocus?: string;
   /** 回收站：删除时间（30 天后彻底删除） */

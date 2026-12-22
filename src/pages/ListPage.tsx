@@ -1,4 +1,5 @@
 /** 错题列表与筛选（SPEC 4.7）、高频错因聚集、组卷打印、回收站入口。 */
+import { mcqKindOf } from '../lib/answer';
 import { useMemo, useState } from 'react';
 import { Badge } from '../components';
 import { db } from '../lib/db';
@@ -177,6 +178,7 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
                 <b>{m.subject}</b>
                 <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>
                 {m.outcome !== '做错' && <Badge tone={m.outcome === '蒙对' ? 'warn' : 'neutral'}>{m.outcome}</Badge>}
+                {mcqKindOf(m) && <Badge tone={mcqKindOf(m) === '错选' ? 'bad' : 'warn'}>{mcqKindOf(m)}</Badge>}
                 <span className="muted">
                   {m.source.kind} {m.source.date}
                 </span>

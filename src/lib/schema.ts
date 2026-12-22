@@ -256,3 +256,10 @@ export function vReviewCheck(j: unknown): { correct: boolean; comment: string } 
   if (typeof o.correct !== 'boolean' || !comment) throw new SchemaError('判卷结果不完整');
   return { correct: o.correct, comment };
 }
+
+export function vAltSolution(j: unknown): { normal: string; quick: string; saves: string; limits: string } {
+  const o = obj(j);
+  const quick = str(o, 'quick');
+  if (!quick) throw new SchemaError('quick 为空');
+  return { normal: str(o, 'normal', false), quick, saves: str(o, 'saves', false), limits: str(o, 'limits', false) };
+}
