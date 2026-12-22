@@ -7,6 +7,7 @@ import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { applyVocabReview, cloze, dueVocab, modeFor, pickNewContext, rareSenseOf, speak, spellingOk, wantsNewContext } from '../lib/dict';
 import { textbookExamples } from '../lib/textbook';
+import TracePad from '../ui/TracePad';
 import { loadSettings } from '../lib/settings';
 import { VOCAB_MODES, type SelfRating, type VocabEntry, type VocabMode } from '../lib/types';
 
@@ -16,6 +17,8 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   const [shown, setShown] = useState(false);
   const [input, setInput] = useState('');
   const [result, setResult] = useState<boolean | null>(null);
+  /** 拼错之后要描 3 遍才能下一个 */
+  const [traced, setTraced] = useState(false);
   const t0 = useRef(Date.now());
   /** 熟词生义：考这句里的意思，不考最常见的意思 */
   const rare = rareSenseOf(e);
@@ -139,7 +142,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
               autoComplete="off"
               autoFocus
               disabled={result !== null}
-              placeholder={mode === '看义拼写' ? '拼写这个词' : '填空'}
+              placeholder={mode === '看义拼写' ? '拼写这个词（可以用 Pencil 直接在框里写）' : '填空（可以用 Pencil 直接写）'}
             />
             {result === null && (
               <button type="submit" className="primary" disabled={!input.trim()}>
@@ -154,11 +157,13 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
               {mode === '原句挖空' && <div className="small">{ctx?.sentence}</div>}
             </div>
           )}
+          {result === false && !traced && <TracePad word={mode === '原句挖空' ? cz!.answer : e.card.lemma} onDone={() => setTraced(true)} />}
           {result !== null && (
             <div className="row wrap">
-              <button className="primary" onClick={() => record(result)}>
+              <button className="primary" disabled={result === false && !traced} onClick={() => record(result)}>
                 下一个
               </button>
+              {result === false && !traced && <span className="muted small">先描 3 遍再下一个</span>}
               {!result && (
                 <button className="ghost small" onClick={() => record(true, '半会')}>
                   其实是手滑（不算错）

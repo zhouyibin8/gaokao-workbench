@@ -11,6 +11,8 @@ type Pt = [number, number, number]; // x, y（纸张坐标）, 压力
 interface Stroke {
   /** 脚手架模板（方框、箭头）：不算「写过」，学生没写时不导出 */
   tpl?: boolean;
+  /** 荧光笔：半透明粗笔 */
+  hl?: boolean;
   pts: Pt[];
   color: string;
   w: number;
@@ -63,6 +65,16 @@ function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
   for (const s of strokes) {
     ctx.strokeStyle = s.color;
     ctx.fillStyle = s.color;
+    ctx.globalAlpha = s.hl ? 0.38 : 1;
+    if (s.hl) {
+      // 荧光笔不随压力变粗细，整条一笔画完，重叠处不会叠深
+      ctx.lineWidth = s.w;
+      ctx.beginPath();
+      s.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      if (s.pts.length === 1) ctx.lineTo(s.pts[0][0] + 0.1, s.pts[0][1]);
+      ctx.stroke();
+      continue;
+    }
     if (s.pts.length === 1) {
       const [x, y, p] = s.pts[0];
       ctx.beginPath();
@@ -80,6 +92,7 @@ function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
       ctx.stroke();
     }
   }
+  ctx.globalAlpha = 1;
 }
 
 /** 所有笔画的外接框（纸张坐标） */
@@ -95,7 +108,10 @@ export function inkBounds(strokes: { pts: Pt[]; w: number }[]): { x: number; y: 
   return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => void; height?: string; scaffold?: Scaffold }>(function ScratchBoard({ onInk, height = 'min(62vh, 680px)', scaffold }, ref) {
+const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => void; height?: string; scaffold?: Scaffold; onDone?: () => void; doneDisabled?: boolean }>(function ScratchBoard(
+  { onInk, height = 'min(62vh, 680px)', scaffold, onDone, doneDisabled },
+  ref,
+) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const [strokes, setStrokes] = useState<Stroke[]>(() => (scaffold === 'chain' ? chainTemplate() : []));
@@ -103,7 +119,7 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
   const history = useRef<Stroke[][]>([]);
   const cur = useRef<Stroke | null>(null);
   const [pages, setPages] = useState(1);
-  const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
+  const [tool, setTool] = useState<'pen' | 'eraser' | 'hl'>('pen');
   const [color, setColor] = useState(COLORS[0].c);
   const [penSeen, setPenSeen] = useState(false);
   const [fingerDraw, setFingerDraw] = useState(false);
@@ -234,7 +250,7 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
         erasing.current = true;
         eraseAt(toPaper(e));
       } else {
-        cur.current = { pts: [toPaper(e)], color, w: 3.2 };
+        cur.current = tool === 'hl' ? { pts: [toPaper(e)], color: '#f5c518', w: 22, hl: true } : { pts: [toPaper(e)], color, w: 3.2 };
         draw();
       }
       return;
@@ -331,8 +347,29 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
     },
   }));
 
+  // 拇指快捷栏：草稿板左边一列，跟着草稿板走；左手拿 iPad 时大拇指够得着，右手握笔不用离开纸面
+  const thumbBar = (
+      <div className="thumb-bar no-print" role="toolbar" aria-label="快捷栏">
+        <button disabled={!history.current.length} onClick={() => setStrokes(history.current.pop() || [])}>
+          ↶<span>撤销</span>
+        </button>
+        <button className={tool === 'hl' ? 'on' : ''} onClick={() => setTool(tool === 'hl' ? 'pen' : 'hl')}>
+          🖍<span>荧光</span>
+        </button>
+        <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool(tool === 'eraser' ? 'pen' : 'eraser')}>
+          ⌫<span>擦除</span>
+        </button>
+        {onDone && (
+          <button className="primary" disabled={doneDisabled} onClick={onDone}>
+            ✓<span>写完了</span>
+          </button>
+        )}
+      </div>
+  );
+
   return (
     <div className="sboard">
+
       <div className="row wrap sb-tools">
         <div className="seg">
           <button className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')} aria-label="笔">
@@ -350,9 +387,6 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
             </button>
           ))}
         </div>
-        <button className="small" disabled={!history.current.length} onClick={() => setStrokes(history.current.pop() || [])}>
-          撤销
-        </button>
         <button className="small ghost" disabled={!strokes.length} onClick={() => confirm('清空草稿板？') && commit([])}>
           清空
         </button>
@@ -376,8 +410,11 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
           </label>
         )}
       </div>
-      <div ref={wrap} className="sb-wrap" style={{ height }}>
-        <canvas ref={cv} className="sb-canvas" aria-label="草稿板" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel} />
+      <div className="sb-body">
+        {thumbBar}
+        <div ref={wrap} className="sb-wrap" style={{ height }}>
+          <canvas ref={cv} className="sb-canvas" aria-label="草稿板" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel} />
+        </div>
       </div>
       <p className="muted small sb-hint">{penSeen ? 'Apple Pencil 写字，手指拖动、双指缩放。' : fingerDraw ? '手指写字；拖动纸张用两指，或右上角缩放。' : '用 Apple Pencil 写（或勾「用手指写」）；手指拖动、双指缩放。'}</p>
     </div>

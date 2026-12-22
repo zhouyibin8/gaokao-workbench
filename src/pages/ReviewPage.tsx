@@ -369,7 +369,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               )}
             </div>
           )}
-          {showBoard && <ScratchBoard key={`b${vRetry}`} ref={board} onInk={setInk} scaffold={m.subject === '物理' ? 'force' : chainBoard ? 'chain' : undefined} height={boardSide ? 'calc(100dvh - 260px)' : undefined} />}
+          {showBoard && <ScratchBoard key={`b${vRetry}`} ref={board} onInk={setInk} onDone={doneRedo} doneDisabled={(autoJudge && !picked.length) || (needPhoto && !(usePhoto ? work : ink))} scaffold={m.subject === '物理' ? 'force' : chainBoard ? 'chain' : undefined} height={boardSide ? 'calc(100dvh - 260px)' : undefined} />}
           {track === '解题' && usePhoto && (
             <div className="row wrap" style={{ marginBottom: 10 }}>
               <label className="btn">
