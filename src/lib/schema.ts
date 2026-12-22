@@ -72,6 +72,8 @@ export interface DiagnosisOut {
   solution: string;
   suspectAnswerKey: boolean;
   core: string;
+  /** 理科计算大题：关键第一步（选填） */
+  keyStep?: string;
 }
 export function vDiagnosis(j: unknown): DiagnosisOut {
   const o = obj(j);
@@ -88,9 +90,13 @@ export function vDiagnosis(j: unknown): DiagnosisOut {
     solution,
     suspectAnswerKey: o.suspect_answer_key === true || o.suspect_answer_key === 'true',
     core: str(o, 'core', false),
+    keyStep: str(o, 'key_step', false) || undefined,
   };
 }
 
+export function vCoreFull(j: unknown): { core: string; keyStep?: string } {
+  return { core: vCore(j), keyStep: str(obj(j), 'key_step', false) || undefined };
+}
 export function vCore(j: unknown): string {
   const c = str(obj(j), 'core');
   if (!c) throw new SchemaError('核心一句话为空');
@@ -235,4 +241,12 @@ export function vEssayGrade(j: unknown, english: boolean): EssayGradeOut {
   if (!sc) throw new SchemaError('没有分项分数');
   const scores = Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, Number(v) || 0]));
   return { annotations: anns, scores, overall, upgrades, best };
+}
+
+/** 复习「AI 判卷」 */
+export function vReviewCheck(j: unknown): { correct: boolean; comment: string } {
+  const o = obj(j);
+  const comment = str(o, 'comment');
+  if (typeof o.correct !== 'boolean' || !comment) throw new SchemaError('判卷结果不完整');
+  return { correct: o.correct, comment };
 }

@@ -4,7 +4,7 @@
  */
 import rubrics from '../../data/essay-rubrics.json';
 import { charDiff, mergeOps, type DiffOp } from './cer';
-import { ANN_TYPES, type AnnType, type Annotation, type EssayGrade, type EssaySentence, type EssayTask } from './types';
+import { ANN_TYPES, type AnnType, type Annotation, type Essay, type EssayGrade, type EssaySentence, type EssayTask } from './types';
 
 export const UNCLEAR = '【?】';
 
@@ -191,4 +191,28 @@ export function diffDrafts(a: string, b: string, lang: 'zh' | 'en'): DiffOp[] {
     hyp: [...o.hyp].map((c) => back[c.charCodeAt(0) - 0xe000] ?? c).join(''),
   }));
   return mergeOps(ops);
+}
+
+/**
+ * 老师打分反哺批改：近 3–5 篇同类作文里「老师分数和 AI 估分的差」+ 老师扣分/加分而 AI 没看准的一两句，
+ * 作为上下文喂给批改提示词。只用学生自己填的老师分数和备注，不编。
+ */
+export function teacherCalibration(essays: Essay[], task: EssayTask, excludeId?: string, max = 5): string {
+  const lang = (t: EssayTask) => (t === '语文作文' ? '语文' : '英语');
+  const rows = essays
+    .filter((e) => e.id !== excludeId && lang(e.task) === lang(task) && e.teacherScore != null)
+    .map((e) => ({ e, g: [...e.drafts].reverse().find((d) => d.grade)?.grade }))
+    .filter((x) => x.g || x.e.teacherNote?.trim())
+    .sort((a, b) => b.e.updatedAt - a.e.updatedAt)
+    .slice(0, max);
+  if (!rows.length) return '';
+  const lines = rows.map(({ e, g }) => {
+    const diff = g ? e.teacherScore! - g.total : null;
+    const head = g ? `${e.task}：AI 估 ${g.total}，老师 ${e.teacherScore}（${diff! > 0 ? '老师高 ' + diff : diff! < 0 ? '老师低 ' + -diff! : '一致'}）` : `${e.task}：老师 ${e.teacherScore}`;
+    return `- ${head}${e.teacherNote?.trim() ? '；' + e.teacherNote.trim().slice(0, 80) : ''}`;
+  });
+  const diffs = rows.filter((x) => x.g).map((x) => x.e.teacherScore! - x.g!.total);
+  const avg = diffs.length ? diffs.reduce((a, b) => a + b, 0) / diffs.length : 0;
+  const trend = diffs.length >= 2 && Math.abs(avg) >= 1 ? `\n平均来看老师比 AI ${avg > 0 ? '宽' : '严'}约 ${Math.abs(avg).toFixed(1)} 分。` : '';
+  return lines.join('\n') + trend;
 }

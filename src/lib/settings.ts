@@ -33,7 +33,10 @@ export interface Settings {
   timeoutMs: number;
   price: Record<string, { inPer1k: number; outPer1k: number }>;
   monthlySoftLimitCNY: number;
+  /** 旧版单一间隔表（已不用，留着兼容旧设置） */
   srsIntervals: number[];
+  /** 两种复习方式各自的间隔（天） */
+  trackIntervals: { 解题: number[]; 背诵: number[] };
   dailyReviewCap: number;
   /** 复习时先回忆「核心一句话」（知识检验） */
   knowledgeCheck: boolean;
@@ -46,6 +49,13 @@ export interface Settings {
 /** 这道错题走轻量流程（语文、英语默认） */
 export function isLight(subject: string, s: Pick<Settings, 'fullLoop'>): boolean {
   return (subject === '语文' || subject === '英语') && !s.fullLoop?.[subject];
+}
+/** 这道题进不进每日复习：轻量科目的题默认不进，除非单独选了「仍加入每日复习」 */
+export function inDailyReview(m: { subject: string; inReview?: boolean; deletedAt?: number }, s: Pick<Settings, 'fullLoop'>): boolean {
+  return !m.deletedAt && (!isLight(m.subject, s) || !!m.inReview);
+}
+export function intervalsFor(s: Pick<Settings, 'trackIntervals'>, track: '解题' | '背诵'): number[] {
+  return s.trackIntervals?.[track]?.length ? s.trackIntervals[track] : track === '背诵' ? [1, 2, 4, 7, 15, 30, 60] : [3, 8, 21, 45, 90];
 }
 
 /**
@@ -132,6 +142,7 @@ export const DEFAULT_SETTINGS: Settings = {
   price: {},
   monthlySoftLimitCNY: 50,
   srsIntervals: [1, 3, 7, 15, 30],
+  trackIntervals: { 解题: [3, 8, 21, 45, 90], 背诵: [1, 2, 4, 7, 15, 30, 60] },
   dailyReviewCap: 20,
   knowledgeCheck: true,
   fullLoop: { 语文: false, 英语: false },

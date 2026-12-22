@@ -1,11 +1,11 @@
 /**
  * @prompt variant
- * @version 2  （v2：排版规则 LAYOUT）
+ * @version 3  （v2：排版规则 LAYOUT；v3：校验换一条验证路径，减少同源错误）
  * @role reasoning
  * 变式题：生成和独立求解是两次调用，求解时看不到生成时的答案（SPEC 4.5、第 11 节）。
  */
 import { BRIEF, JSON_ONLY, LAYOUT } from './common';
-export const VERSION = 2;
+export const VERSION = 3;
 
 export function generate(subject: string): string {
   return `你是高考${subject}命题老师。围绕给出的「核心一句话」考的同一考点、同一方法，出 1 道新题。${BRIEF}
@@ -18,9 +18,13 @@ ${JSON_ONLY}
 {"stem":"","options":[],"answer":"","solution":"","changed":""}`;
 }
 
+/** 校验：刻意换一条和常规解法不同的路径，避免和出题时犯同样的错 */
 export function solve(subject: string): string {
-  return `独立解这道高考${subject}题。${BRIEF}
-answer 只写最简最终答案（选择题只写字母）。
+  return `独立解这道高考${subject}题，并用一条**不同于常规解法**的路径核对：${BRIEF}
+- 可选：结果反向代入题目条件；取特殊值 / 极端情况检验；量纲、单位、符号检查；守恒（质量、电荷、能量）检查；选择题逐项排除。
+- 特别留意临界条件、正负号、配平和"不正确的是"这类设问。
+- 题目条件不足或答案不唯一时 answer 写"题目有误"。
+answer 只写最简最终答案（选择题只写字母）；check 一句话写你用的核对方法和结果。
 ${JSON_ONLY}
-{"answer":""}`;
+{"answer":"","check":""}`;
 }

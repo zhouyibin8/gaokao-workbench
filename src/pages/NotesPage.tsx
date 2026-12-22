@@ -1,0 +1,300 @@
+/**
+ * 知识归纳 Notes（SPEC 8）：生物（按节）、英语、语文。
+ * AI 起草（素材来自课本、错题、单词本、作文批注）→ 自己在编辑器里改（Markdown + 实时预览）→ A4 打印（右侧留手写批注栏，可批量）。
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Badge, Card } from '../components';
+import { draftNote } from '../lib/ai';
+import { db } from '../lib/db';
+import { explainError } from '../lib/llm';
+import { essayMaterial, mistakeMaterial, nodeName, relatedMistakes, vocabMaterial } from '../lib/notes';
+import { uid, useLive } from '../lib/mistakes';
+import { NOTE_CATEGORIES } from '../prompts/notes';
+import type { Mistake, Note, NoteSubject, WebSource } from '../lib/types';
+import { Sources } from '../ui/CoreSentence';
+import { FigMd } from '../ui/QuestionView';
+
+const SUBJECTS: NoteSubject[] = ['生物', '英语', '语文'];
+const CAT_LABEL: Record<string, string> = { 节: '按节' };
+const NOTES_PRINT = 'notesPrint';
+
+function NewNote({ subject, onCreated, onCancel }: { subject: NoteSubject; onCreated: (id: string) => void; onCancel: () => void }) {
+  const cats = NOTE_CATEGORIES[subject];
+  const [category, setCategory] = useState(cats[0]);
+  const [topic, setTopic] = useState('');
+  const mistakes = useLive(() => db.mistakes.where('subject').equals(subject).toArray(), [subject]);
+  const related = useMemo(() => (mistakes ? relatedMistakes(mistakes, subject, topic) : []), [mistakes, subject, topic]);
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+  const chosen = related.filter((m) => !off.has(m.id));
+
+  const material = async () => {
+    const parts: string[] = [];
+    if (chosen.length) parts.push('【相关错题】\n' + mistakeMaterial(chosen));
+    if (subject === '英语') {
+      if (category === '话题词汇') parts.push('【单词本】\n' + vocabMaterial(await db.vocab.toArray(), topic));
+      if (category === '语法专题' || category === '高频错误') parts.push('【作文里的语法错误】\n' + essayMaterial(await db.essays.toArray(), '英语', ['病句', '错别字', '用词']));
+      if (category === '写作素材') parts.push('【作文亮点和升格建议】\n' + essayMaterial(await db.essays.toArray(), '英语', ['亮点', '表达提升']));
+    }
+    if (subject === '语文' && (category === '作文素材' || category === '默写易错字')) parts.push('【作文批注】\n' + essayMaterial(await db.essays.toArray(), '语文', category === '默写易错字' ? ['错别字'] : ['亮点', '表达提升']));
+    return parts.join('\n\n');
+  };
+  const create = async (useAI: boolean) => {
+    const title = topic.trim() || (subject === '生物' ? '未命名小节' : category);
+    setErr('');
+    let markdown = `# ${title}\n\n`;
+    let sources: WebSource[] | undefined;
+    if (useAI) {
+      abort.current = new AbortController();
+      setBusy(subject === '生物' ? '查课本、整理中…' : '整理中…');
+      try {
+        const r = await draftNote(subject, category, title, await material(), { signal: abort.current.signal, onProgress: (n) => setBusy(`AI 起草中…已写 ${n} 字`) });
+        markdown = r.markdown;
+        sources = r.sources.length ? r.sources : undefined;
+      } catch (e) {
+        setErr(explainError(e));
+        setBusy('');
+        return;
+      }
+    }
+    const now = Date.now();
+    const note: Note = { id: uid(), subject, category, title, markdown, status: useAI ? 'AI 草稿' : '已修改', aiMarkdown: useAI ? markdown : undefined, fromMistakes: chosen.map((m) => m.id), createdAt: now, updatedAt: now, sources };
+    await db.notes.put(note);
+    setBusy('');
+    onCreated(note.id);
+  };
+
+  return (
+    <Card title={`新建${subject} Note`}>
+      <div className="row wrap">
+        {cats.length > 1 && (
+          <div className="seg wrap">
+            {cats.map((c) => (
+              <button key={c} className={category === c ? 'on' : ''} onClick={() => setCategory(c)}>
+                {CAT_LABEL[c] || c}
+              </button>
+            ))}
+          </div>
+        )}
+        <input
+          value={topic}
+          onChange={(e) => setTopic(e.target.value)}
+          placeholder={subject === '生物' ? '这一节的名称，如：细胞器之间的分工合作' : subject === '英语' ? '主题，如：环境保护 / 定语从句 / 邀请信' : '主题，如：文言虚词「之」/ 送别诗'}
+          style={{ flex: 1, minWidth: 260 }}
+          aria-label="主题"
+        />
+      </div>
+      <p className="small muted">
+        {subject === '生物' ? '会先查本机课本包（没导入就联网搜人教版课本），要点都带出处。' : '素材来自你的错题、单词本和作文批注，AI 只整理这些，不编。'}
+        {related.length ? ` 找到 ${related.length} 道相关错题，不相关的取消勾选：` : topic.trim() ? ' 没找到相关错题。' : ''}
+      </p>
+      {related.length > 0 && (
+        <ul className="plain note-mistakes">
+          {related.map((m: Mistake) => (
+            <li key={m.id}>
+              <label className="check">
+                <input type="checkbox" checked={!off.has(m.id)} onChange={(e) => setOff((s) => { const n = new Set(s); if (e.target.checked) n.delete(m.id); else n.add(m.id); return n; })} />
+                <span className="small">
+                  {(m.core?.text || m.stem.markdown).replace(/\s+/g, ' ').slice(0, 60)} <span className="muted">{nodeName(m).split(' › ').slice(-1)[0]}</span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      {err && <p className="err">{err}</p>}
+      <div className="row wrap">
+        <button className="primary" disabled={!!busy || !topic.trim()} onClick={() => create(true)}>
+          {busy || 'AI 起草'}
+        </button>
+        <button disabled={!!busy} onClick={() => create(false)}>
+          空白新建
+        </button>
+        <button className="ghost" onClick={() => (abort.current?.abort(), onCancel())}>
+          取消
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) {
+  const note = useLive(() => db.notes.get(id).then((n) => n ?? null), [id]);
+  const [text, setText] = useState<string | null>(null);
+  const [view, setView] = useState<'split' | 'edit' | 'preview'>('split');
+  const saveT = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    if (note && text === null) setText(note.markdown);
+  }, [note, text]);
+  if (note === undefined) return <p className="muted">加载中…</p>;
+  if (!note) return <p>这篇 Note 不存在。</p>;
+  const md = text ?? note.markdown;
+  const onChange = (v: string) => {
+    setText(v);
+    clearTimeout(saveT.current);
+    saveT.current = setTimeout(() => {
+      const title = v.match(/^#\s+(.+)$/m)?.[1]?.trim() || note.title;
+      db.notes.update(note.id, { markdown: v, title, status: note.aiMarkdown && v === note.aiMarkdown ? 'AI 草稿' : '已修改', updatedAt: Date.now() });
+    }, 500);
+  };
+  return (
+    <div className="page note-page">
+      <div className="row wrap no-print" style={{ justifyContent: 'space-between' }}>
+        <h1>
+          {note.title} <Badge tone={note.status === 'AI 草稿' ? 'warn' : 'ok'}>{note.status}</Badge>
+        </h1>
+        <div className="row wrap">
+          <div className="seg">
+            {(['split', 'edit', 'preview'] as const).map((v) => (
+              <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
+                {{ split: '分栏', edit: '编辑', preview: '预览' }[v]}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => window.print()}>打印</button>
+          <button className="ghost" onClick={() => go('notes')}>
+            返回
+          </button>
+        </div>
+      </div>
+      <p className="muted small no-print">
+        {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，| 表格 |，$公式$。AI 草稿改过以后标「已修改」。
+      </p>
+      <div className={`note-edit ${view}`}>
+        {view !== 'preview' && <textarea className="note-src no-print" value={md} onChange={(e) => onChange(e.target.value)} aria-label="Markdown 原文" spellCheck={false} />}
+        {view !== 'edit' && (
+          <article className="note-print">
+            <FigMd text={md} />
+          </article>
+        )}
+      </div>
+      <div className="no-print">
+        <Sources sources={note.sources} />
+        <button
+          className="ghost danger"
+          onClick={async () => {
+            if (confirm(`删除「${note.title}」？`)) {
+              await db.notes.delete(note.id);
+              go('notes');
+            }
+          }}
+        >
+          删除这篇
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 批量打印：sessionStorage 里的 id，一篇一页，右侧手写批注栏 */
+export function NotesPrint({ go }: { go: (r: string) => void }) {
+  const ids: string[] = JSON.parse(sessionStorage.getItem(NOTES_PRINT) || '[]');
+  const notes = useLive(async () => (await db.notes.bulkGet(ids)).filter((n): n is Note => !!n), [ids.join(',')]);
+  if (!notes) return <p className="muted">加载中…</p>;
+  return (
+    <div className="page">
+      <div className="row no-print" style={{ justifyContent: 'space-between' }}>
+        <h1>打印 {notes.length} 篇 Notes</h1>
+        <div className="row">
+          <button onClick={() => go('notes')}>返回</button>
+          <button className="primary" onClick={() => window.print()}>
+            打印 / 存 PDF
+          </button>
+        </div>
+      </div>
+      {notes.map((n) => (
+        <article key={n.id} className="note-print note-sheet">
+          <FigMd text={n.markdown} />
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export default function NotesPage({ go }: { go: (r: string) => void }) {
+  const [subject, setSubject] = useState<NoteSubject>(() => (sessionStorage.getItem('notesSubject') as NoteSubject) || '生物');
+  const [cat, setCat] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const notes = useLive(() => db.notes.where('subject').equals(subject).toArray(), [subject]);
+  const list = (notes || []).filter((n) => !cat || n.category === cat).sort((a, b) => b.updatedAt - a.updatedAt);
+  const cats = NOTE_CATEGORIES[subject];
+  return (
+    <div className="page">
+      <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+        <h1>Notes · 知识归纳</h1>
+        <div className="row">
+          {pick.size > 0 && (
+            <button
+              onClick={() => {
+                sessionStorage.setItem(NOTES_PRINT, JSON.stringify(list.filter((n) => pick.has(n.id)).map((n) => n.id)));
+                go('notes-print');
+              }}
+            >
+              🖨 打印所选（{pick.size}）
+            </button>
+          )}
+          <button className="primary" onClick={() => setCreating(true)}>
+            ＋ 新建
+          </button>
+        </div>
+      </div>
+      <div className="row wrap">
+        <div className="seg">
+          {SUBJECTS.map((s) => (
+            <button
+              key={s}
+              className={subject === s ? 'on' : ''}
+              onClick={() => {
+                setSubject(s);
+                setCat('');
+                setPick(new Set());
+                setCreating(false);
+                sessionStorage.setItem('notesSubject', s);
+              }}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+        {cats.length > 1 && (
+          <select value={cat} onChange={(e) => setCat(e.target.value)} style={{ width: 'auto' }} aria-label="分类">
+            <option value="">全部分类</option>
+            {cats.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        )}
+      </div>
+      {creating && <NewNote key={subject} subject={subject} onCreated={(id) => go(`note/${id}`)} onCancel={() => setCreating(false)} />}
+      {notes && !list.length && !creating && <p className="muted">还没有{subject} Notes。点「＋ 新建」，AI 会用你的错题{subject === '生物' ? '和课本原文' : subject === '英语' ? '、单词本和作文批注' : '和作文批注'}起草一篇，你再改。</p>}
+      {list.length > 0 && (
+        <div className="row small" style={{ marginTop: 8 }}>
+          <label className="check">
+            <input type="checkbox" checked={pick.size === list.length} onChange={(e) => setPick(e.target.checked ? new Set(list.map((n) => n.id)) : new Set())} /> 全选（批量打印）
+          </label>
+        </div>
+      )}
+      <ul className="mlist">
+        {list.map((n) => (
+          <li key={n.id} className="picking">
+            <input type="checkbox" className="pick" aria-label={`选 ${n.title}`} checked={pick.has(n.id)} onChange={(e) => setPick((s) => { const x = new Set(s); if (e.target.checked) x.add(n.id); else x.delete(n.id); return x; })} />
+            <button className="ghost mrow" onClick={() => go(`note/${n.id}`)}>
+              <div className="row wrap small">
+                <b>{n.title}</b>
+                <Badge tone={n.status === 'AI 草稿' ? 'warn' : 'ok'}>{n.status}</Badge>
+                <span className="muted">
+                  {CAT_LABEL[n.category] || n.category} · {new Date(n.updatedAt).toLocaleDateString()}
+                </span>
+              </div>
+              <div className="mrow-stem">{n.markdown.replace(/^#.*$/m, '').replace(/[#*|>`$-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}</div>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

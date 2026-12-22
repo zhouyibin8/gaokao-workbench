@@ -20,17 +20,17 @@ describe('掌握度状态机', () => {
     expect(s.status).toBe('巩固中');
     expect(s.srs.nextReviewAt).toBe(dayStart(T0, 1));
   });
-  it('连续对 2 次 → 待变式验证 → 变式对 → 已掌握（60 天抽查）', () => {
+  it('连续对 2 次（相隔 ≥ 7 天）→ 待变式验证 → 变式对 → 已掌握（60 天抽查）', () => {
     let s = afterReflection(T0, IV);
     s = applyReview(s, '原题', true, T0 + DAY, IV);
     expect(s.status).toBe('巩固中');
     expect(s.srs.nextReviewAt).toBe(dayStart(T0 + DAY, 3));
-    s = applyReview(s, '原题', true, T0 + 4 * DAY, IV);
+    s = applyReview(s, '原题', true, T0 + 8 * DAY, IV);
     expect(s.status).toBe('待变式验证');
     expect(reviewKindFor({ status: s.status, variants: [], variantSkipped: false })).toBe('变式');
-    s = applyReview(s, '变式', true, T0 + 11 * DAY, IV);
+    s = applyReview(s, '变式', true, T0 + 15 * DAY, IV);
     expect(s.status).toBe('已掌握');
-    expect(s.srs.nextReviewAt).toBe(dayStart(T0 + 11 * DAY, 60));
+    expect(s.srs.nextReviewAt).toBe(dayStart(T0 + 15 * DAY, 60));
     expect(reviewKindFor({ status: s.status, variants: [] })).toBe('抽查');
   });
   it('任何一次做错 → 巩固中，从第 1 档重来', () => {

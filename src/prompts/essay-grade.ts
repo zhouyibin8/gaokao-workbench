@@ -1,12 +1,12 @@
 /**
  * @prompt essay-grade
- * @version 1
+ * @version 2  （v2：老师打分偏好作为校准上下文）
  * @role writing
  * 作文逐句批改 + 评分（SPEC 7.3、7.4）。前端已经切好句并编号；字数和扣分由前端算。
  */
 import { BRIEF, JSON_ONLY } from './common';
 import rubrics from '../../data/essay-rubrics.json';
-export const VERSION = 1;
+export const VERSION = 2;
 
 type Task = '语文作文' | '应用文' | '读后续写';
 interface Dim {
@@ -51,6 +51,7 @@ ${JSON_ONLY}
 {"annotations":[{"i":0,"type":"病句","grammar":"时态","original":"","suggestion":"","comment":""}],"score":0,"band":"","overall":"","upgrades":["","",""],"best":{"i":0,"why":""}}`;
 }
 
-export function user(promptText: string, title: string, numbered: string): string {
-  return `【题目】\n${promptText.trim() || '（无）'}\n【标题】${title.trim() || '（无标题）'}\n【正文（已编号）】\n${numbered}`;
+export function user(promptText: string, title: string, numbered: string, teacher = ''): string {
+  const t = teacher.trim() ? `【这位老师的打分偏好（近几篇，老师分数和 AI 估分的差、AI 没看准的地方）】\n${teacher.trim()}\n参考这些偏好校准评分和批注重点，但仍按评分标准，不照搬。\n` : '';
+  return `${t}【题目】\n${promptText.trim() || '（无）'}\n【标题】${title.trim() || '（无标题）'}\n【正文（已编号）】\n${numbered}`;
 }

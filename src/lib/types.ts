@@ -32,6 +32,8 @@ export interface CoreSentence {
   /** 生物：课本出处，如【必修1 第3章第2节】 */
   citation?: string;
   sources?: WebSource[];
+  /** 计算大题：可选的「关键第一步」 */
+  keyStep?: string;
   status: '待确认' | '已确认';
   confirmedAt?: number;
 }
@@ -70,9 +72,18 @@ export interface Variant {
 export interface Review {
   at: number;
   kind: ReviewKind;
+  /** 看答案前的把握度：会 = 有把握，半会 = 不太确定，不会 */
   selfRating?: SelfRating;
   correct: boolean;
   seconds?: number;
+  /** 复习方式（解题 / 背诵） */
+  track?: '解题' | '背诵';
+  /** 重做过程照片（images 表 id） */
+  workImage?: string;
+  /** 看答案前回忆的核心一句话 */
+  recall?: string;
+  /** AI 判卷的意见 */
+  aiCheck?: { correct: boolean; comment: string };
 }
 
 export interface Mistake {
@@ -106,6 +117,14 @@ export interface Mistake {
   touched?: ('outcome' | 'type' | 'nodes' | 'difficulty' | 'mine')[];
   /** 变式题多次校验不一致，暂不出变式 */
   variantSkipped?: boolean;
+  /** 复习方式；不填按科目和错因推断（srs.defaultTrack） */
+  track?: '解题' | '背诵';
+  /** 语文 / 英语轻量模式下，这道题仍加入每日复习（按背诵方式，不出变式） */
+  inReview?: boolean;
+  /** 学生标记「题目疑有误」的变式题（题干开头） */
+  variantFlags?: string[];
+  /** 回收站：删除时间（30 天后彻底删除） */
+  deletedAt?: number;
 }
 
 export interface StoredImage {
@@ -227,6 +246,72 @@ export interface Essay {
   task: EssayTask;
   drafts: EssayDraft[];
   teacherScore?: number;
+  /** 老师扣分 / 加分但 AI 没看准的地方（一两句，用来校准以后的批改） */
+  teacherNote?: string;
   createdAt: number;
   updatedAt: number;
+}
+
+// ---------------- Phase 3：考试、笔记、报告 ----------------
+export const EXAM_KINDS = ['周测', '月考', '联考', '期中', '期末', '模考', '其他'] as const;
+export type ExamKind = (typeof EXAM_KINDS)[number];
+export const EXAM_SUBJECTS = ['语文', '数学', '英语', '物理', '化学', '生物'] as const;
+export type ExamSubject = (typeof EXAM_SUBJECTS)[number];
+export interface ExamScore {
+  score: number;
+  full: number;
+  /** 赋分（化学、生物等再选科目，可选） */
+  assigned?: number;
+  classRank?: number;
+  gradeRank?: number;
+}
+export interface Exam {
+  id: string;
+  name: string;
+  /** YYYY-MM-DD */
+  date: string;
+  kind: ExamKind;
+  scores: Partial<Record<ExamSubject, ExamScore>>;
+  /** 总分：不填就按各科（有赋分用赋分）加起来 */
+  total?: number;
+  totalFull?: number;
+  classRank?: number;
+  gradeRank?: number;
+  classSize?: number;
+  gradeSize?: number;
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type NoteSubject = '生物' | '英语' | '语文';
+export interface Note {
+  id: string;
+  subject: NoteSubject;
+  /** 生物：节；英语：话题词汇 / 语法专题 / 写作素材 / 高频错误；语文：文言 / 古诗鉴赏 / 默写易错字 / 作文素材 / 语言文字运用 */
+  category: string;
+  title: string;
+  markdown: string;
+  /** AI 草稿 → 学生改过后变成「已修改」 */
+  status: 'AI 草稿' | '已修改';
+  aiMarkdown?: string;
+  /** 生成时用到的错题 id */
+  fromMistakes?: string[];
+  /** 生物：课本 / 联网来源 */
+  sources?: WebSource[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ReportRow {
+  /** '日报:2026-12-22' / '周报:2026-12-21'（周一） */
+  key: string;
+  kind: '日报' | '周报';
+  markdown: string;
+  advice?: string;
+  createdAt: number;
+  /** 上传到私有仓库（发邮件）的时间 */
+  uploadedAt?: number;
+  /** 学生看过 */
+  seenAt?: number;
 }

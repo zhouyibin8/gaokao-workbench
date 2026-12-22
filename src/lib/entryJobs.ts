@@ -100,9 +100,9 @@ export function toDiagnosis(x: Mistake, out: DiagnosisOut, sources: WebSource[],
   };
 }
 
-export function withCore(x: Mistake, core: string, sources: WebSource[]): Mistake['core'] {
+export function withCore(x: Mistake, core: string, sources: WebSource[], keyStep?: string): Mistake['core'] {
   if (x.core?.status === '已确认' || !core) return x.core;
-  return { text: core, aiText: core, sources: x.subject === '生物' ? sources : undefined, status: '待确认' };
+  return { text: core, aiText: core, keyStep, sources: x.subject === '生物' ? sources : undefined, status: '待确认' };
 }
 
 /** 开始录题诊断。m 是当时的草稿（题干、解答已经转写好） */
@@ -127,7 +127,7 @@ export function startEntryDiagnosis(m: Mistake) {
           myChoice: !t.has('mine') && !x.myChoice?.length && x.stem.options?.length && out.mine.length ? out.mine.filter((l) => l.charCodeAt(0) - 65 < x.stem.options!.length) : x.myChoice,
           diagnosis: toDiagnosis(x, out, sources, { atEntry: true, aiAnswer: out.answer || undefined }),
           hintLevelViewed: 0,
-          core: withCore(x, out.core, sources),
+          core: withCore(x, out.core, sources, out.keyStep),
         };
       });
     } catch (e) {

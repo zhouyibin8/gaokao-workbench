@@ -61,9 +61,31 @@ export async function deleteMistake(id: string): Promise<void> {
   });
 }
 
+// ---------------- 回收站（30 天） ----------------
+export const TRASH_DAYS = 30;
+/** 软删除：放进回收站，30 天内可以恢复 */
+export async function softDeleteMistake(id: string): Promise<void> {
+  await db.mistakes.update(id, { deletedAt: Date.now() });
+}
+export async function restoreMistake(id: string): Promise<void> {
+  const m = await db.mistakes.get(id);
+  if (!m) return;
+  const { deletedAt: _d, ...rest } = m;
+  void _d;
+  await db.mistakes.put(rest as Mistake);
+}
+/** 彻底删除回收站里超过 30 天的题（打开应用时调用） */
+export async function purgeTrash(now = Date.now()): Promise<number> {
+  const old = (await db.mistakes.toArray()).filter((m) => m.deletedAt && now - m.deletedAt > TRASH_DAYS * 24 * 3600 * 1000);
+  for (const m of old) await deleteMistake(m.id);
+  return old.length;
+}
+/** 没删除的错题 */
+export const alive = <T extends { deletedAt?: number }>(m: T) => !m.deletedAt;
+
 /** 删掉录题草稿里没用上的图片 */
 export async function pruneImages(m: Mistake): Promise<void> {
-  const used = new Set([...m.images.photos, ...(m.images.originals || []), ...m.images.figures, m.images.stem, m.images.mine, m.images.key].filter(Boolean) as string[]);
+  const used = new Set([...m.images.photos, ...(m.images.originals || []), ...m.images.figures, m.images.stem, m.images.mine, m.images.key, ...(m.reviews || []).map((r) => r.workImage)].filter(Boolean) as string[]);
   const all = await db.images.where('mistakeId').equals(m.id).primaryKeys();
   const unused = all.filter((k) => !used.has(k));
   if (unused.length) await db.images.bulkDelete(unused);

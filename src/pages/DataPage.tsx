@@ -81,7 +81,7 @@ export default function DataPage() {
   const examMode = async () => {
     if (!confirm('考前模式：把所有已复盘的题（包括已掌握的）都排到今天复习？')) return;
     const all = await db.mistakes.toArray();
-    await db.mistakes.bulkPut(all.map((m) => pullAllForward(m, Date.now())));
+    await db.mistakes.bulkPut(all.map((m) => (m.deletedAt ? m : pullAllForward(m, Date.now()))));
     setMsg('已把所有题排到今天，可以去「今日」开始复习（每天仍有上限，超出的顺延）。');
   };
 

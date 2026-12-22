@@ -40,6 +40,12 @@ function reply(body) {
     const words = String(user).split(',').map((w) => w.trim()).filter(Boolean);
     return JSON.stringify({ topics: Object.fromEntries(words.map((w, i) => [w, i % 2 ? '学校与学习' : '旅行与交通'])) });
   }
+  if (sys.includes('图片是学生重做')) return JSON.stringify({ correct: false, comment: '第二步把 sinθ 写成了 cosθ' });
+  if (sys.includes('知识笔记')) {
+    if (sys.includes('生物')) return '# 分泌蛋白的合成和运输\n\n## 课本要点\n\n- 分泌蛋白先在内质网加工，再到高尔基体【必修1 第52页】\n\n## 易混概念对比\n\n| 细胞器 | 作用 |\n|---|---|\n| 内质网 | 加工 |\n| 高尔基体 | 再加工、分类 |';
+    return '# 定语从句\n\n## 规则要点\n\n- 先行词是物用 which / that\n\n## 我的错句 → 改正\n\n| 我写的 | 改正 |\n|---|---|\n| the book who | the book which |';
+  }
+  if (sys.includes('学习教练')) return '1. 物理「受力分析」错因最多：每天做 2 道斜面题并画受力图。\n2. 把到期的复习做完。\n3. 数学每周重做 3 道错题。';
   if (sys.includes('阅卷老师')) {
     const lines = String(user).split('\n').map((l) => /^\[(\d+)\] (.*)$/.exec(l)).filter(Boolean).map((m) => ({ i: Number(m[1]), t: m[2] }));
     const find = (frag) => lines.find((l) => l.t.includes(frag));
@@ -96,7 +102,7 @@ function reply(body) {
       core: local ? '分泌蛋白先到内质网加工，再到高尔基体【必修1 第52页】' : bio ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】' : '光滑斜面上 a = g sinθ，先分解重力再列牛二',
     });
   }
-  if (sys.includes('一句最核心的话')) return JSON.stringify({ core: '斜面问题先沿斜面、垂直斜面分解重力' });
+  if (sys.includes('一句最核心的话')) return JSON.stringify(sys.includes('遇到【题目特征】') ? { core: '遇到斜面上的物块，先沿斜面和垂直斜面分解重力，别漏摩擦力方向', key_step: '先写 mg sinθ − f = ma' } : { core: '斜面问题先沿斜面、垂直斜面分解重力' });
   if (sys.includes('命题老师')) {
     globalThis.__variantN = (globalThis.__variantN || 0) + 1;
     return JSON.stringify({ stem: '光滑斜面倾角 $37^\\circ$，$g=10$，物体下滑加速度为（　）', options: ['$4$', '$6$', '$8$', '$10$'], answer: 'B', solution: '$a=g\\sin37^\\circ=6$', changed: '改了倾角' });

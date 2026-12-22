@@ -116,3 +116,31 @@ export function toCSV(t: TbVocab, words: TbWord[]): string {
     ]);
   return '\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\n');
 }
+
+/**
+ * 课本高频词里默认隐藏的「没有意义的词」：冠词、代词、介词、连词、助动词、数词、缩写残片等。
+ * 大部分本来就是初中词，这里补上初中词表里没有的残片（'s 拆出来的 s、ll、ve…）。数据本身不删。
+ */
+export const FUNCTION_WORDS = new Set(
+  (
+    'a an the this that these those i me my mine you your yours he him his she her hers it its we us our ours they them their theirs ' +
+    'myself yourself himself herself itself ourselves themselves one ones who whom whose which what where when why how ' +
+    'and or but nor so yet if then than because as while though although unless until since whether ' +
+    'of in on at to for from by with about into onto over under up down out off through after before between among against during without within ' +
+    'be am is are was were been being do does did done have has had having will would shall should can could may might must ' +
+    'not no yes very too also just only there here all any some each every both either neither such own same other another more most much many ' +
+    's t ll ve re d m o n x mr mrs ms dr st etc ok oh eh ah um ' +
+    'zero one two three four five six seven eight nine ten first second third ' +
+    // 课本里的语法术语和练习指令（Ex. / tick / blank…），不是要背的词
+    'verb verb-ing verb-ed noun adjective adverb adverbial pronoun preposition conjunction clause phrase tense passive infinitive ' +
+    'predicative attributive participle gerund structure base tip tips blank underline tick bracket workbook section para ex sb sth etc eg ie vs ing ed'
+  ).split(/\s+/),
+);
+/**
+ * 默认隐藏的「非词」：既不在课标词表、也不在任何版本书后单词表里的词元——
+ * 多半是人名地名（Beijing、John）或词形还原的残片（thinke、playe），对背单词没有用。
+ */
+export function isNoiseWord(_w: string, inWordList: boolean, inCurriculum: boolean): boolean {
+  return !inWordList && !inCurriculum;
+}
+export const TB_HIDDEN_KEY = 'tbHiddenWords';

@@ -5,7 +5,7 @@ import { chat, LlmError, type ChatMessage, type ContentPart, type WebSourceRef }
 import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
-import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -20,6 +20,8 @@ import * as PT from '../prompts/tag';
 import * as PD from '../prompts/diagnose';
 import * as PC from '../prompts/core';
 import * as PV from '../prompts/variant';
+import * as PR from '../prompts/review-check';
+import * as PN from '../prompts/notes';
 import * as PE from '../prompts/vision-essay';
 import * as PG from '../prompts/essay-grade';
 
@@ -65,6 +67,26 @@ export async function callJSON<T>(o: CallOpts, validate: (j: unknown) => T): Pro
     }
   }
   throw new LlmError('parse', `模型输出格式不对：${lastErr}`);
+}
+
+/** 纯文本 / Markdown 输出（Notes、周报建议） */
+export async function callText(o: CallOpts): Promise<{ value: string; sources: WebSource[] }> {
+  const r = await chat({
+    role: o.role,
+    purpose: o.purpose,
+    messages: [
+      { role: 'system', content: o.system },
+      { role: 'user', content: o.user },
+    ],
+    timeoutMs: o.timeoutMs,
+    signal: o.signal,
+    webSearch: o.webSearch,
+    extra: o.webSearch ? SEARCH_EXTRA : undefined,
+    onDelta: (t) => o.onProgress?.(t.length),
+  });
+  const value = r.text.replace(/^```(?:markdown|md)?\s*\n/, '').replace(/\n```\s*$/, '').trim();
+  if (!value) throw new LlmError('parse', '模型没有输出内容');
+  return { value, sources: mergeSources(r.citations, r.searched) };
 }
 
 /** 先放回答真正引用的网页，再补几条搜到的 */
@@ -229,15 +251,15 @@ export async function diagnoseAtEntry(
   };
 }
 
-export async function redraftCore(m: Mistake, signal?: AbortSignal): Promise<{ text: string; sources: WebSource[] }> {
+export async function redraftCore(m: Mistake, signal?: AbortSignal): Promise<{ text: string; keyStep?: string; sources: WebSource[] }> {
   const user = [`【题目】\n${stemText(m)}`, `【答案】\n${answerKeyText(m)}`, m.diagnosis ? `【解析】\n${m.diagnosis.fullSolution}` : ''].join('\n');
   const bio = m.subject === '生物';
   const ex = await bioContext(m);
   const { value, sources } = await callJSON(
     { role: 'fast', purpose: ex ? '核心一句话（课本）' : bio ? '核心一句话（联网）' : '核心一句话', system: PC.system(m.subject, !!ex), user: withExcerpts(user, ex), webSearch: bio && !ex, timeoutMs: 120000, signal },
-    vCore,
+    vCoreFull,
   );
-  return { text: value, sources: mergeSrc(ex, sources) };
+  return { text: value.core, keyStep: value.keyStep, sources: mergeSrc(ex, sources) };
 }
 
 /**
@@ -269,6 +291,26 @@ export async function makeVariant(
   return null;
 }
 
+/** 复习「AI 判卷」：重做过程照片 + 标准答案 → 是否全对 */
+export async function checkRedo(m: Mistake, work: Blob, variant?: Variant, signal?: AbortSignal) {
+  const q = variant ? variant.stem + (variant.options?.length ? '\n' + variant.options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join('\n') : '') : stemText(m);
+  const key = variant ? `${variant.answer}\n${variant.solution}` : answerKeyText(m);
+  return (
+    await callJSON(
+      { role: 'vision', purpose: '复习·AI 判卷', system: PR.system(m.subject), user: [await img(work), { type: 'text', text: `【题目】\n${q}\n【标准答案】\n${key}` }], timeoutMs: 120000, signal },
+      vReviewCheck,
+    )
+  ).value;
+}
+
+/** Notes 起草：素材由 lib/notes.ts 整理；生物先查本机课本，没有课本包就联网 */
+export async function draftNote(sub: '生物' | '英语' | '语文', category: string, topic: string, material: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {}) {
+  const ex = sub === '生物' ? await bioExcerpts(topic, 8) : null;
+  const user = withExcerpts(`【主题】${topic}\n【素材】\n${material.trim() || '（无）'}`, ex);
+  const { value, sources } = await callText({ role: 'writing', purpose: `Notes·${sub}·${category}`, system: PN.system(sub, category, !!ex), user, webSearch: sub === '生物' && !ex, timeoutMs: 240000, ...opts });
+  return { markdown: value, sources: mergeSrc(ex, sources) };
+}
+
 // ---------------- Phase 2：作文 ----------------
 /** 手写作文转写（原样，不纠错）。几页图按顺序一次发 */
 export async function transcribeEssay(pages: Blob[], subject: '语文' | '英语', signal?: AbortSignal) {
@@ -283,10 +325,10 @@ export async function transcribeEssay(pages: Blob[], subject: '语文' | '英语
   ).value;
 }
 
-export async function gradeEssay(task: '语文作文' | '应用文' | '读后续写', promptText: string, title: string, numberedText: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {}) {
+export async function gradeEssay(task: '语文作文' | '应用文' | '读后续写', promptText: string, title: string, numberedText: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void; teacher?: string } = {}) {
   return (
     await callJSON(
-      { role: 'writing', purpose: `作文·批改（${task}）`, system: PG.system(task), user: PG.user(promptText, title, numberedText), timeoutMs: 240000, ...opts },
+      { role: 'writing', purpose: `作文·批改（${task}）`, system: PG.system(task), user: PG.user(promptText, title, numberedText, opts.teacher), timeoutMs: 240000, signal: opts.signal, onProgress: opts.onProgress },
       (j) => vEssayGrade(j, task !== '语文作文'),
     )
   ).value;

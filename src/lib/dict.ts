@@ -14,7 +14,7 @@ import * as PT from '../prompts/vocab-topic';
 
 // ---------------- 课标级别（本地表，懒加载） ----------------
 let levelMap: Map<string, VocabLevel> | null = null;
-async function levels(): Promise<Map<string, VocabLevel>> {
+export async function levels(): Promise<Map<string, VocabLevel>> {
   if (levelMap) return levelMap;
   const data = (await import('../../data/vocab/curriculum-levels.json')).default as Record<string, string>;
   const m = new Map<string, VocabLevel>();

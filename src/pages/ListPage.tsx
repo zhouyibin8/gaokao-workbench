@@ -1,12 +1,14 @@
-/** 错题列表与筛选（SPEC 4.7）。组卷打印在 Phase 3。 */
+/** 错题列表与筛选（SPEC 4.7）、高频错因聚集、组卷打印、回收站入口。 */
 import { useMemo, useState } from 'react';
 import { Badge } from '../components';
 import { db } from '../lib/db';
 import { CAUSE_GROUPS, causeName } from '../lib/causes';
-import { useLive } from '../lib/mistakes';
+import { alive, useLive } from '../lib/mistakes';
 import { MISTAKE_SUBJECTS, OUTCOMES, SOURCE_KINDS, STATUSES, type Mistake } from '../lib/types';
 import { nodePath } from '../ui/NodePicker';
 import { STATUS_TONE } from './MistakePage';
+import CauseClusters from '../ui/CauseClusters';
+import { setPrintIds } from './PrintPage';
 
 const PAGE = 50;
 
@@ -63,9 +65,12 @@ function Sel({ value, onChange, label, items }: { value: string; onChange: (v: s
 const opts = (xs: readonly string[]) => xs.map((x) => ({ v: x, t: x }));
 
 export default function ListPage({ go }: { go: (r: string) => void }) {
-  const all = useLive(() => db.mistakes.orderBy('createdAt').reverse().toArray(), []);
+  const all = useLive(() => db.mistakes.orderBy('createdAt').reverse().filter(alive).toArray(), []);
   const [f, setF] = useState<Filter>(() => ({ ...EMPTY, ...JSON.parse(sessionStorage.getItem('listFilter') || '{}') }));
   const [n, setN] = useState(PAGE);
+  const [pick, setPick] = useState<Set<string> | null>(null);
+  const [showClusters, setShowClusters] = useState(() => localStorage.getItem('showClusters') !== '0');
+  const trashN = useLive(() => db.mistakes.filter((m) => !!m.deletedAt).count(), []);
   const set = (p: Partial<Filter>) => {
     const next = { ...f, ...p };
     setF(next);
@@ -80,10 +85,51 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
         <h1>
           错题库 <span className="muted small">{list.length} / {all.length}</span>
         </h1>
-        <button className="primary" onClick={() => go('add')}>
-          ＋ 录题
-        </button>
+        <div className="row wrap">
+          {pick ? (
+            <>
+              <button onClick={() => setPick(new Set(list.map((m) => m.id)))}>全选当前 {list.length} 题</button>
+              <button
+                className="primary"
+                disabled={!pick.size}
+                onClick={() => {
+                  setPrintIds(list.filter((m) => pick.has(m.id)).map((m) => m.id));
+                  go('print');
+                }}
+              >
+                打印所选（{pick.size}）
+              </button>
+              <button className="ghost" onClick={() => setPick(null)}>
+                取消
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => setPick(new Set())}>🖨 组卷</button>
+              <button className="ghost" onClick={() => go('trash')}>
+                🗑 回收站{trashN ? `（${trashN}）` : ''}
+              </button>
+              <button className="primary" onClick={() => go('add')}>
+                ＋ 录题
+              </button>
+            </>
+          )}
+        </div>
       </div>
+      <details
+        className="card clusters-card"
+        open={showClusters}
+        onToggle={(e) => {
+          const o = (e.target as HTMLDetailsElement).open;
+          setShowClusters(o);
+          localStorage.setItem('showClusters', o ? '1' : '0');
+        }}
+      >
+        <summary>
+          <b>高频错因</b> <span className="muted small">近 30 天每科最常见的 3 个错因，点错因筛选，点题目打开</span>
+        </summary>
+        <CauseClusters all={all} go={go} onCause={(code, subject) => set({ cause: code, subject })} />
+      </details>
       <div className="filters row wrap">
         <input placeholder="搜索题干、核心句、课名…" value={f.q} onChange={(e) => set({ q: e.target.value })} style={{ flex: 1, minWidth: 200 }} />
         <Sel label="全部科目" value={f.subject} onChange={(v) => set({ subject: v })} items={opts(MISTAKE_SUBJECTS)} />
@@ -102,8 +148,22 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
       {list.length === 0 && <p className="muted">{all.length ? '没有符合条件的错题。' : '还没有错题，点「＋ 录题」开始。'}</p>}
       <ul className="mlist">
         {list.slice(0, n).map((m) => (
-          <li key={m.id}>
-            <button className="ghost mrow" onClick={() => go(`m/${m.id}`)}>
+          <li key={m.id} className={pick ? 'picking' : ''}>
+            {pick && (
+              <input
+                type="checkbox"
+                className="pick"
+                aria-label="选这题"
+                checked={pick.has(m.id)}
+                onChange={(e) => {
+                  const s2 = new Set(pick);
+                  if (e.target.checked) s2.add(m.id);
+                  else s2.delete(m.id);
+                  setPick(s2);
+                }}
+              />
+            )}
+            <button className="ghost mrow" onClick={() => (pick ? setPick((p) => { const s2 = new Set(p); if (s2.has(m.id)) s2.delete(m.id); else s2.add(m.id); return s2; }) : go(`m/${m.id}`))}>
               <div className="row wrap small">
                 <b>{m.subject}</b>
                 <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>

@@ -7,9 +7,10 @@ import { Badge } from '../components';
 import { db } from '../lib/db';
 import { parseCitations } from '../lib/citation';
 import { CURRICULA, pathOf } from '../lib/curriculum';
-import { useLive } from '../lib/mistakes';
+import { alive, useLive } from '../lib/mistakes';
 import { MISTAKE_SUBJECTS, type Mistake } from '../lib/types';
 import { FigMd } from '../ui/QuestionView';
+import CauseClusters from '../ui/CauseClusters';
 
 function chapterOf(m: Mistake): string {
   const nodes = CURRICULA.find((c) => c.subject === m.subject)?.nodes || [];
@@ -20,7 +21,7 @@ function chapterOf(m: Mistake): string {
 }
 
 export default function KnowledgePage({ go }: { go: (r: string) => void }) {
-  const all = useLive(() => db.mistakes.toArray(), []);
+  const all = useLive(() => db.mistakes.filter(alive).toArray(), []);
   const [picked, setSubject] = useState<string>();
   // 默认显示最近更新过核心句的科目
   const subject = picked || [...(all || [])].filter((m) => m.core).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.subject || MISTAKE_SUBJECTS[0];
@@ -60,6 +61,12 @@ export default function KnowledgePage({ go }: { go: (r: string) => void }) {
           </button>
         </div>
       </div>
+      <details className="card clusters-card no-print">
+        <summary>
+          <b>{subject} · 高频错因</b> <span className="muted small">近 30 天占比最高的 3 个错因和代表题</span>
+        </summary>
+        <CauseClusters all={all.filter((m) => m.subject === subject)} go={go} onCause={(code) => (sessionStorage.setItem('listFilter', JSON.stringify({ subject, cause: code })), go('list'))} />
+      </details>
       <h2 className="print-only">{subject} · 核心一句话</h2>
       {groups.length === 0 && <p className="muted">还没有内容。</p>}
       {groups.map(([ch, ms]) => (
@@ -72,6 +79,7 @@ export default function KnowledgePage({ go }: { go: (r: string) => void }) {
                 <li key={m.id}>
                   <button className="ghost krow" onClick={() => go(`m/${m.id}`)}>
                     <FigMd text={m.core!.text} inline />
+                    {m.core!.keyStep && <span className="small key-step"> · 第一步：{m.core!.keyStep}</span>}
                     <span className="no-print">
                       {m.core!.status !== '已确认' && <Badge tone="warn">待确认</Badge>}
                       {m.subject === '生物' && m.core!.status === '已确认' && <Badge tone="ok">已对照课本</Badge>}

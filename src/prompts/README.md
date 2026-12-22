@@ -40,3 +40,18 @@ Phase 2 新增：
 |---|---|
 | bio-rules.ts v3 | 新增 `BIO_RULES_LOCAL`：导入了课本包时，题目后面附【课本摘录】（本机检索，每段前面写好【必修1 第52页】），要求照抄册和页作出处，摘录没覆盖到的标【课本未涉及】；不联网 |
 | diagnose.ts v5 / core.ts v2 | 生物有课本摘录时用 `BIO_RULES_LOCAL`，否则还是联网搜索 |
+
+## Phase 3（复习 v2、Notes、周报）
+
+| 文件 | 角色 | 用途 |
+|---|---|---|
+| review-check.ts v1 | vision | 复习时看重做过程的照片，对照标准答案判「全对 / 有错」，指出第一处错误（`{"correct","comment"}`） |
+| notes.ts v1 | writing | 起草笔记（Markdown）。每科每类有固定小节（`SECTIONS`）；生物引用课本摘录或联网查课本并标出处；只用给的错题 / 单词 / 作文材料，不编 |
+| weekly.ts v1 | writing | 周报的「下周 3 件事」。只能用报告里的数字，不许编数字 |
+
+| 文件 | 改动 |
+|---|---|
+| common.ts v3 | `coreRule(subject)`：数学、物理、化学的核心句用「遇到【题目特征】，先【第一步动作】，别漏【易错条件】」，可选 `key_step`（关键第一步） |
+| core.ts v3 / diagnose.ts v6 | 用 `coreRule`；理科输出多一个 `key_step` |
+| variant.ts v3 | 独立求解时**换一条验证路径**（反向代入、特殊值 / 极端值、量纲或守恒、排除法），不按常规解法重算，减少两次犯同样的错；题目本身有问题时答「题目有误」 |
+| essay-grade.ts v2 | 用户消息前可以加【这位老师的打分偏好】：最近 3–5 篇同类作文老师分和 AI 分的差距、老师的评语（`teacherCalibration()` 生成） |

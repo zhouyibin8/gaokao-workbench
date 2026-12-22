@@ -9,12 +9,12 @@ import { db } from '../lib/db';
 import { diagnose, makeVariant } from '../lib/ai';
 import { causeName, causesFor, customCause, parseCustomCause, recentCustomCauses, rememberCustomCauses } from '../lib/causes';
 import { explainError } from '../lib/llm';
-import { deleteMistake, patchMistake, useImageURL, useLive } from '../lib/mistakes';
-import { isLight, loadSettings, useSettings } from '../lib/settings';
-import { afterReflection } from '../lib/srs';
+import { patchMistake, softDeleteMistake, useImageURL, useLive } from '../lib/mistakes';
+import { intervalsFor, isLight, loadSettings, useSettings } from '../lib/settings';
+import { afterReflection, defaultTrack, TRACKS, trackOf, type Track } from '../lib/srs';
 import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
-import CoreSentenceCard, { CitationCheck, Sources } from '../ui/CoreSentence';
+import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
 import { LookupArea } from '../ui/Lookup';
 import { causesAgree, diagnosisImages, toDiagnosis, useEntryDiagnosis, withCore } from '../lib/entryJobs';
@@ -25,6 +25,23 @@ export const STATUS_TONE: Record<Mistake['status'], 'warn' | 'info' | 'ok' | 'ne
 function Img({ id, alt }: { id?: string; alt: string }) {
   const url = useImageURL(id);
   return url ? <img className="ref-img" src={url} alt={alt} /> : null;
+}
+
+const RATING_LABEL: Record<string, string> = { 会: '有把握', 半会: '不太确定', 不会: '不会' };
+function WorkThumb({ id }: { id: string }) {
+  const url = useImageURL(id);
+  const [big, setBig] = useState(false);
+  if (!url) return null;
+  return (
+    <>
+      <img src={url} alt="重做过程" className="work-thumb" onClick={() => setBig(true)} />
+      {big && (
+        <div className="sheet-backdrop" onClick={() => setBig(false)}>
+          <img src={url} alt="重做过程" className="work-big" />
+        </div>
+      )}
+    </>
+  );
 }
 
 export function AnswerKey({ m }: { m: Mistake }) {
@@ -153,13 +170,14 @@ function DiagnosisCard({ m }: { m: Mistake }) {
   const bio = m.subject === '生物';
 
   const entry = useEntryDiagnosis(m.id);
+  const needCheck = useBioNeedsCheck(d ? [d.errorStep, ...d.hints, d.fullSolution].join('\n') : '', bio && !!d);
   const run = async () => {
     setBusy(true);
     setErr('');
     setProgress(0);
     try {
       const { out, sources } = await diagnose(m, await diagnosisImages(m), { onProgress: setProgress });
-      await patchMistake(m.id, (x) => ({ ...x, diagnosis: toDiagnosis(x, out, sources), hintLevelViewed: 0, core: withCore(x, out.core, sources) }));
+      await patchMistake(m.id, (x) => ({ ...x, diagnosis: toDiagnosis(x, out, sources), hintLevelViewed: 0, core: withCore(x, out.core, sources, out.keyStep) }));
     } catch (e) {
       setErr(explainError(e));
     } finally {
@@ -243,10 +261,13 @@ function DiagnosisCard({ m }: { m: Mistake }) {
       {bio && (
         <>
           <Sources sources={d.sources} />
-          <label className="check">
-            <input type="checkbox" checked={!!d.checkedByStudent} onChange={(e) => patchMistake(m.id, (x) => ({ ...x, diagnosis: { ...x.diagnosis!, checkedByStudent: e.target.checked } }))} />
-            我已对照课本核对过诊断里的知识点
-          </label>
+          {needCheck && (
+            <label className="check">
+              <input type="checkbox" checked={!!d.checkedByStudent} onChange={(e) => patchMistake(m.id, (x) => ({ ...x, diagnosis: { ...x.diagnosis!, checkedByStudent: e.target.checked } }))} />
+              我已对照课本核对过诊断里的知识点
+              <span className="muted small">（有出处没对上课本原文，或这次走的是联网搜索）</span>
+            </label>
+          )}
         </>
       )}
     </Card>
@@ -267,14 +288,28 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
   const [variantMsg, setVariantMsg] = useState('');
   if (m === undefined) return <p className="muted">加载中…</p>;
   if (!m) return <p>这道题不存在或已删除。</p>;
+  if (m.deletedAt)
+    return (
+      <div className="page">
+        <p>这道题在回收站里（{new Date(m.deletedAt).toLocaleDateString()} 删除）。</p>
+        <button onClick={() => go('trash')}>去回收站</button>
+      </div>
+    );
 
-  const light = !!settings && isLight(m.subject, settings);
-  const finish = async () => {
+  const lightSubject = !!settings && isLight(m.subject, settings);
+  /** 轻量科目里单独选了「仍加入每日复习」的题，按背诵方式复习，不出变式 */
+  const light = lightSubject && !m.inReview;
+  const track: Track = lightSubject ? '背诵' : trackOf(m);
+  const finish = async (keepInReview = false) => {
     const s = await loadSettings();
-    // 语文 / 英语轻量模式（SPEC 4.8）：复盘完就归档，不进复习队列
-    if (isLight(m.subject, s)) await patchMistake(m.id, (x) => ({ ...x, status: '已掌握', srs: { ...x.srs, nextReviewAt: Number.MAX_SAFE_INTEGER } }));
-    else await patchMistake(m.id, (x) => ({ ...x, ...afterReflection(Date.now(), s.srsIntervals) }));
+    // 语文 / 英语轻量模式（SPEC 4.8）：复盘完就归档，不进复习队列；单题可以选「仍加入每日复习（不出变式）」
+    if (isLight(m.subject, s) && !keepInReview) await patchMistake(m.id, (x) => ({ ...x, inReview: false, status: '已掌握', srs: { ...x.srs, nextReviewAt: Number.MAX_SAFE_INTEGER } }));
+    else {
+      const t: Track = isLight(m.subject, s) ? '背诵' : trackOf(m);
+      await patchMistake(m.id, (x) => ({ ...x, ...(keepInReview ? { inReview: true, track: '背诵' as const } : {}), ...afterReflection(Date.now(), intervalsFor(s, t)) }));
+    }
   };
+  const setTrack = (t: Track) => patchMistake(m.id, (x) => ({ ...x, track: t === defaultTrack(x) ? undefined : t }));
   const genVariant = async () => {
     setVariantMsg('生成中…');
     try {
@@ -304,8 +339,8 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
           <button
             className="ghost danger"
             onClick={async () => {
-              if (confirm('删除这道错题？')) {
-                await deleteMistake(m.id);
+              if (confirm('删除这道错题？（放进回收站，30 天内可以恢复）')) {
+                await softDeleteMistake(m.id);
                 go('list');
               }
             }}
@@ -411,12 +446,58 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
 
       {m.status === '待复盘' && (
         <div className="sticky-actions row wrap">
-          <button className="primary" disabled={!reflected || (!coreOk && !light)} onClick={finish}>
-            {light ? '完成复盘（归档）' : '完成复盘，开始巩固'}
+          <button className="primary" disabled={!reflected || (!coreOk && !lightSubject)} onClick={() => finish(false)}>
+            {lightSubject ? '完成复盘（归档）' : '完成复盘，开始巩固'}
           </button>
+          {lightSubject && (
+            <button disabled={!reflected} onClick={() => finish(true)} title="适合古诗文默写、文言实词、语法填空、读后续写好句">
+              仍加入每日复习（不出变式）
+            </button>
+          )}
           <span className="muted small">
-            {!reflected ? '先完成复盘' : light ? `${m.subject}是轻量模式：不进复习队列（设置里可以改成完整闭环）` : !coreOk ? '先确认核心一句话' : '第一次复习在明天'}
+            {!reflected
+              ? '先完成复盘'
+              : lightSubject
+                ? `${m.subject}是轻量模式：默认归档。默写、实词、语法填空、好句这类要背的，点「仍加入每日复习」`
+                : !coreOk
+                  ? '先确认核心一句话'
+                  : `${track}：第一次复习在 ${settings ? intervalsFor(settings, track)[0] : ''} 天后`}
           </span>
+        </div>
+      )}
+
+      {!lightSubject && (
+        <div className="row wrap small track-pick">
+          <span className="muted">复习方式</span>
+          <div className="seg">
+            {TRACKS.map((t) => (
+              <button key={t} className={track === t ? 'on' : ''} onClick={() => setTrack(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <span className="muted">
+            {track === '解题' ? '间隔长（3→8→21→45→90 天），每次要在纸上重做并上传过程，全对才算对，之后出变式' : '和背单词一样（1→2→4→7→15→30→60 天），答对就行，不出变式'}
+          </span>
+        </div>
+      )}
+      {lightSubject && m.status !== '待复盘' && (
+        <div className="row wrap small track-pick">
+          {m.inReview ? (
+            <>
+              <Badge tone="info">在每日复习里（背诵，不出变式）</Badge>
+              <button className="ghost small" onClick={() => patchMistake(m.id, (x) => ({ ...x, inReview: false, status: '已掌握', srs: { ...x.srs, nextReviewAt: Number.MAX_SAFE_INTEGER } }))}>
+                移出每日复习
+              </button>
+            </>
+          ) : (
+            <>
+              <Badge>已归档</Badge>
+              <button className="ghost small" onClick={() => finish(true)}>
+                仍加入每日复习（不出变式）
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -428,9 +509,12 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
             <ul className="plain">
               {m.reviews.map((r, i) => (
                 <li key={i}>
-                  {new Date(r.at).toLocaleDateString()} · {r.kind} · {r.selfRating ? `自评${r.selfRating} · ` : ''}
+                  {new Date(r.at).toLocaleDateString()} · {r.kind}
+                  {r.track ? ` · ${r.track}` : ''} · {r.selfRating ? `${RATING_LABEL[r.selfRating]} · ` : ''}
                   {r.correct ? <Badge tone="ok">对</Badge> : <Badge tone="bad">错</Badge>}
                   {r.seconds ? <span className="muted small"> {r.seconds} 秒</span> : null}
+                  {r.aiCheck && <span className="muted small"> · AI 判卷：{r.aiCheck.comment}</span>}
+                  {r.workImage && <WorkThumb id={r.workImage} />}
                 </li>
               ))}
             </ul>
@@ -438,7 +522,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </Card>
       )}
 
-      {m.status !== '待复盘' && !light && (
+      {m.status !== '待复盘' && !light && track === '解题' && (
         <Card title="变式题" actions={<button onClick={genVariant}>生成一道变式</button>}>
           <p className="muted small">AI 生成后会另开一次调用独立求解，两个答案一致才保留。</p>
           {variantMsg && <p className="small">{variantMsg}</p>}

@@ -17,6 +17,7 @@ import {
   rubricFor,
   splitSentences,
   UNCLEAR,
+  teacherCalibration,
 } from '../lib/essay';
 import { compressImage } from '../lib/image';
 import { explainError } from '../lib/llm';
@@ -352,7 +353,9 @@ function GradedStage({ essay, prompt, idx, onEdit }: { essay: Essay; prompt?: Es
     setBusy('AI 正在逐句批改…');
     try {
       const sentences = splitSentences(d.transcript, lang);
+      const teacher = teacherCalibration(await db.essays.toArray(), essay.task, essay.id);
       const out = await gradeEssay(essay.task, prompt?.text || '', d.title, numbered(sentences), {
+        teacher,
         signal: abort.current.signal,
         onProgress: (n) => setBusy(`AI 正在逐句批改…已写 ${n} 字`),
       });
@@ -688,6 +691,7 @@ function CompareCard({ prev, cur, lang }: { prev: EssayDraft; cur: EssayDraft; l
 
 function TeacherCard({ essay }: { essay: Essay }) {
   const [v, setV] = useState(essay.teacherScore?.toString() ?? '');
+  const [note, setNote] = useState(essay.teacherNote ?? '');
   const g = [...essay.drafts].reverse().find((x) => x.grade)?.grade;
   const max = rubricFor(essay.task).max;
   const n = Number(v);
@@ -698,8 +702,8 @@ function TeacherCard({ essay }: { essay: Essay }) {
         <input type="number" inputMode="decimal" min={0} max={max} value={v} onChange={(e) => setV(e.target.value)} style={{ width: 100 }} aria-label="老师分数" />
         <span className="muted">/ {max}</span>
         <button
-          disabled={!valid || n === essay.teacherScore}
-          onClick={() => db.essays.update(essay.id, { teacherScore: n, updatedAt: Date.now() })}
+          disabled={!valid || (n === essay.teacherScore && note.trim() === (essay.teacherNote ?? '').trim())}
+          onClick={() => db.essays.update(essay.id, { teacherScore: n, teacherNote: note.trim() || undefined, updatedAt: Date.now() })}
         >
           保存
         </button>
@@ -709,6 +713,10 @@ function TeacherCard({ essay }: { essay: Essay }) {
           </span>
         )}
       </div>
+      <label className="field">
+        <span className="small muted">老师扣分 / 加分、但 AI 没看准的地方（一两句，选填）。以后批改会参考近 5 篇的这些偏好。</span>
+        <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：老师很看重结尾点题，AI 没扣；老师不在意个别标点" />
+      </label>
     </Card>
   );
 }

@@ -11,6 +11,7 @@ import { explainError } from '../lib/llm';
 import { patchMistake } from '../lib/mistakes';
 import type { Mistake, WebSource } from '../lib/types';
 import { FigMd } from './QuestionView';
+import { SCIENCE } from '../prompts/common';
 
 export function Sources({ sources }: { sources?: WebSource[] }) {
   const [open, setOpen] = useState<{ bookId: string; pdf: number } | null>(null);
@@ -53,22 +54,57 @@ export function Sources({ sources }: { sources?: WebSource[] }) {
 type PageCheck = { state: 'none' } | { state: 'missing' } | { state: 'found'; bookId: string; pdf: number; overlap: number; terms: string[] };
 
 /** 出处到书页的：在本机课本里核对这一页存不存在、这句话在不在这页（含前后页） */
+async function checkPage(c: ParsedCitation): Promise<PageCheck> {
+  if (!(await hasTextbook('生物'))) return { state: 'none' };
+  const f = await findBioPage(c.book, c.page!);
+  if (!f) return { state: 'missing' };
+  const around = await pageAround(f.book.id, f.page.pdf);
+  const text = [around.prev?.text, around.page?.text, around.next?.text].join('\n');
+  return { state: 'found', bookId: f.book.id, pdf: f.page.pdf, overlap: claimOverlap(c.claim, text), terms: claimTerms(c.claim) };
+}
+const pageOk = (r: PageCheck, c: ParsedCitation) => r.state === 'found' && (r.overlap >= 0.5 || !c.claim);
+
+/**
+ * 生物：要不要强制勾选「我已对照课本核对过」。
+ * 只有出处都在本机课本里「原文吻合」时不用勾（避免习惯性盲勾）；
+ * 没导入课本包（走联网搜索）、出处可疑、这页没找到这句话、没有任何出处 → 要勾。
+ * 只写了【课本未涉及】的不用勾（已经明确提示以老师为准）。
+ */
+export async function bioNeedsCheck(text: string): Promise<boolean> {
+  if (!(await hasTextbook('生物'))) return true;
+  const cs = parseCitations(text);
+  if (!cs.length) return !text.includes('【课本未涉及】');
+  for (const c of cs) {
+    if (c.kind !== 'page') return true;
+    if (!pageOk(await checkPage(c), c)) return true;
+  }
+  return false;
+}
+export function useBioNeedsCheck(text: string, on: boolean): boolean | null {
+  const [r, setR] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    setR(null);
+    const t = setTimeout(() => bioNeedsCheck(text).then((x) => alive && setR(x)), 300);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [text, on]);
+  return on ? r : false;
+}
+
 function PageCitation({ c }: { c: ParsedCitation }) {
   const [r, setR] = useState<PageCheck | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let alive = true;
-    (async () => {
-      if (!(await hasTextbook('生物'))) return alive && setR({ state: 'none' });
-      const f = await findBioPage(c.book, c.page!);
-      if (!f) return alive && setR({ state: 'missing' });
-      const around = await pageAround(f.book.id, f.page.pdf);
-      const text = [around.prev?.text, around.page?.text, around.next?.text].join('\n');
-      if (alive) setR({ state: 'found', bookId: f.book.id, pdf: f.page.pdf, overlap: claimOverlap(c.claim, text), terms: claimTerms(c.claim) });
-    })();
+    checkPage(c).then((x) => alive && setR(x));
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.book, c.page, c.claim]);
   if (!r) return <li className="muted small">{c.raw} 核对中…</li>;
   if (r.state === 'none')
@@ -83,7 +119,7 @@ function PageCitation({ c }: { c: ParsedCitation }) {
         <Badge tone="warn">出处可疑</Badge> {c.raw} <span className="muted small">课本里没有这一页</span>
       </li>
     );
-  const ok = r.overlap >= 0.5 || !c.claim;
+  const ok = pageOk(r, c);
   return (
     <li className={ok ? '' : 'bad'}>
       {ok ? <Badge tone="ok">原文吻合</Badge> : <Badge tone="warn">这页没找到这句话</Badge>} {c.raw}{' '}
@@ -119,10 +155,13 @@ export default function CoreSentenceCard({ m, compact }: { m: Mistake; compact?:
   const core = m.core;
   const [editing, setEditing] = useState(!core || core.status === '待确认');
   const [text, setText] = useState(core?.text || '');
+  const [keyStep, setKeyStep] = useState(core?.keyStep || '');
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const bio = m.subject === '生物';
+  const science = SCIENCE.includes(m.subject);
+  const needCheck = useBioNeedsCheck(text, bio && editing);
 
   const redraft = async () => {
     setBusy(true);
@@ -130,7 +169,8 @@ export default function CoreSentenceCard({ m, compact }: { m: Mistake; compact?:
     try {
       const r = await redraftCore(m);
       setText(r.text);
-      await patchMistake(m.id, (x) => ({ ...x, core: { text: r.text, aiText: r.text, sources: r.sources, status: '待确认' } }));
+      setKeyStep(r.keyStep || '');
+      await patchMistake(m.id, (x) => ({ ...x, core: { text: r.text, aiText: r.text, keyStep: r.keyStep, sources: r.sources, status: '待确认' } }));
       setEditing(true);
     } catch (e) {
       setErr(explainError(e));
@@ -143,7 +183,7 @@ export default function CoreSentenceCard({ m, compact }: { m: Mistake; compact?:
     if (!t) return;
     await patchMistake(m.id, (x) => ({
       ...x,
-      core: { ...(x.core || {}), text: t, citation: parseCitations(t)[0]?.raw, status: '已确认', confirmedAt: Date.now() },
+      core: { ...(x.core || {}), text: t, keyStep: keyStep.trim() || undefined, citation: parseCitations(t)[0]?.raw, status: '已确认', confirmedAt: Date.now() },
     }));
     setEditing(false);
     setChecked(false);
@@ -155,6 +195,12 @@ export default function CoreSentenceCard({ m, compact }: { m: Mistake; compact?:
         <div className="core-text">
           <FigMd text={core.text} inline />
         </div>
+        {core.keyStep && (
+          <div className="small key-step">
+            <b>关键第一步：</b>
+            <FigMd text={core.keyStep} inline />
+          </div>
+        )}
         <div className="row wrap small">
           <Badge tone={core.status === '已确认' ? 'ok' : 'warn'}>{core.status === '已确认' ? (bio ? '已对照课本确认' : '已确认') : '待确认'}</Badge>
           {core.aiText && core.aiText !== core.text && <Badge>自己改过</Badge>}
@@ -174,20 +220,32 @@ export default function CoreSentenceCard({ m, compact }: { m: Mistake; compact?:
     <div className="core editing">
       <p className="small muted">
         一道题只留一句最核心的话（≤40 字），以后复习和出变式题都只看这句。AI 先起草，<b>你确认或改成自己的话</b>才算数。
-        {bio && ' 生物：请对照课本出处（点「看原文」或翻纸质课本），确认是课本原话再点确认。'}
+        {science && ' 理科按「遇到【题目特征】，先【第一步动作】，别漏【易错条件】」写，三处都要具体。'}
       </p>
-      <textarea rows={2} value={text} placeholder={busy ? 'AI 起草中…' : '例：看到「匀变速 + 相邻相等时间」就想到 Δx = aT²'} onChange={(e) => setText(e.target.value)} />
+      <textarea
+        rows={2}
+        value={text}
+        placeholder={busy ? 'AI 起草中…' : science ? '遇到【题目特征】，先【第一步动作】，别漏【易错条件】' : bio ? '例：分泌蛋白先在内质网加工，再到高尔基体【必修1 第52页】' : '例：看到「匀变速 + 相邻相等时间」就想到 Δx = aT²'}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {science && (
+        <label className="field">
+          <span className="small muted">关键第一步（选填，计算大题用）</span>
+          <input value={keyStep} onChange={(e) => setKeyStep(e.target.value)} placeholder="例：先对整体用动量守恒列 m₁v₀ = (m₁+m₂)v" />
+        </label>
+      )}
       {bio && text && <CitationCheck text={text} />}
       {core?.sources && <Sources sources={core.sources} />}
       {err && <p className="err">{err}</p>}
-      {bio && (
+      {bio && needCheck && (
         <label className="check">
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
           我已经翻课本核对过这句话和出处
+          <span className="muted small">（{text.includes('【') ? '有出处没对上原文，或没导入课本包' : '没有写出处'}）</span>
         </label>
       )}
       <div className="row wrap">
-        <button className="primary" disabled={!text.trim() || (bio && !checked)} onClick={confirm}>
+        <button className="primary" disabled={!text.trim() || (bio && (needCheck === null || (needCheck && !checked)))} onClick={confirm}>
           确认这句话
         </button>
         <button disabled={busy} onClick={redraft}>

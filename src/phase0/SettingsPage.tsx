@@ -142,17 +142,23 @@ export default function SettingsPage() {
       </Card>
 
       <Card title="复习">
-        <div className="field">
-          <label htmlFor="iv">复习间隔（天，逗号分隔）</label>
-          <input
-            id="iv"
-            defaultValue={draft.srsIntervals.join(',')}
-            onChange={(e) => {
-              const xs = e.target.value.split(/[,，\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
-              if (xs.length) set({ srsIntervals: xs });
-            }}
-          />
-        </div>
+        {(['解题', '背诵'] as const).map((t) => (
+          <div className="field" key={t}>
+            <label htmlFor={`iv-${t}`}>
+              {t}类复习间隔（天，逗号分隔）
+              <span className="muted small"> {t === '解题' ? '数理化、生物计算/实验题：间隔长，要上传重做过程' : '语文、英语、生物概念：和背单词一样'}</span>
+            </label>
+            <input
+              id={`iv-${t}`}
+              defaultValue={(draft.trackIntervals?.[t] || []).join(',')}
+              onChange={(e) => {
+                const xs = e.target.value.split(/[,，\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+                if (xs.length) set({ trackIntervals: { ...draft.trackIntervals, [t]: xs } });
+              }}
+            />
+          </div>
+        ))}
+        <p className="small muted">依据见 docs/REVIEW_SCIENCE.md：先做再看答案；对了但不确定不升档；解题类两次做对至少隔 7 天才出变式。</p>
         <div className="row wrap">
           <label htmlFor="cap">每天最多复习</label>
           <input id="cap" type="number" min={1} max={200} value={draft.dailyReviewCap} onChange={(e) => set({ dailyReviewCap: Math.max(1, Number(e.target.value) || 20) })} style={{ width: 100 }} />
@@ -162,7 +168,7 @@ export default function SettingsPage() {
         </div>
         <label className="check">
           <input type="checkbox" checked={draft.knowledgeCheck} onChange={(e) => set({ knowledgeCheck: e.target.checked })} />
-          复习前先回忆「核心一句话」（知识检验）
+          看答案前先回忆「核心一句话」
         </label>
         <p className="small muted" style={{ marginBottom: 0 }}>
           语文、英语的错题默认只录入和查看（英语错题里的生词可以点了加进单词本），不进每天的复习。需要的话打开：

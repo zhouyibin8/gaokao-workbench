@@ -2,21 +2,32 @@
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { LAST_BACKUP_KEY } from '../lib/backup';
-import { useLive } from '../lib/mistakes';
-import { isLight, useSettings } from '../lib/settings';
+import { alive, useLive } from '../lib/mistakes';
+import { inDailyReview, isLight, useSettings } from '../lib/settings';
 import { DAY, dayStart, dueQueue } from '../lib/srs';
 import { MISTAKE_SUBJECTS } from '../lib/types';
 
+function ymdLocal(t: number) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export default function HomePage({ go }: { go: (r: string) => void }) {
   const s = useSettings();
-  const all = useLive(() => db.mistakes.toArray(), []);
+  const all = useLive(() => db.mistakes.filter(alive).toArray(), []);
   // 只数数，不引 dict.ts（它会把 AI 调用代码带进首屏包）
   const vocab = useLive(async () => ({ total: await db.vocab.count(), due: await db.vocab.where('srs.nextReviewAt').belowOrEqual(Date.now()).count() }), []);
+  // 昨天的日报、上周的周报出来了还没看 → 首页提醒
+  const unseen = useLive(async () => {
+    const t = Date.now();
+    const keys = [`日报:${ymdLocal(t - DAY)}`, `周报:${ymdLocal(dayStart(t, -((new Date(t).getDay() + 6) % 7) - 7))}`];
+    return (await db.reports.bulkGet(keys)).filter((r) => r && !r.seenAt).map((r) => r!.kind);
+  }, []);
   const lastBackup = useLive(() => db.kv.get(LAST_BACKUP_KEY).then((r) => (r?.value as number) || 0), []);
   if (!all || !s || !vocab) return <p className="muted">加载中…</p>;
   const now = Date.now();
   const looped = all.filter((m) => !isLight(m.subject, s));
-  const { queue, overflow } = dueQueue(looped, now, s.dailyReviewCap);
+  const { queue, overflow } = dueQueue(all.filter((m) => inDailyReview(m, s)), now, s.dailyReviewCap);
   const words = { queue: Math.min(vocab.due, s.dailyVocabCap), overflow: Math.max(0, vocab.due - s.dailyVocabCap) };
   const pending = looped.filter((m) => m.status === '待复盘');
   const coreTodo = all.filter((m) => m.core && m.core.status !== '已确认');
@@ -31,6 +42,14 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
       {!s.apiKey && (
         <p className="warnbox">
           还没有填 API Key：AI 识别和诊断用不了。<button className="ghost" onClick={() => go('settings')}>去设置</button>
+        </p>
+      )}
+      {!!unseen?.length && (
+        <p className="infobox">
+          {unseen.map((k) => (k === '日报' ? '昨天的日报' : '上周的周报')).join('、')}出来了。
+          <button className="ghost" onClick={() => go('reports')}>
+            去看看
+          </button>
         </p>
       )}
       {needBackup && (
