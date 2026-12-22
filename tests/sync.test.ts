@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
-import { buildSnapshot, getDataSync, packSnapshot, restoreSnapshot, snapshotHash, syncData, unpackSnapshot, SYNC_PATH } from '../src/lib/sync';
+import { buildSnapshot, getDataSync, packSnapshot, restoreSnapshot, setDataSync, snapshotHash, syncData, unpackSnapshot, SYNC_PATH } from '../src/lib/sync';
 
 const mistake = { id: 'm1', subject: '数学', status: '巩固中', createdAt: 1, updatedAt: 1, nodeIds: [], stem: { markdown: '题' }, images: { photos: [], figures: [] }, reviews: [], variants: [], srs: { step: 0, nextReviewAt: 0, consecutiveCorrect: 0 }, source: { kind: '作业', date: '2026-12-22' }, answerKey: { status: '已录入' } };
 
@@ -42,6 +42,9 @@ describe('自动同步到私有仓库', () => {
     expect(unpackSnapshot(bytes).mistakes).toHaveLength(1);
     expect((await getDataSync()).lastHash).toBeTruthy();
     calls.length = 0;
+    // 刚传过：切到后台也至少隔 2 分钟
+    expect(await syncData({ urgent: true, fetchImpl: f })).toBe('skipped');
+    await setDataSync({ lastAt: Date.now() - 3 * 60 * 1000 });
     expect(await syncData({ urgent: true, fetchImpl: f })).toBe('unchanged');
     expect(calls).toHaveLength(0);
   });
