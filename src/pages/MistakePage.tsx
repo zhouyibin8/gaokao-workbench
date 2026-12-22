@@ -19,7 +19,7 @@ import ReviewFocusEditor from '../ui/ReviewFocus';
 import { ChineseCard } from '../ui/ChineseExtras';
 import SpotError, { canSpot } from '../ui/SpotError';
 import { GramCardsCard, ReadingCard } from '../ui/EnglishExtras';
-import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCard } from '../ui/SolveExtras';
+import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCard, RefuteView } from '../ui/SolveExtras';
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
 import { LookupArea } from '../ui/Lookup';
@@ -264,6 +264,12 @@ function DiagnosisCard({ m }: { m: Mistake }) {
           level >= 2 && <button onClick={() => view(3)}>看完整解析</button>
         )}
       </div>
+      {level >= 3 && d.refute && (
+        <>
+          <h3>纠正直觉</h3>
+          <RefuteView r={d.refute} />
+        </>
+      )}
       {bio && (
         <>
           <Sources sources={d.sources} />

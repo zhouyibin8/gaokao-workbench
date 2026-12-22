@@ -108,6 +108,7 @@ function reply(body) {
         ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】。叶绿体……【必修1 第9章第1节】'
         : '(1) 沿斜面方向受力分析：\n$$ma=mg\\sin\\theta$$\n得 $a=5\\,\\text{m/s}^2$。(2) 所以选 B。',
       suspect_answer_key: false,
+      ...(sys.includes('refute：') && !bio ? { refute: { intuition: '斜面越陡，物体对斜面的压力越大', why: '压力 $N=mg\\cos\\theta$，θ 越大 cosθ 越小，压力反而越小', textbook: '物体静止在斜面上时，重力可分解为沿斜面的分力和垂直斜面的分力' } } : {}),
       core: local ? '分泌蛋白先到内质网加工，再到高尔基体【必修1 第52页】' : bio ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】' : '光滑斜面上 a = g sinθ，先分解重力再列牛二',
     });
   }

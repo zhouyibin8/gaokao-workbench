@@ -74,6 +74,19 @@ export interface DiagnosisOut {
   core: string;
   /** 理科计算大题：关键第一步（选填） */
   keyStep?: string;
+  /** 概念性错误的反驳文本：直觉 → 为什么不对 → 课本表述 */
+  refute?: Refutation;
+}
+export interface Refutation {
+  intuition: string;
+  why: string;
+  textbook: string;
+}
+export function vRefute(v: unknown): Refutation | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  const r = { intuition: str(o, 'intuition', false), why: str(o, 'why', false), textbook: str(o, 'textbook', false) };
+  return r.intuition && r.why ? r : undefined;
 }
 export function vDiagnosis(j: unknown): DiagnosisOut {
   const o = obj(j);
@@ -91,6 +104,7 @@ export function vDiagnosis(j: unknown): DiagnosisOut {
     suspectAnswerKey: o.suspect_answer_key === true || o.suspect_answer_key === 'true',
     core: str(o, 'core', false),
     keyStep: str(o, 'key_step', false) || undefined,
+    refute: vRefute(o.refute),
   };
 }
 

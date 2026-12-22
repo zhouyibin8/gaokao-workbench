@@ -9,7 +9,7 @@
 import { SketchImg } from '../ui/Sketch';
 import SpotError, { canSpot } from '../ui/SpotError';
 import type { BioChainOut } from '../lib/schema';
-import { ExperimentView, isOrganic, ORGANIC_FOCUS } from '../ui/SolveExtras';
+import { ExperimentView, isOrganic, ORGANIC_FOCUS, RefuteView } from '../ui/SolveExtras';
 import { ReadingView } from '../ui/EnglishExtras';
 import { nodePath } from '../ui/NodePicker';
 import { useEffect, useRef, useState } from 'react';
@@ -483,6 +483,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               </div>
             </div>
           )}
+          {!isVariant && kind !== '同类题' && m.diagnosis?.refute && <RefuteView r={m.diagnosis.refute} />}
           {m.experiment && <ExperimentView e={m.experiment} />}
           {m.reading && <ReadingView r={m.reading} />}
           {!!m.dimMissed?.length && <p className="small warn-text">上次漏掉的踩点维度：{m.dimMissed.join('、')}</p>}

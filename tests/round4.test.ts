@@ -211,3 +211,18 @@ describe('逆向消退', () => {
     expect(reviewKindFor({ status: '巩固中', variants: [], variantSkipped: false, fade: 1 } as never, '解题')).toBe('补全');
   });
 });
+
+import { vDiagnosis } from '../src/lib/schema';
+import * as PDg from '../src/prompts/diagnose';
+describe('反驳文本', () => {
+  it('物理 / 化学 / 生物的诊断提示词要求 refute；数学不要', () => {
+    expect(PDg.system('物理', 'K1 概念')).toContain('refute');
+    expect(PDg.system('数学', 'K1 概念')).not.toContain('refute');
+  });
+  it('schema：有直觉和理由才保留', () => {
+    const base = { hints: ['a', 'b'], solution: 's' };
+    expect(vDiagnosis({ ...base, refute: { intuition: 'i', why: 'w', textbook: 't' } }).refute).toEqual({ intuition: 'i', why: 'w', textbook: 't' });
+    expect(vDiagnosis({ ...base, refute: null }).refute).toBeUndefined();
+    expect(vDiagnosis({ ...base, refute: { intuition: 'i' } }).refute).toBeUndefined();
+  });
+});

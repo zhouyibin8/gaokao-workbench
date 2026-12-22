@@ -109,6 +109,8 @@ export interface Diagnosis {
   hadAnswerKey?: boolean;
   /** AI 自己算的最终答案（未核对） */
   aiAnswer?: string;
+  /** 概念性错误的反驳文本：直觉 → 为什么不对 → 课本表述 */
+  refute?: { intuition: string; why: string; textbook: string };
   at: number;
 }
 

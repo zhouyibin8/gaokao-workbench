@@ -349,3 +349,27 @@ export function isOrganic(m: Pick<Mistake, 'subject' | 'questionTypeId' | 'nodeI
   return /有机|烃|醇|醛|羧酸|酯|聚合/.test(nodeText);
 }
 export const ORGANIC_FOCUS = '学生在草稿板上手绘键线式 / 结构简式作答：按结构判断（碳骨架、官能团种类和位置、原子连接、H 数、反应类型），不苛求书写美观';
+
+/** 概念性错误的反驳文本：先说出直觉，再驳倒，最后给课本表述 */
+export function RefuteView({ r }: { r: { intuition: string; why: string; textbook: string } }) {
+  return (
+    <div className="refute">
+      <div className="refute-row">
+        <span className="refute-tag">直觉</span>
+        <span>
+          「<FigMd text={r.intuition} inline />」
+        </span>
+      </div>
+      <div className="refute-row">
+        <span className="refute-tag bad">为什么不对</span>
+        <FigMd text={r.why} inline />
+      </div>
+      {r.textbook && (
+        <div className="refute-row">
+          <span className="refute-tag ok">课本怎么说</span>
+          <FigMd text={r.textbook} inline />
+        </div>
+      )}
+    </div>
+  );
+}
