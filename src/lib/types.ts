@@ -334,3 +334,18 @@ export interface MistakeNote {
   images: string[];
   updatedAt: number;
 }
+
+/**
+ * 快拍收件箱：做完题连拍几张先扔进来，后台转写题目 + 预诊断，分类和复盘留到以后集中整理。
+ * m 是一份录题草稿（照片在 images 表，mistakeId = m.id），整理时原样交给录题页。
+ */
+export interface InboxItem {
+  id: string;
+  createdAt: number;
+  /** 新拍 → 转写中 → 待整理；失败可以重试 */
+  state: '排队' | '处理中' | '待整理' | '失败';
+  /** 进行到哪一步：转写题目 / AI 预诊断 */
+  step?: string;
+  error?: string;
+  m: Mistake;
+}

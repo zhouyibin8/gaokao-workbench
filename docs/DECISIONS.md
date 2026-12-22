@@ -225,3 +225,4 @@ SPEC 写的是「数据只在本机和 API 平台，不经过任何第三方服�
   - 内容：mistakes、vocab、essayPrompts、essays、exams、notes、reports、kv（settings 去掉所有 Key；排除 tbSource、同步状态、录题草稿）。不含 images 和词典缓存。
   - 有变化才传（SHA-256 指纹，不含保存时间）；打开 3 秒后（距上次 ≥ 10 分钟）和切到后台（≥ 2 分钟）检查。
   - 恢复：替换文字表，保留本机图片、Key、token；恢复后记下指纹，不会马上又传一遍。
+- **快拍收件箱**：单独一张表 `inbox`（Dexie v6），每条是一份录题草稿（照片在 images 表，mistakeId = 草稿里错题的 id），不混进错题表，所以不影响错题库、复习、统计。后台一次处理一张（转写题目 → 录题诊断，和录题页同一套提示词和合并规则 `applyEntryDiagnosis`）。整理 = 把草稿写进录题页的草稿位，录题页已有没保存的题时先问。

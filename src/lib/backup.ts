@@ -5,7 +5,7 @@
 import { strToU8, strFromU8, unzipSync, zipSync } from 'fflate';
 import { db, type KV } from './db';
 import type { Settings } from './settings';
-import type { DictCacheRow, Essay, EssayPrompt, Mistake, VocabEntry, Exam, Note, ReportRow } from './types';
+import type { DictCacheRow, Essay, EssayPrompt, InboxItem, Mistake, VocabEntry, Exam, Note, ReportRow } from './types';
 
 const FORMAT = 'gaokao-workbench-backup';
 export const LAST_BACKUP_KEY = 'lastBackupAt';
@@ -23,6 +23,7 @@ interface Manifest {
   exams?: Exam[];
   notes?: Note[];
   reports?: ReportRow[];
+  inbox?: InboxItem[];
   kv: KV[];
   images: { id: string; mistakeId: string; createdAt: number; type: string; file: string }[];
 }
@@ -37,7 +38,7 @@ function extOf(type: string): string {
 }
 
 export async function exportBackup(): Promise<{ blob: Blob; name: string; counts: { mistakes: number; images: number; vocab: number; essays: number } }> {
-  const [mistakes, kv, images, vocab, dict, essayPrompts, essays, exams, notes, reports] = await Promise.all([
+  const [mistakes, kv, images, vocab, dict, essayPrompts, essays, exams, notes, reports, inbox] = await Promise.all([
     db.mistakes.toArray(),
     db.kv.toArray(),
     db.images.toArray(),
@@ -48,6 +49,7 @@ export async function exportBackup(): Promise<{ blob: Blob; name: string; counts
     db.exams.toArray(),
     db.notes.toArray(),
     db.reports.toArray(),
+    db.inbox.toArray(),
   ]);
   const files: Record<string, Uint8Array> = {};
   const manifest: Manifest = {
@@ -62,6 +64,7 @@ export async function exportBackup(): Promise<{ blob: Blob; name: string; counts
     exams,
     notes,
     reports,
+    inbox,
     // 课本仓库的 token（tbSource）不导出
     kv: kv.filter((r) => r.key !== LAST_BACKUP_KEY && r.key !== 'tbSource').map((r) => (r.key === 'settings' ? { ...r, value: stripKeys(r.value as Settings) } : r)),
     images: [],
@@ -91,8 +94,9 @@ export async function importBackup(file: Blob): Promise<{ mistakes: number; imag
     return { id: im.id, mistakeId: im.mistakeId, createdAt: im.createdAt, blob: new Blob([bytes as BlobPart], { type: im.type }) };
   });
   const curSettings = (await db.kv.get('settings'))?.value as Settings | undefined;
-  await db.transaction('rw', [db.mistakes, db.images, db.kv, db.vocab, db.dict, db.essayPrompts, db.essays, db.exams, db.notes, db.reports], async () => {
-    await Promise.all([db.mistakes.clear(), db.images.clear(), db.vocab.clear(), db.dict.clear(), db.essayPrompts.clear(), db.essays.clear(), db.exams.clear(), db.notes.clear(), db.reports.clear()]);
+  await db.transaction('rw', [db.mistakes, db.images, db.kv, db.vocab, db.dict, db.essayPrompts, db.essays, db.exams, db.notes, db.reports, db.inbox], async () => {
+    await Promise.all([db.mistakes.clear(), db.images.clear(), db.vocab.clear(), db.dict.clear(), db.essayPrompts.clear(), db.essays.clear(), db.exams.clear(), db.notes.clear(), db.reports.clear(), db.inbox.clear()]);
+    await db.inbox.bulkPut(m.inbox || []);
     await db.exams.bulkPut(m.exams || []);
     await db.notes.bulkPut(m.notes || []);
     await db.reports.bulkPut(m.reports || []);

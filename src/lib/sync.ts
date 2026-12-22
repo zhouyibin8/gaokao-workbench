@@ -14,7 +14,7 @@ import { db, type KV } from './db';
 import { putRepoFile } from './reports';
 import type { Settings } from './settings';
 import { getTbSource, TB_SOURCE_KEY } from './textbook';
-import type { Essay, EssayPrompt, Exam, Mistake, Note, ReportRow, VocabEntry } from './types';
+import type { Essay, EssayPrompt, Exam, InboxItem, Mistake, Note, ReportRow, VocabEntry } from './types';
 
 export const SYNC_PATH = 'sync/workbench-data.json.gz';
 export const DATA_SYNC_KEY = 'dataSync';
@@ -40,6 +40,8 @@ export interface Snapshot {
   exams: Exam[];
   notes: Note[];
   reports: ReportRow[];
+  /** 收件箱里还没整理的题（文字部分；照片不同步） */
+  inbox?: InboxItem[];
   kv: KV[];
 }
 
@@ -56,7 +58,7 @@ export async function setDataSync(p: Partial<DataSync>) {
 const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe']);
 
 export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
-  const [mistakes, vocab, essayPrompts, essays, exams, notes, reports, kv] = await Promise.all([
+  const [mistakes, vocab, essayPrompts, essays, exams, notes, reports, kv, inbox] = await Promise.all([
     db.mistakes.toArray(),
     db.vocab.toArray(),
     db.essayPrompts.toArray(),
@@ -65,6 +67,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
     db.notes.toArray(),
     db.reports.toArray(),
     db.kv.toArray(),
+    db.inbox.toArray(),
   ]);
   return {
     format: FORMAT,
@@ -77,6 +80,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
     exams,
     notes,
     reports,
+    inbox,
     kv: kv.filter((r) => !SKIP_KV.has(r.key)).map((r) => (r.key === 'settings' ? { ...r, value: stripKeys(r.value as Settings) } : r)),
   };
 }
@@ -141,7 +145,11 @@ export async function fetchSnapshot(fetchImpl: typeof fetch = fetch): Promise<Sn
  */
 export async function restoreSnapshot(s: Snapshot): Promise<{ mistakes: number; vocab: number; essays: number }> {
   const curSettings = (await db.kv.get('settings'))?.value as Settings | undefined;
-  await db.transaction('rw', [db.mistakes, db.vocab, db.essayPrompts, db.essays, db.exams, db.notes, db.reports, db.kv], async () => {
+  await db.transaction('rw', [db.mistakes, db.vocab, db.essayPrompts, db.essays, db.exams, db.notes, db.reports, db.inbox, db.kv], async () => {
+    if (s.inbox) {
+      await db.inbox.clear();
+      await db.inbox.bulkPut(s.inbox);
+    }
     await Promise.all([db.mistakes.clear(), db.vocab.clear(), db.essayPrompts.clear(), db.essays.clear(), db.exams.clear(), db.notes.clear(), db.reports.clear()]);
     await db.mistakes.bulkPut(s.mistakes);
     await db.vocab.bulkPut(s.vocab);

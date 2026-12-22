@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { TbBook, TbPage, TbTerm } from './textbook';
-import type { DictCacheRow, Essay, EssayPrompt, Exam, Mistake, Note, ReportRow, StoredImage, VocabEntry } from './types';
+import type { DictCacheRow, Essay, EssayPrompt, Exam, InboxItem, Mistake, Note, ReportRow, StoredImage, VocabEntry } from './types';
 
 export interface KV { key: string; value: unknown }
 export interface UsageLog {
@@ -39,6 +39,7 @@ class WorkbenchDB extends Dexie {
   exams!: Table<Exam, string>;
   notes!: Table<Note, string>;
   reports!: Table<ReportRow, string>;
+  inbox!: Table<InboxItem, string>;
   constructor() {
     super('gaokao-workbench');
     this.version(1).stores({
@@ -68,6 +69,10 @@ class WorkbenchDB extends Dexie {
       exams: 'id, date',
       notes: 'id, subject, category, updatedAt',
       reports: 'key, kind, createdAt',
+    });
+    // 快拍收件箱
+    this.version(6).stores({
+      inbox: 'id, createdAt, state',
     });
   }
 }

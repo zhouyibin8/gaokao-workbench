@@ -111,6 +111,9 @@ export function LineChart({
   // 两条线末端标签太近就错开
   const endY1 = points.length ? y(points[points.length - 1].y) : 0;
   const endY2raw = last2 >= 0 ? y(series2!.ys[last2]!) : 0;
+  // 参考线的名称和末端值挨得太近就错开
+  const refY = reference ? y(reference.y) : 0;
+  const refLabelY = reference && points.length && Math.abs(refY - endY1) < 14 ? endY1 + (refY >= endY1 ? 14 : -14) : refY;
   const endY2 = last2 === points.length - 1 && Math.abs(endY2raw - endY1) < 14 ? endY1 + (endY2raw >= endY1 ? 14 : -14) : endY2raw;
   const last = points.length - 1;
   // x 轴标签：放得下才全标，否则只标首尾和悬停的（悬停时首尾让位，避免重叠）
@@ -169,7 +172,7 @@ export function LineChart({
           {reference && (
             <g>
               <line x1={M.l} x2={W - M.r} y1={y(reference.y)} y2={y(reference.y)} stroke={VIZ.ink2} strokeWidth={1.5} strokeDasharray="6 4" />
-              <text x={W - M.r + 6} y={y(reference.y)} dy="0.32em" className="viz-tick">
+              <text x={W - M.r + 6} y={refLabelY} dy="0.32em" className="viz-tick">
                 {reference.label}
               </text>
             </g>

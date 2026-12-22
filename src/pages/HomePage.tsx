@@ -23,6 +23,7 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
     const keys = [`日报:${ymdLocal(t - DAY)}`, `周报:${ymdLocal(dayStart(t, -((new Date(t).getDay() + 6) % 7) - 7))}`];
     return (await db.reports.bulkGet(keys)).filter((r) => r && !r.seenAt).map((r) => r!.kind);
   }, []);
+  const inboxCount = useLive(() => db.inbox.count(), []);
   const lastBackup = useLive(() => db.kv.get(LAST_BACKUP_KEY).then((r) => (r?.value as number) || 0), []);
   if (!all || !s || !vocab) return <p className="muted">加载中…</p>;
   const now = Date.now();
@@ -33,6 +34,7 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
   const coreTodo = all.filter((m) => m.core && m.core.status !== '已确认');
   const weekStart = dayStart(now, -((new Date(now).getDay() + 6) % 7));
   const weekNew = all.filter((m) => m.createdAt >= weekStart).length;
+  const inboxN = inboxCount || 0;
   const needBackup = all.length > 0 && now - (lastBackup || 0) > 7 * DAY;
   const bySubject = (xs: typeof all) => MISTAKE_SUBJECTS.map((sub) => [sub, xs.filter((m) => m.subject === sub).length] as const).filter(([, n]) => n);
 
@@ -97,6 +99,7 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
             <button className="primary" onClick={() => go('add')}>
               ＋ 录题
             </button>
+            <button onClick={() => go('inbox')}>📥 快拍{inboxN ? ` · ${inboxN} 张待整理` : ''}</button>
           </div>
         </Card>
       </div>

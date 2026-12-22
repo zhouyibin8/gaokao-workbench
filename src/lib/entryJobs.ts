@@ -105,6 +105,24 @@ export function withCore(x: Mistake, core: string, sources: WebSource[], keyStep
   return { text: core, aiText: core, keyStep, sources: x.subject === '生物' ? sources : undefined, status: '待确认' };
 }
 
+type EntryResult = Awaited<ReturnType<typeof diagnoseAtEntry>>;
+/** 把录题诊断的结果填进错题：学生自己改过的字段（touched）不覆盖 */
+export function applyEntryDiagnosis(x: Mistake, r: EntryResult): Mistake {
+  const { out, sources } = r;
+  const t = new Set(x.touched || []);
+  return {
+    ...x,
+    outcome: !t.has('outcome') && out.outcome ? out.outcome : x.outcome,
+    questionTypeId: !t.has('type') && r.questionTypeId ? r.questionTypeId : x.questionTypeId,
+    nodeIds: !t.has('nodes') && r.nodeIds.length ? r.nodeIds : x.nodeIds,
+    difficulty: !t.has('difficulty') && out.tag.difficulty ? out.tag.difficulty : x.difficulty,
+    myChoice: !t.has('mine') && !x.myChoice?.length && x.stem.options?.length && out.mine.length ? out.mine.filter((l) => l.charCodeAt(0) - 65 < x.stem.options!.length) : x.myChoice,
+    diagnosis: toDiagnosis(x, out, sources, { atEntry: true, aiAnswer: out.answer || undefined }),
+    hintLevelViewed: 0,
+    core: withCore(x, out.core, sources, out.keyStep),
+  };
+}
+
 /** 开始录题诊断。m 是当时的草稿（题干、解答已经转写好） */
 export function startEntryDiagnosis(m: Mistake) {
   const id = m.id;
@@ -115,21 +133,7 @@ export function startEntryDiagnosis(m: Mistake) {
   (async () => {
     try {
       const r = await diagnoseAtEntry(m, await diagnosisImages(m));
-      const { out, sources } = r;
-      await deliver(id, (x) => {
-        const t = new Set(x.touched || []);
-        return {
-          ...x,
-          outcome: !t.has('outcome') && out.outcome ? out.outcome : x.outcome,
-          questionTypeId: !t.has('type') && r.questionTypeId ? r.questionTypeId : x.questionTypeId,
-          nodeIds: !t.has('nodes') && r.nodeIds.length ? r.nodeIds : x.nodeIds,
-          difficulty: !t.has('difficulty') && out.tag.difficulty ? out.tag.difficulty : x.difficulty,
-          myChoice: !t.has('mine') && !x.myChoice?.length && x.stem.options?.length && out.mine.length ? out.mine.filter((l) => l.charCodeAt(0) - 65 < x.stem.options!.length) : x.myChoice,
-          diagnosis: toDiagnosis(x, out, sources, { atEntry: true, aiAnswer: out.answer || undefined }),
-          hintLevelViewed: 0,
-          core: withCore(x, out.core, sources, out.keyStep),
-        };
-      });
+      await deliver(id, (x) => applyEntryDiagnosis(x, r));
     } catch (e) {
       errors.set(id, explainError(e));
     } finally {

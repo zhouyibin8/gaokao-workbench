@@ -668,3 +668,10 @@ input.pick { width: 24px; height: 24px; min-height: 0; flex: none; }
 .viz-legend { display: flex; gap: 14px; margin: 0 0 4px; color: var(--ink2, #666); }
 .viz-legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 .warn-text { color: #9a5b00; }
+/* 快拍收件箱 */
+.btn.big { padding: 14px 22px; font-size: 1.05rem; }
+.inbox-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.inbox-item { display: flex; gap: 12px; }
+.inbox-shot { width: 110px; height: 140px; object-fit: cover; border-radius: 8px; background: #eee; flex: none; }
+.inbox-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.inbox-stem { max-height: 5.5em; overflow: hidden; }

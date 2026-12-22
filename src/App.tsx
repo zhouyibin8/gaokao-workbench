@@ -6,6 +6,7 @@ import SettingsPage from './phase0/SettingsPage';
 import Countdown from './ui/Countdown';
 
 const AddPage = lazy(() => import('./pages/AddPage'));
+const InboxPage = lazy(() => import('./pages/InboxPage'));
 const MistakePage = lazy(() => import('./pages/MistakePage'));
 const ReviewPage = lazy(() => import('./pages/ReviewPage'));
 const ListPage = lazy(() => import('./pages/ListPage'));
@@ -36,6 +37,7 @@ type Go = (r: string) => void;
 const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'home', label: '今日', el: (go) => <HomePage go={go} /> },
   { id: 'add', label: '＋ 录题', el: (go) => <AddPage go={go} /> },
+  { id: 'inbox', label: '📥 快拍收件箱', el: (go) => <InboxPage go={go} /> },
   { id: 'list', label: '错题库', el: (go) => <ListPage go={go} /> },
   { id: 'knowledge', label: '知识库', el: (go) => <KnowledgePage go={go} /> },
   { id: 'vocab', label: '单词本', el: (go) => <VocabPage go={go} /> },
@@ -52,7 +54,7 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
 /** 侧栏：主目录 + 子目录。只有一项的组直接是一个按钮；有子目录的组点开 / 收起，当前页面所在的组自动展开 */
 const NAV: { label: string; ids: string[] }[] = [
   { label: '今日', ids: ['home'] },
-  { label: '错题', ids: ['add', 'list', 'knowledge', 'trash'] },
+  { label: '错题', ids: ['add', 'inbox', 'list', 'knowledge', 'trash'] },
   { label: '英语单词', ids: ['vocab', 'tbvocab'] },
   { label: '作文', ids: ['essays'] },
   { label: 'Notes 笔记', ids: ['notes'] },
@@ -97,6 +99,8 @@ export default function App() {
       import('./lib/reports').then((m) => m.syncReports()).catch(() => {});
       // 文字数据自动同步到私有仓库（有变化才传；切到后台时不受 10 分钟间隔限制）
       import('./lib/sync').then((m) => m.syncData({ urgent })).catch(() => {});
+      // 收件箱里没处理完的照片继续处理
+      if (!urgent) import('./lib/inbox').then((m) => m.processInbox()).catch(() => {});
     };
     const t = setTimeout(() => sync(), 3000);
     const onHide = () => document.visibilityState === 'hidden' && sync(true);
