@@ -6,7 +6,7 @@ import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
 import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
-  vAltSolution, vFlowCards, vTriplet, vRewriteCheck, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+  vAltSolution, vFlowCards, vTriplet, vRewriteCheck, vSheet, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -29,6 +29,7 @@ import * as PQ from '../prompts/alt-solution';
 import * as PF from '../prompts/flow-cards';
 import * as PT3 from '../prompts/triplet';
 import * as PRW from '../prompts/essay-rewrite';
+import * as PSH from '../prompts/vision-sheet';
 import * as PB from '../prompts/bio-chain';
 import * as PK from '../prompts/dictation-check';
 import * as PX from '../prompts/en-extras';
@@ -115,6 +116,14 @@ export async function transcribeStem(pages: Blob[], signal?: AbortSignal) {
   const user = pages.length > 1 ? `共 ${pages.length} 张，是同一道题。${PS.USER}` : PS.USER;
   const v = (await callJSON({ role: 'vision', purpose: '录题·生成题目', system: PS.SYSTEM, user: [...parts, { type: 'text', text: user }], signal }, vStem)).value;
   return { stem: tidyMarkdown(v.stem), options: v.options };
+}
+
+/** 整页批改：找出每道题的位置、转写、读学生答案、判对错。keys 是可选的答案页 */
+export async function checkSheet(subject: Mistake['subject'], page: Blob, keys: Blob[] = [], signal?: AbortSignal) {
+  const parts: ContentPart[] = [await img(page)];
+  for (const k of keys) parts.push(await img(k));
+  const qs = (await callJSON({ role: 'vision', purpose: '整页批改', system: PSH.system(subject, keys.length > 0), user: [...parts, { type: 'text', text: PSH.user(1, keys.length) }], timeoutMs: 240000, signal }, vSheet)).value;
+  return qs.map((q) => ({ ...q, stem: tidyMarkdown(q.stem) }));
 }
 
 export async function transcribeHandwriting(b: Blob, signal?: AbortSignal): Promise<string> {

@@ -281,3 +281,47 @@ describe('去红笔 / 去蓝笔', () => {
     expect([...d.slice(12, 15)]).toEqual([235, 232, 225]);
   });
 });
+
+import { vSheet } from '../src/lib/schema';
+import { defaultChoice, letterAnswer, sheetMistake } from '../src/lib/sheet';
+describe('整页批改', () => {
+  it('schema：框裁到 0–1000，坏框为 null，判断不认识的算不确定', () => {
+    const qs = vSheet({ questions: [
+      { no: 3, box: [0, 0, 1200, 300], figures: [[1, 1, 2, 2], [100, 100, 300, 300]], stem_markdown: 's', options: ['A. x', 'y'], verdict: '错' },
+      { no: '4', box: 'bad', stem_markdown: 't', verdict: '大概对' },
+    ] });
+    expect(qs[0].no).toBe('3');
+    expect(qs[0].box).toEqual([0, 0, 1000, 300]);
+    expect(qs[0].figures).toEqual([[100, 100, 300, 300]]);
+    expect(qs[0].options).toEqual(['x', 'y']);
+    expect(qs[1].box).toBeNull();
+    expect(qs[1].verdict).toBe('不确定');
+    expect(() => vSheet({ questions: [] })).toThrow();
+  });
+  it('默认勾选：错 / 拿不准 → 错题，没写 → 不会做，对 → 跳过', () => {
+    expect(defaultChoice('错')).toBe('做错');
+    expect(defaultChoice('不确定')).toBe('做错');
+    expect(defaultChoice('未作答')).toBe('不会做');
+    expect(defaultChoice('对')).toBe('跳过');
+  });
+  it('字母答案', () => {
+    expect(letterAnswer('a, c', 4)).toEqual(['A', 'C']);
+    expect(letterAnswer('E', 4)).toBeNull();
+    expect(letterAnswer('6', 4)).toBeNull();
+    expect(letterAnswer('B', 0)).toBeNull();
+  });
+  it('一道题 → 错题：答案页的答案算已录入，AI 算的留「稍后补」；结果标为自己改过', () => {
+    const base = { id: 'x', page: 0, figureIds: ['f1'], no: '2', box: null, figures: [], stem: '题', options: ['5', '6'], mine: 'A', answer: 'B', keySource: '答案页' as const, verdict: '错' as const, note: '', choice: '做错' as const };
+    const m = sheetMistake(base, { subject: '数学', kind: '作业' }, { photo: 'p1', figures: ['f1'] });
+    expect(m.myChoice).toEqual(['A']);
+    expect(m.answerKey).toEqual({ status: '已录入', choice: ['B'], markdown: undefined });
+    expect(m.images).toEqual({ photos: ['p1'], figures: ['f1'] });
+    expect(m.status).toBe('待复盘');
+    expect(m.touched).toEqual(['outcome']);
+    expect(m.source.note).toBe('整页批改 第 2 题');
+    const g = sheetMistake({ ...base, options: [], mine: 'x=2', answer: 'x=±2', keySource: 'AI', choice: '好题' }, { subject: '数学', kind: '周测' }, { figures: [] });
+    expect(g.outcome).toBe('好题');
+    expect(g.answerKey.status).toBe('稍后补');
+    expect(g.myAnswerText).toBe('x=2');
+  });
+});

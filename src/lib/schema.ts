@@ -357,3 +357,49 @@ export function vRewriteCheck(j: unknown): RewriteCheck {
   const comment = str(o, 'comment');
   return { fixed: o.fixed === true || o.fixed === 'true', newIssue: str(o, 'new_issue', false), comment, better: str(o, 'better', false) };
 }
+
+export type SheetVerdict = '对' | '错' | '未作答' | '不确定';
+export interface SheetQuestion {
+  no: string;
+  box: [number, number, number, number] | null;
+  figures: [number, number, number, number][];
+  stem: string;
+  options: string[];
+  mine: string;
+  answer: string;
+  keySource: '答案页' | 'AI';
+  verdict: SheetVerdict;
+  note: string;
+}
+const VERDICTS: SheetVerdict[] = ['对', '错', '未作答', '不确定'];
+function box4(b: unknown): [number, number, number, number] | null {
+  if (!Array.isArray(b) || b.length !== 4 || !b.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  let [x1, y1, x2, y2] = (b as number[]).map((x) => Math.max(0, Math.min(1000, x)));
+  if (x2 < x1) [x1, x2] = [x2, x1];
+  if (y2 < y1) [y1, y2] = [y2, y1];
+  return x2 - x1 < 10 || y2 - y1 < 10 ? null : [x1, y1, x2, y2];
+}
+export function vSheet(j: unknown): SheetQuestion[] {
+  const o = obj(j);
+  if (!Array.isArray(o.questions)) throw new SchemaError('questions 应该是数组');
+  const out = o.questions
+    .map((q) => (q && typeof q === 'object' ? (q as Record<string, unknown>) : {}))
+    .map((q, i): SheetQuestion => {
+      const v = str(q, 'verdict', false) as SheetVerdict;
+      return {
+        no: str(q, 'no', false) || String(q.no ?? i + 1),
+        box: box4(q.box),
+        figures: (Array.isArray(q.figures) ? q.figures : []).map(box4).filter((b): b is [number, number, number, number] => !!b),
+        stem: str(q, 'stem_markdown', false),
+        options: strArr(q, 'options').map(stripOptionLabel),
+        mine: str(q, 'mine', false),
+        answer: str(q, 'answer', false),
+        keySource: str(q, 'key_source', false) === '答案页' ? '答案页' : 'AI',
+        verdict: VERDICTS.includes(v) ? v : '不确定',
+        note: str(q, 'note', false),
+      };
+    })
+    .filter((q) => q.stem || q.box);
+  if (!out.length) throw new SchemaError('这一页没有找到题');
+  return out.slice(0, 25);
+}

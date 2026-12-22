@@ -765,3 +765,10 @@ details.card.spot-wrap { padding: 12px 16px; }
 .thumb-bar button.on { background: var(--brand); color: #fff; }
 @media print { .thumb-bar { display: none; } }
 @media (max-width: 760px) { .thumb-bar button { width: 46px; height: 46px; } }
+.sheet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.sheet-item.skip { opacity: 0.6; }
+.sheet-crop { display: block; width: 100%; max-height: 260px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
+.sheet-crop.empty { height: 120px; }
+.sheet-ans { margin: 4px 0; }
+.sheet-choices button { padding: 6px 10px; min-height: 40px; font-size: 14px; }
+.sheet-ans .md, .sheet-ans p { display: inline; }

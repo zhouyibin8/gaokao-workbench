@@ -7,6 +7,7 @@ import Countdown from './ui/Countdown';
 
 const AddPage = lazy(() => import('./pages/AddPage'));
 const InboxPage = lazy(() => import('./pages/InboxPage'));
+const SheetPage = lazy(() => import('./pages/SheetPage'));
 const DictationPage = lazy(() => import('./pages/DictationPage'));
 const MistakePage = lazy(() => import('./pages/MistakePage'));
 const ReviewPage = lazy(() => import('./pages/ReviewPage'));
@@ -39,6 +40,7 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'home', label: '今日', el: (go) => <HomePage go={go} /> },
   { id: 'add', label: '＋ 录题', el: (go) => <AddPage go={go} /> },
   { id: 'inbox', label: '📥 快拍收件箱', el: (go) => <InboxPage go={go} /> },
+  { id: 'sheet', label: '📄 整页批改', el: (go) => <SheetPage go={go} /> },
   { id: 'list', label: '错题库', el: (go) => <ListPage go={go} /> },
   { id: 'knowledge', label: '知识库', el: (go) => <KnowledgePage go={go} /> },
   { id: 'dictation', label: '✍️ 语文默写小测', el: (go) => <DictationPage go={go} /> },
@@ -56,7 +58,7 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
 /** 侧栏：主目录 + 子目录。只有一项的组直接是一个按钮；有子目录的组点开 / 收起，当前页面所在的组自动展开 */
 const NAV: { label: string; ids: string[] }[] = [
   { label: '今日', ids: ['home'] },
-  { label: '错题', ids: ['add', 'inbox', 'list', 'knowledge', 'dictation', 'trash'] },
+  { label: '错题', ids: ['add', 'inbox', 'sheet', 'list', 'knowledge', 'dictation', 'trash'] },
   { label: '英语单词', ids: ['vocab', 'tbvocab'] },
   { label: '作文', ids: ['essays'] },
   { label: 'Notes 笔记', ids: ['notes'] },

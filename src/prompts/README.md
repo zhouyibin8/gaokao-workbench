@@ -66,3 +66,4 @@ Phase 2 新增：
 | diagnose.ts v7 | 物理 / 化学 / 生物：概念性错误加 `refute`（直觉 → 为什么不对 → 课本表述），其他情况为 null |
 | triplet.ts v1 | 化学三重表征：宏观 / 微观 / 符号三栏 |
 | essay-rewrite.ts v1 | 作文单句重批：针对一条批注改写的那一句 |
+| vision-sheet.ts v1 | 整页批改：一页上每道题的位置、转写、学生答案、正确答案、对错 |

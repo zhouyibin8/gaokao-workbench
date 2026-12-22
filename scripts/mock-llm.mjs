@@ -92,6 +92,14 @@ function reply(body) {
   if (sys.includes('这道题的答案')) return JSON.stringify({ answer: 'B', markdown: '$a=g\\sin\\theta=5\\,\\text{m/s}^2$' });
   if (sys.includes('标注。')) return JSON.stringify({ nodes: [3], type: 0, difficulty: 2 });
   if (sys.includes('只判这一句')) return JSON.stringify((userText.split('【学生改写】')[1] || '').includes('went') ? { fixed: true, new_issue: '', comment: '时态改对了。', better: 'Yesterday I went to the park with my sister.' } : { fixed: false, new_issue: '', comment: 'go 还是现在时，应该用过去时。', better: '' });
+  if (sys.includes('批改一整页作业')) {
+    const key = sys.includes('答案页');
+    return JSON.stringify({ questions: [
+      { no: '1', box: [0, 0, 1000, 320], figures: [], stem_markdown: '$1+1=$（　）', options: ['1', '2', '3', '4'], mine: 'B', answer: 'B', key_source: key ? '答案页' : 'AI', verdict: '对', note: '' },
+      { no: '2', box: [0, 330, 1000, 650], figures: [[600, 360, 900, 620]], stem_markdown: '如图 [图1]，$2\\times 3=$（　）', options: ['5', '6', '8', '9'], mine: 'A', answer: 'B', key_source: key ? '答案页' : 'AI', verdict: '错', note: '乘法算成了加法' },
+      { no: '3', box: [0, 660, 1000, 1000], figures: [], stem_markdown: '解方程 $x^2=4$。', options: [], mine: '', answer: '$x=\\pm 2$', key_source: 'AI', verdict: '未作答', note: '' },
+    ] });
+  }
   if (sys.includes('三重表征')) return JSON.stringify({ macro: '溶液由黄色变为红褐色沉淀', micro: '$\\ce{Fe^3+}$ 与 $\\ce{OH-}$ 结合成难溶的氢氧化铁', symbol: '$\\ce{Fe^3+ + 3OH- -> Fe(OH)3 v}$' });
   if (sys.includes('诊断学生的题')) {
     const bio = sys.includes('生物硬规则');
