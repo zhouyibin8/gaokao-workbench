@@ -8,8 +8,11 @@
    "parentId": null,
    "depth": 1,
    "kind": "course",
-   "name": "数学网课 · 重点必考册",
-   "order": 1
+   "name": "凉学长数学 · 重点必考册",
+   "order": 1,
+   "meta": {
+    "teacher": "凉学长"
+   }
   },
   {
    "id": "ma.core.func",
@@ -2471,8 +2474,11 @@
    "parentId": null,
    "depth": 1,
    "kind": "course",
-   "name": "数学网课 · 创新拔高册",
-   "order": 2
+   "name": "凉学长数学 · 创新拔高册",
+   "order": 2,
+   "meta": {
+    "teacher": "凉学长"
+   }
   },
   {
    "id": "ma.adv.set",
