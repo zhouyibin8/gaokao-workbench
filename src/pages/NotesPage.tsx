@@ -18,7 +18,9 @@ import { NoteView, noteImageIds } from '../ui/MistakeNote';
 import { OrderQuiz } from '../ui/OrderQuiz';
 import { arrowSteps, orderedLists } from '../lib/ordering';
 import RichToolbar from '../ui/RichToolbar';
-import { ImageViewer, MaskEditor, NoteImgContext, type NoteImgCtx } from '../ui/NoteStudy';
+import { hlKey, ImageViewer, MaskEditor, NoteImgContext, type NoteImgCtx } from '../ui/NoteStudy';
+import { highlightTexts, origImages } from '../lib/noteTidy';
+import NoteTidy from '../ui/NoteTidy';
 import { dueNotes, enrollNote, maskCount, noteHeadings, noteImages, plainText, rateNote, searchNotes } from '../lib/noteStudy';
 import { DAY, dayStart } from '../lib/srs';
 import { getImageBlob, useImageURL } from '../lib/mistakes';
@@ -47,17 +49,24 @@ const defaultView = (n: Note) => (n.status !== 'AI 草稿' && (plainText(n.markd
 function useNoteImgs(note: Note | null | undefined, opts: { hide: boolean; editMasks?: (id: string) => void }) {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [viewer, setViewer] = useState<string | null>(null);
+  const isRevealed = (k: string) => revealed.has('*') || revealed.has(k);
   const ctx: NoteImgCtx = {
     masks: note?.masks || {},
     hide: opts.hide,
     revealed,
     reveal: (k) => setRevealed((s) => new Set(s).add(k)),
+    isRevealed,
     onOpen: (id) => setViewer(id),
     editMasks: opts.editMasks,
   };
-  const ids = note ? [...new Set(noteImages(note.markdown))] : [];
-  const hiddenLeft = opts.hide ? Object.entries(ctx.masks).reduce((a, [id, xs]) => a + (ids.includes(id) ? xs.filter((_, i) => !revealed.has(`${id}:${i}`)).length : 0), 0) : 0;
-  const revealAll = () => setRevealed(new Set(Object.entries(ctx.masks).flatMap(([id, xs]) => xs.map((_, i) => `${id}:${i}`))));
+  const shown = note ? [...new Set(noteImages(note.markdown))] : [];
+  // 全屏看图：正文里的图 + 整理成文字以后留着的原截图
+  const ids = note ? [...new Set([...shown, ...origImages(note.markdown)])] : [];
+  const hiddenLeft = opts.hide && note
+    ? Object.entries(ctx.masks).reduce((a, [id, xs]) => a + (shown.includes(id) ? xs.filter((_, i) => !isRevealed(`${id}:${i}`)).length : 0), 0) +
+      highlightTexts(note.markdown).filter((t) => !isRevealed(hlKey(t))).length
+    : 0;
+  const revealAll = () => setRevealed(new Set(['*']));
   const viewerEl = viewer && ids.includes(viewer) ? <ImageViewer ids={ids} start={ids.indexOf(viewer)} ctx={ctx} onClose={() => setViewer(null)} /> : null;
   return { ctx, viewerEl, hiddenLeft, revealAll, reset: () => setRevealed(new Set()) };
 }
@@ -192,6 +201,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   const [maskId, setMaskId] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const [ocr, setOcr] = useState('');
+  const [tidyOpen, setTidyOpen] = useState(false);
   const imgs = useNoteImgs(note, { hide: hide && view === 'read', editMasks: maskMode && view === 'read' ? setMaskId : undefined });
   const [tidying, setTidying] = useState('');
   const [undo, setUndo] = useState<string | null>(null);
@@ -217,7 +227,8 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   if (!note) return <p>这篇 Note 不存在。</p>;
   const md = text ?? note.markdown;
   const v = view ?? 'split';
-  const nMasks = maskCount({ markdown: md, masks: note.masks });
+  // 遮挡框 + ==重点==：「遮住重点」都会盖住
+  const nMasks = maskCount({ markdown: md, masks: note.masks }) + highlightTexts(md).length;
   const imgIds = [...new Set(noteImages(md))];
   const noText = imgIds.filter((k) => !note.imageText?.[k]);
   const saveMasks = async (imgId: string, rects: MaskRect[]) => {
@@ -286,6 +297,11 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         {note.nodeId && (
           <button className="ghost small" onClick={() => db.notes.update(note.id, { nodeId: undefined })}>
             取消挂
+          </button>
+        )}
+        {imgIds.length > 0 && (
+          <button className="small" title="AI 把手写笔记截图整理成排版整齐的文字；画的图能写成文字的写成文字，必须看的裁出来放回原位" onClick={() => setTidyOpen(true)}>
+            ✨ 截图整理成文字
           </button>
         )}
         {inboxCount(md) > 0 && (
@@ -388,6 +404,20 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         )}
       </div>
       {imgs.viewerEl}
+      {tidyOpen && (
+        <NoteTidy
+          note={note}
+          md={md}
+          onClose={() => setTidyOpen(false)}
+          onApply={(out, n) => {
+            setUndo(md);
+            onChange(out);
+            setTidyOpen(false);
+            setView('read');
+            setMsg(`整理好了 ${n} 张。原截图点「📷 原截图」还能看；==重点== 在复习「遮住重点」时会盖住。不满意可以点上面的「撤销整理」。`);
+          }}
+        />
+      )}
       {maskId && (
         <MaskEditor
           id={maskId}
@@ -644,6 +674,7 @@ export function NoteReviewPage({ go }: { go: (r: string) => void }) {
   const heads = noteHeadings(note.markdown);
   const nImg = new Set(noteImages(note.markdown)).size;
   const nMask = maskCount(note);
+  const nHl = highlightTexts(note.markdown).length;
   const r = note.review || enrollNote(Date.now());
   const preview = (x: NoteRating) => {
     const n = rateNote(r, x, Date.now());
@@ -688,7 +719,7 @@ export function NoteReviewPage({ go }: { go: (r: string) => void }) {
             )}
             <p className="small muted">
               {nImg ? `${nImg} 张图` : ''}
-              {nMask ? ` · ${nMask} 个遮挡，看的时候先盖着，点开对答案` : ''}
+              {nMask + nHl ? ` · ${[nMask ? `${nMask} 个遮挡` : '', nHl ? `${nHl} 处重点` : ''].filter(Boolean).join('、')}，看的时候先盖着，点开对答案` : ''}
             </p>
             <button className="primary" onClick={() => setPhase('check')}>
               看笔记

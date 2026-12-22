@@ -2,34 +2,51 @@
  * 错题里的「笔记 / 关键步骤」：自己写，可以 ==高亮==、**加粗**、插入图片（插入前可以裁剪、擦除）、写公式 $...$。
  * 存成 Markdown，图片存本机 images 表；预览和打印用同一套排版。
  */
-import { useContext, useRef, useState } from 'react';
+import { isValidElement, useContext, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { db } from '../lib/db';
 import { patchMistake, pruneImages, useImageURL } from '../lib/mistakes';
 import type { Mistake } from '../lib/types';
 import RichToolbar from './RichToolbar';
 import { P, rehypePlugins, remarkPlugins } from './mdConfig';
-import { MaskedImg, NoteImgContext } from './NoteStudy';
+import { hlKey, MaskedImg, NoteImgContext } from './NoteStudy';
 
 const IMG_RE = /!\[[^\]]*\]\(img:([\w-]+)\)/g;
-/** 笔记里引用到的图片 id */
+const ORIG_RE = /\]\(#orig:([\w-]+)\)/g;
+/** 笔记里引用到的图片 id（包括整理成文字以后留着的「原截图」） */
 export function noteImageIds(md: string): string[] {
-  return [...new Set([...md.matchAll(IMG_RE)].map((m) => m[1]))];
+  return [...new Set([...md.matchAll(IMG_RE), ...md.matchAll(ORIG_RE)].map((m) => m[1]))];
+}
+/** React children 里的纯文字（==重点== 的 key 用） */
+function textOf(c: ReactNode): string {
+  if (c == null || typeof c === 'boolean') return '';
+  if (typeof c === 'string' || typeof c === 'number') return String(c);
+  if (Array.isArray(c)) return c.map(textOf).join('');
+  if (isValidElement(c)) return textOf((c.props as { children?: ReactNode }).children);
+  return '';
 }
 /** ==高亮== 换成一个特殊链接，渲染时画成 <mark>（react-markdown 默认不认 ==） */
 export function markHighlights(md: string): string {
   return md.replace(/==([^\n]+?)==/g, (_, t) => `[${t}](#hl)`);
 }
 
-function NoteImg({ id }: { id: string }) {
+function NoteImg({ id, alt }: { id: string; alt?: string }) {
   const url = useImageURL(id);
   const ctx = useContext(NoteImgContext);
   if (!url) return <span className="fig-loading" />;
-  if (!ctx) return <img className="note-img" src={url} alt="笔记图片" />;
-  return <MaskedImg id={id} url={url} ctx={ctx} />;
+  const a = alt || '笔记图片';
+  // 截图整理时裁出来的图（alt 以「图：」开头）下面写一行图名
+  const cap = a.startsWith('图：') ? <span className="fig-cap">{a.slice(2)}</span> : null;
+  return (
+    <>
+      {ctx ? <MaskedImg id={id} url={url} ctx={ctx} alt={a} /> : <img className="note-img" src={url} alt={a} />}
+      {cap}
+    </>
+  );
 }
 
 export function NoteView({ markdown }: { markdown: string }) {
+  const ctx = useContext(NoteImgContext);
   return (
     <div className="md mnote">
       <ReactMarkdown
@@ -38,13 +55,26 @@ export function NoteView({ markdown }: { markdown: string }) {
         urlTransform={(u) => u}
         components={{
           p: P,
-          img: ({ src }) => {
+          img: ({ src, alt }) => {
             const m = typeof src === 'string' ? src.match(/^img:([\w-]+)$/) : null;
-            return m ? <NoteImg id={m[1]} /> : null;
+            return m ? <NoteImg id={m[1]} alt={alt} /> : null;
           },
           a: ({ href, children }) =>
             href === '#hl' ? (
-              <mark>{children}</mark>
+              ctx?.hide && !ctx.isRevealed(hlKey(textOf(children))) ? (
+                // 复习「遮住重点」：重点先盖住，点开
+                <button type="button" className="hl-blank" aria-label="揭开重点" onClick={() => ctx.reveal(hlKey(textOf(children)))}>
+                  {children}
+                </button>
+              ) : (
+                <mark>{children}</mark>
+              )
+            ) : href?.startsWith('#orig:') ? (
+              ctx?.onOpen ? (
+                <button type="button" className="orig-chip no-print" onClick={() => ctx.onOpen!(href.slice(6))}>
+                  {children}
+                </button>
+              ) : null
             ) : href?.startsWith('#/') ? (
               // 摘录的出处：本站页面，当前页打开
               <a href={href} className="clip-src">

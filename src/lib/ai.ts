@@ -7,7 +7,7 @@ import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
 import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
-  vAltSolution, vFlowCards, vTriplet, vRewriteCheck, vSheet, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+  vNoteMd, vAltSolution, vFlowCards, vTriplet, vRewriteCheck, vSheet, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -37,6 +37,7 @@ import * as PX from '../prompts/en-extras';
 import * as PCL from '../prompts/clip';
 import * as PET from '../prompts/vision-en-text';
 import * as PNT from '../prompts/vision-note-text';
+import * as PNM from '../prompts/vision-note-md';
 import * as PIM from '../prompts/essay-imitate';
 
 export interface CallOpts {
@@ -435,6 +436,12 @@ export async function transcribeEnglish(pages: Blob[], signal?: AbortSignal): Pr
 export async function noteImageText(b: Blob, signal?: AbortSignal): Promise<string> {
   const p = await img(b);
   return (await callJSON({ role: 'vision', purpose: 'Notes·图片文字', system: PNT.SYSTEM, user: [p, { type: 'text', text: PNT.USER }], timeoutMs: 90000, signal }, vText)).value.trim();
+}
+
+/** 截图 Note → 排版整齐的 Markdown（图的范围另给，前端裁出来）。masks：学生画的遮挡框（0–1000），那里的字标成重点 */
+export async function noteToMarkdown(b: Blob, subject: string, masks: [number, number, number, number][] = [], signal?: AbortSignal) {
+  const p = await img(b);
+  return (await callJSON({ role: 'vision', purpose: 'Notes·截图整理', system: PNM.system(subject), user: [p, { type: 'text', text: PNM.user(masks) }], timeoutMs: 150000, signal }, vNoteMd)).value;
 }
 
 export interface Imitation {

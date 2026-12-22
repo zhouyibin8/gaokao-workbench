@@ -48,3 +48,36 @@ describe('截图 Note', () => {
     expect(searchNotes(ns, '渗透作用').map((h) => h.note.id)).toEqual(['a']);
   });
 });
+
+import { applyTidy, dropTitle, highlightTexts, origImages, placeFigures, tidyNoteMd } from '../src/lib/noteTidy';
+import { noteImageIds } from '../src/ui/MistakeNote';
+
+describe('截图整理成文字', () => {
+  it('# 降成 ##、去掉代码块、多余空行', () => {
+    expect(tidyNoteMd('```markdown\n# 渗透\n\n\n\n- a  \n```')).toBe('## 渗透\n\n- a');
+  });
+  it('[图N] 换成裁出来的图，没写到的图接在最后', () => {
+    const out = placeFigures('## A\n文字[图1]后面\n\n[图 3]', [
+      { id: 'f1', caption: '图：受力' },
+      { id: 'f2', caption: '' },
+    ]);
+    expect(out).toBe('## A\n文字\n\n![图：受力](img:f1)\n\n后面\n\n[图 3]\n\n![图2](img:f2)');
+  });
+  it('换成文字：截图的位置放文字 + 原截图链接；放下面：截图保留', () => {
+    const md = '# 渗透作用\n\n![截图](img:a1)\n![截图](img:a2)\n';
+    const r = applyTidy(md, 'a1', '## 条件\n- 半透膜', 'replace');
+    expect(r).toBe('# 渗透作用\n\n## 条件\n- 半透膜\n\n[📷 原截图](#orig:a1)\n\n![截图](img:a2)\n');
+    expect(origImages(r)).toEqual(['a1']);
+    expect(noteImageIds(r).sort()).toEqual(['a1', 'a2']); // 原截图不会被当成没用的图清掉
+    expect(applyTidy(md, 'a2', 'x', 'below')).toBe('# 渗透作用\n\n![截图](img:a1)\n\n![截图](img:a2)\n\nx\n');
+    expect(applyTidy(md, 'nope', 'x', 'replace')).toBe(md);
+  });
+  it('第一行就是 Note 标题的去掉', () => {
+    expect(dropTitle('## 渗透作用\n\n## 条件', '渗透作用')).toBe('## 条件');
+    expect(dropTitle('## **渗透作用**：\n- a', '渗透作用')).toBe('- a');
+    expect(dropTitle('## 条件\n- a', '渗透作用')).toBe('## 条件\n- a');
+  });
+  it('重点去重', () => {
+    expect(highlightTexts('==浓度差== 和 ==原生质层==，又是==浓度差==')).toEqual(['浓度差', '原生质层']);
+  });
+});

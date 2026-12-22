@@ -146,6 +146,13 @@ function reply(body) {
   if (sys.includes('独立解这道')) return JSON.stringify({ answer: process.env.MOCK_VARIANT_WRONG ? 'C' : 'B' });
   if (sys.includes('语文作文')) return JSON.stringify({ title: '坚持', text: '我们要再接再厉，不断的前进。\n\n第二段【?】内容。', unclear_count: 1 });
   if (sys.includes('英语作文')) return JSON.stringify({ title: '', text: 'Yesterday I go to the library.', unclear_count: 0 });
+  if (sys.includes('学习笔记截图整理成排版整齐的 Markdown')) {
+    const masked = String(user).includes('做了遮挡');
+    return JSON.stringify({
+      markdown: `# 渗透作用\n\n## 条件\n\n1. 半透膜\n2. 膜两侧溶液有==${masked ? '浓度差' : '浓度差'}==\n\n## 方向\n\n水分子：低浓度 → 高浓度\n\n| | 动物细胞 | 植物细胞 |\n|---|---|---|\n| 半透膜 | 细胞膜 | ==原生质层== |\n\n[图1]\n`,
+      figures: [{ box: [60, 60, 700, 300], caption: '渗透装置' }],
+    });
+  }
   if (sys.includes('学习笔记截图里的文字')) return JSON.stringify({ text: '渗透作用\n半透膜两侧溶液有浓度差\n水分子从低浓度一侧向高浓度一侧扩散' });
   if (sys.includes('手写解题过程')) return JSON.stringify({ text: '$F=ma=2\\times 3=5\\,\\text{N}$', unclear_count: 0 });
   if (sys.includes('题目照片')) return JSON.stringify({ stem_markdown: '已知集合 $A=\\{x\\mid x^2-3x+2<0\\}$，则 $\\ce{H2SO4}$ 与 [图1]（　）', options: ['$\\{1\\}$', '$\\{2\\}$'], figures: ['[图1]'], has_handwriting: true, unclear_count: 0 });

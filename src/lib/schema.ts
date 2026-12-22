@@ -379,6 +379,18 @@ function box4(b: unknown): [number, number, number, number] | null {
   if (y2 < y1) [y1, y2] = [y2, y1];
   return x2 - x1 < 10 || y2 - y1 < 10 ? null : [x1, y1, x2, y2];
 }
+/** 截图 Note 整理：markdown + 要裁出来的图 */
+export function vNoteMd(j: unknown): { markdown: string; figures: { box: [number, number, number, number]; caption: string }[] } {
+  const o = obj(j);
+  const markdown = str(o, 'markdown');
+  if (!markdown.trim()) throw new SchemaError('markdown 为空');
+  const figures = (Array.isArray(o.figures) ? o.figures : [])
+    .map((f) => (f && typeof f === 'object' ? (f as Record<string, unknown>) : {}))
+    .map((f) => ({ box: box4(f.box), caption: str(f, 'caption', false) }))
+    .filter((f): f is { box: [number, number, number, number]; caption: string } => !!f.box)
+    .slice(0, 8);
+  return { markdown, figures };
+}
 export function vSheet(j: unknown): SheetQuestion[] {
   const o = obj(j);
   if (!Array.isArray(o.questions)) throw new SchemaError('questions 应该是数组');

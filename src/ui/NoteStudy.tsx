@@ -17,12 +17,16 @@ export interface NoteImgCtx {
   hide: boolean;
   revealed: Set<string>;
   reveal: (key: string) => void;
+  /** 揭开了没有（「全部揭开」以后都算揭开） */
+  isRevealed: (key: string) => boolean;
   /** 点图片：全屏看 */
   onOpen?: (id: string) => void;
   /** 「框遮挡」模式：点图片打开遮挡编辑 */
   editMasks?: (id: string) => void;
 }
 export const NoteImgContext = createContext<NoteImgCtx | null>(null);
+/** ==重点== 的 key：去掉排版符号和空白，渲染出来的字和原文对得上 */
+export const hlKey = (t: string) => 'hl:' + t.replace(/[*_`$\\\s]/g, '');
 
 const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
 
@@ -32,7 +36,7 @@ function Masks({ id, rects, ctx, editing }: { id: string; rects: MaskRect[]; ctx
     <>
       {rects.map((r, i) => {
         const key = `${id}:${i}`;
-        const open = !ctx.hide || ctx.revealed.has(key);
+        const open = !ctx.hide || ctx.isRevealed(key);
         return (
           <button
             key={i}
@@ -53,7 +57,7 @@ function Masks({ id, rects, ctx, editing }: { id: string; rects: MaskRect[]; ctx
 }
 
 /** Note 里的一张图：可以带遮挡框，点一下全屏看 */
-export function MaskedImg({ id, url, ctx }: { id: string; url: string; ctx: NoteImgCtx }) {
+export function MaskedImg({ id, url, ctx, alt = '笔记图片' }: { id: string; url: string; ctx: NoteImgCtx; alt?: string }) {
   const rects = ctx.masks[id] || [];
   return (
     <span
@@ -63,7 +67,7 @@ export function MaskedImg({ id, url, ctx }: { id: string; url: string; ctx: Note
       aria-label={ctx.editMasks ? '给这张图框遮挡' : '全屏看这张图'}
       onClick={() => (ctx.editMasks ? ctx.editMasks(id) : ctx.onOpen?.(id))}
     >
-      <img className="note-img" src={url} alt="笔记图片" draggable={false} />
+      <img className="note-img" src={url} alt={alt} draggable={false} />
       <Masks id={id} rects={rects} ctx={ctx} editing={!!ctx.editMasks} />
       {ctx.editMasks && <span className="nimg-hint">{rects.length ? `✂️ ${rects.length} 个遮挡 · 点这里改` : '✂️ 点这里框遮挡'}</span>}
     </span>
@@ -156,7 +160,7 @@ export function ImageViewer({ ids, start, ctx, onClose }: { ids: string[]; start
     if (t.s < 1.02) setT({ s: 1, x: 0, y: 0 });
   };
   const rects = ctx.masks[id] || [];
-  const hidden = ctx.hide ? rects.filter((_, k) => !ctx.revealed.has(`${id}:${k}`)).length : 0;
+  const hidden = ctx.hide ? rects.filter((_, k) => !ctx.isRevealed(`${id}:${k}`)).length : 0;
   return (
     <div className="iv" role="dialog" aria-label="全屏看图">
       <div className="iv-bar">
