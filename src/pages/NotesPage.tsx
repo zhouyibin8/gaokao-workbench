@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
-import { draftNote, tidyClips } from '../lib/ai';
+import { draftNote, noteImageText, tidyClips } from '../lib/ai';
 import { INBOX_CAT, inboxCount, mergeTidy } from '../lib/clip';
 import NodePicker, { nodePath } from '../ui/NodePicker';
 import { db } from '../lib/db';
@@ -18,6 +18,11 @@ import { NoteView, noteImageIds } from '../ui/MistakeNote';
 import { OrderQuiz } from '../ui/OrderQuiz';
 import { arrowSteps, orderedLists } from '../lib/ordering';
 import RichToolbar from '../ui/RichToolbar';
+import { ImageViewer, MaskEditor, NoteImgContext, type NoteImgCtx } from '../ui/NoteStudy';
+import { dueNotes, enrollNote, maskCount, noteHeadings, noteImages, plainText, rateNote, searchNotes } from '../lib/noteStudy';
+import { DAY, dayStart } from '../lib/srs';
+import { getImageBlob, useImageURL } from '../lib/mistakes';
+import type { MaskRect, NoteRating } from '../lib/types';
 
 /** 删掉这篇 Note 不再引用的图片 */
 async function pruneNoteImages(id: string) {
@@ -27,6 +32,34 @@ async function pruneNoteImages(id: string) {
   const all = await db.images.where('mistakeId').equals(id).primaryKeys();
   const unused = all.filter((k) => !used.has(k));
   if (unused.length) await db.images.bulkDelete(unused);
+  // 图删了，它的遮挡框和识别文字也删
+  const keep = <T,>(r?: Record<string, T>) => (r ? Object.fromEntries(Object.entries(r).filter(([k]) => used.has(k))) : r);
+  const masks = keep(n.masks);
+  const imageText = keep(n.imageText);
+  if (Object.keys(masks || {}).length !== Object.keys(n.masks || {}).length || Object.keys(imageText || {}).length !== Object.keys(n.imageText || {}).length) await db.notes.update(id, { masks, imageText });
+}
+
+const fmtDay = (t: number) => new Date(t).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+/** 截图为主的 Note：打开先看，不用先进编辑 */
+const defaultView = (n: Note) => (n.status !== 'AI 草稿' && (plainText(n.markdown) || noteImages(n.markdown).length) ? 'read' : 'split');
+
+/** 遮挡、揭开、全屏看图的状态（Note 阅读页和 Note 复习共用） */
+function useNoteImgs(note: Note | null | undefined, opts: { hide: boolean; editMasks?: (id: string) => void }) {
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const [viewer, setViewer] = useState<string | null>(null);
+  const ctx: NoteImgCtx = {
+    masks: note?.masks || {},
+    hide: opts.hide,
+    revealed,
+    reveal: (k) => setRevealed((s) => new Set(s).add(k)),
+    onOpen: (id) => setViewer(id),
+    editMasks: opts.editMasks,
+  };
+  const ids = note ? [...new Set(noteImages(note.markdown))] : [];
+  const hiddenLeft = opts.hide ? Object.entries(ctx.masks).reduce((a, [id, xs]) => a + (ids.includes(id) ? xs.filter((_, i) => !revealed.has(`${id}:${i}`)).length : 0), 0) : 0;
+  const revealAll = () => setRevealed(new Set(Object.entries(ctx.masks).flatMap(([id, xs]) => xs.map((_, i) => `${id}:${i}`))));
+  const viewerEl = viewer && ids.includes(viewer) ? <ImageViewer ids={ids} start={ids.indexOf(viewer)} ctx={ctx} onClose={() => setViewer(null)} /> : null;
+  return { ctx, viewerEl, hiddenLeft, revealAll, reset: () => setRevealed(new Set()) };
 }
 
 const SUBJECTS: NoteSubject[] = ['数学', '物理', '化学', '生物', '英语', '语文'];
@@ -153,7 +186,13 @@ function NewNote({ subject, seed, onCreated, onCancel }: { subject: NoteSubject;
 export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) {
   const note = useLive(() => db.notes.get(id).then((n) => n ?? null), [id]);
   const [text, setText] = useState<string | null>(null);
-  const [view, setView] = useState<'split' | 'edit' | 'preview'>('split');
+  const [view, setView] = useState<'read' | 'split' | 'edit' | null>(null);
+  const [hide, setHide] = useState(false);
+  const [maskMode, setMaskMode] = useState(false);
+  const [maskId, setMaskId] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const [ocr, setOcr] = useState('');
+  const imgs = useNoteImgs(note, { hide: hide && view === 'read', editMasks: maskMode && view === 'read' ? setMaskId : undefined });
   const [tidying, setTidying] = useState('');
   const [undo, setUndo] = useState<string | null>(null);
   const [nodeOpen, setNodeOpen] = useState(false);
@@ -161,7 +200,8 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (note && text === null) setText(note.markdown);
-  }, [note, text]);
+    if (note && view === null) setView(defaultView(note));
+  }, [note, text, view]);
   const flush = useRef<(() => Promise<void>) | null>(null);
   // 离开编辑页：先把还没存的改动存掉，再清理不再引用的图片
   useEffect(
@@ -176,6 +216,37 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   if (note === undefined) return <p className="muted">加载中…</p>;
   if (!note) return <p>这篇 Note 不存在。</p>;
   const md = text ?? note.markdown;
+  const v = view ?? 'split';
+  const nMasks = maskCount({ markdown: md, masks: note.masks });
+  const imgIds = [...new Set(noteImages(md))];
+  const noText = imgIds.filter((k) => !note.imageText?.[k]);
+  const saveMasks = async (imgId: string, rects: MaskRect[]) => {
+    const masks = { ...(note.masks || {}) };
+    if (rects.length) masks[imgId] = rects;
+    else delete masks[imgId];
+    const patch: Partial<Note> = { masks };
+    if (rects.length && !note.review) {
+      patch.review = enrollNote(Date.now());
+      setMsg('已加入 Note 复习，明天第一次：复习时这些地方先遮住，点开对答案。');
+    }
+    await db.notes.update(note.id, patch);
+  };
+  const runOcr = async () => {
+    const got: Record<string, string> = { ...(note.imageText || {}) };
+    try {
+      for (let i = 0; i < noText.length; i++) {
+        setOcr(`识别第 ${i + 1}/${noText.length} 张…`);
+        const b = await getImageBlob(noText[i]);
+        if (b) got[noText[i]] = (await noteImageText(b)) || ' ';
+        await db.notes.update(note.id, { imageText: got });
+      }
+      setMsg(`识别好了，在 Notes 页可以搜到这篇图片里的字。`);
+    } catch (e) {
+      setMsg(explainError(e));
+    } finally {
+      setOcr('');
+    }
+  };
   const onChange = (v: string) => {
     setText(v);
     clearTimeout(saveT.current);
@@ -195,9 +266,9 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         </h1>
         <div className="row wrap">
           <div className="seg">
-            {(['split', 'edit', 'preview'] as const).map((v) => (
-              <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
-                {{ split: '分栏', edit: '编辑', preview: '预览' }[v]}
+            {(['read', 'split', 'edit'] as const).map((k) => (
+              <button key={k} className={v === k ? 'on' : ''} onClick={() => (setView(k), setMaskMode(false))}>
+                {{ read: '📖 阅读', split: '分栏', edit: '编辑' }[k]}
               </button>
             ))}
           </div>
@@ -257,22 +328,77 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
           />
         </div>
       )}
-      <p className="muted small no-print">
+      {v !== 'read' && <p className="muted small no-print">
         {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，==高亮==，| 表格 |，$公式$。可以插图片、上传 PDF、手写（笔迹直接保留，也可以转成文字）。AI 草稿改过以后标「已修改」。
-      </p>
-      {view !== 'preview' && (
+      </p>}
+      {v === 'read' && (
+        <div className="no-print note-study">
+          <div className="row wrap">
+            <RichToolbar ta={ta} value={md} onChange={onChange} ownerId={note.id} only="images" pasteAnywhere />
+            {imgIds.length > 0 && (
+              <button className={`small ${maskMode ? 'on' : ''}`} aria-pressed={maskMode} onClick={() => (setMaskMode(!maskMode), setHide(false))}>
+                {maskMode ? '✓ 框好了' : '✂️ 框遮挡'}
+              </button>
+            )}
+            {nMasks > 0 && !maskMode && (
+              <button className={`small ${hide ? 'on' : ''}`} aria-pressed={hide} onClick={() => (setHide(!hide), imgs.reset())}>
+                {hide ? `🙈 遮住重点（还有 ${imgs.hiddenLeft} 个）` : `🙈 遮住重点（${nMasks}）`}
+              </button>
+            )}
+            {hide && imgs.hiddenLeft > 0 && (
+              <button className="ghost small" onClick={imgs.revealAll}>
+                全部揭开
+              </button>
+            )}
+            {note.review ? (
+              <span className="small note-rev">
+                📅 复习中 · 下次 {fmtDay(note.review.nextReviewAt)}
+                <button className="ghost small" onClick={() => db.notes.update(note.id, { review: undefined })}>
+                  移出复习
+                </button>
+              </span>
+            ) : (
+              <button className="small" onClick={() => (db.notes.update(note.id, { review: enrollNote(Date.now()) }), setMsg('已加入 Note 复习，明天第一次。'))}>
+                📅 加入复习
+              </button>
+            )}
+            {noText.length > 0 && (
+              <button className="ghost small" disabled={!!ocr} title="AI 认出图片里的字，只用来搜索，不改图" onClick={runOcr}>
+                {ocr || `🔍 让图片能搜（${noText.length} 张）`}
+              </button>
+            )}
+          </div>
+          {maskMode && <p className="small muted">点一张图，拉框盖住要背的字（关键词、结论、公式）。框好的地方复习时先遮住，点开对答案。</p>}
+          {msg && <p className="small ok-text">{msg}</p>}
+        </div>
+      )}
+      {v !== 'read' && (
         <div className="no-print mnote-edit">
           <RichToolbar ta={ta} value={md} onChange={onChange} ownerId={note.id} />
         </div>
       )}
-      <div className={`note-edit ${view}`}>
-        {view !== 'preview' && <textarea ref={ta} className="note-src no-print" value={md} onChange={(e) => onChange(e.target.value)} aria-label="Markdown 原文" spellCheck={false} />}
-        {view !== 'edit' && (
-          <article className="note-print">
-            <NoteView markdown={md} />
+      <div className={`note-edit ${v === 'read' ? 'preview' : v}`}>
+        {v !== 'read' && <textarea ref={ta} className="note-src no-print" value={md} onChange={(e) => onChange(e.target.value)} aria-label="Markdown 原文" spellCheck={false} />}
+        {v !== 'edit' && (
+          <article className={`note-print ${v === 'read' ? 'note-read' : ''}`}>
+            <NoteImgContext.Provider value={imgs.ctx}>
+              <NoteView markdown={md} />
+            </NoteImgContext.Provider>
           </article>
         )}
       </div>
+      {imgs.viewerEl}
+      {maskId && (
+        <MaskEditor
+          id={maskId}
+          rects={note.masks?.[maskId] || []}
+          onCancel={() => setMaskId(null)}
+          onDone={(r) => {
+            setMaskId(null);
+            void saveMasks(maskId, r);
+          }}
+        />
+      )}
       {note.subject === '生物' && <NoteOrderPractice md={md} />}
       <div className="no-print">
         <Sources sources={note.sources} />
@@ -329,8 +455,14 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
   const [cat, setCat] = useState('');
   const [creating, setCreating] = useState(!!seed);
   const [pick, setPick] = useState<Set<string>>(new Set());
-  const notes = useLive(() => db.notes.where('subject').equals(subject).toArray(), [subject]);
-  const list = (notes || []).filter((n) => !cat || n.category === cat).sort((a, b) => b.updatedAt - a.updatedAt);
+  const [q, setQ] = useState('');
+  const allNotes = useLive(() => db.notes.toArray(), []);
+  const notes = allNotes?.filter((n) => n.subject === subject);
+  const due = dueNotes(allNotes || [], Date.now());
+  // 搜索时搜全部科目
+  const hits = q.trim() ? searchNotes(allNotes || [], q.trim()) : null;
+  const snippet = new Map(hits?.map((h) => [h.note.id, h]) || []);
+  const list = (hits ? hits.map((h) => h.note) : (notes || []).filter((n) => !cat || n.category === cat)).sort((a, b) => b.updatedAt - a.updatedAt);
   const cats = (notes || []).some((n) => n.category === INBOX_CAT) ? [...NOTE_CATEGORIES[subject], INBOX_CAT] : NOTE_CATEGORIES[subject];
   return (
     <div className="page">
@@ -379,8 +511,17 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
           </select>
         )}
       </div>
+      <div className="row wrap notes-search">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜 Notes：标题、文字，识别过的截图里的字也能搜" aria-label="搜 Notes" style={{ flex: 1, minWidth: 240 }} />
+        {due.length > 0 && (
+          <button className="primary" onClick={() => go('note-review')}>
+            📅 今天复习 {due.length} 篇 Note
+          </button>
+        )}
+      </div>
+      {hits && <p className="small muted">{hits.length ? `全部科目里找到 ${hits.length} 篇` : '没找到。截图里的字要先在 Note 里点「🔍 让图片能搜」才搜得到。'}</p>}
       {creating && <NewNote key={subject} subject={subject} seed={seed?.subject === subject ? seed : null} onCreated={(id) => go(`note/${id}`)} onCancel={() => setCreating(false)} />}
-      {notes && !list.length && !creating && <p className="muted">还没有{subject} Notes。点「＋ 新建」，AI 会用你的错题{subject === '生物' ? '和课本原文' : subject === '英语' ? '、单词本和作文批注' : '和作文批注'}起草一篇，你再改。</p>}
+      {notes && !list.length && !creating && !hits && <p className="muted">还没有{subject} Notes。点「＋ 新建」，AI 会用你的错题{subject === '生物' ? '和课本原文' : subject === '英语' ? '、单词本和作文批注' : '和作文批注'}起草一篇，你再改。</p>}
       {list.length > 0 && (
         <div className="row small" style={{ marginTop: 8 }}>
           <label className="check">
@@ -394,15 +535,26 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
             <input type="checkbox" className="pick" aria-label={`选 ${n.title}`} checked={pick.has(n.id)} onChange={(e) => setPick((s) => { const x = new Set(s); if (e.target.checked) x.add(n.id); else x.delete(n.id); return x; })} />
             <button className="ghost mrow" onClick={() => go(`note/${n.id}`)}>
               <div className="row wrap small">
+                {hits && <Badge>{n.subject}</Badge>}
                 <b>{n.title}</b>
                 <Badge tone={n.status === 'AI 草稿' ? 'warn' : 'ok'}>{n.status}</Badge>
+                {n.review && <Badge tone={n.review.nextReviewAt <= Date.now() ? 'warn' : undefined}>{n.review.nextReviewAt <= Date.now() ? '📅 今天复习' : `📅 ${fmtDay(n.review.nextReviewAt)}`}</Badge>}
+                {maskCount(n) > 0 && <Badge>🙈 {maskCount(n)}</Badge>}
                 <span className="muted">
                   {CAT_LABEL[n.category] || n.category} · {new Date(n.updatedAt).toLocaleDateString()}
                   {n.nodeId ? ` · 🌳 ${nodePath(n.subject, n.nodeId).split(' › ').at(-1)}` : ''}
                   {inboxCount(n.markdown) ? ` · 📥 ${inboxCount(n.markdown)} 条待整理` : ''}
                 </span>
               </div>
-              <div className="mrow-stem">{n.markdown.replace(/^#.*$/m, '').replace(/[#*|>`$-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}</div>
+              {snippet.get(n.id)?.snippet ? (
+                <div className="mrow-stem">
+                  {snippet.get(n.id)!.inImage && <span className="muted">截图里：</span>}
+                  <HitText text={snippet.get(n.id)!.snippet} q={q.trim()} />
+                </div>
+              ) : (
+                plainText(n.markdown) && <div className="mrow-stem">{plainText(n.markdown).slice(0, 120)}</div>
+              )}
+              <NoteThumbs md={n.markdown} />
             </button>
           </li>
         ))}
@@ -427,4 +579,157 @@ function NoteOrderPractice({ md }: { md: string }) {
       {open !== null && lists[open] && <OrderQuiz key={open} steps={lists[open]} seed={Date.now() % 97} />}
     </div>
   );
+}
+
+/** 列表里的截图缩略图（最多 4 张） */
+function NoteThumbs({ md }: { md: string }) {
+  const ids = [...new Set(noteImages(md))];
+  if (!ids.length) return null;
+  return (
+    <div className="note-thumbs">
+      {ids.slice(0, 4).map((id) => (
+        <Thumb key={id} id={id} />
+      ))}
+      {ids.length > 4 && <span className="muted small">+{ids.length - 4}</span>}
+    </div>
+  );
+}
+function Thumb({ id }: { id: string }) {
+  const url = useImageURL(id);
+  return url ? <img src={url} alt="" /> : <span className="fig-loading" />;
+}
+
+const RATE_TONE: Record<NoteRating, string> = { 记得: 'primary', 模糊: '', 忘了: 'danger' };
+
+/** Note 复习：先回想 → 看笔记（重点先遮住，点开对答案）→ 记得 / 模糊 / 忘了 */
+export function NoteReviewPage({ go }: { go: (r: string) => void }) {
+  const all = useLive(() => db.notes.toArray(), []);
+  // 开始时定下今天这一轮，复习过的不会因为排期变了又冒出来
+  const [queue, setQueue] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (all && queue === null) setQueue(dueNotes(all, Date.now()).map((n) => n.id));
+  }, [all, queue]);
+  const [i, setI] = useState(0);
+  const [phase, setPhase] = useState<'recall' | 'check'>('recall');
+  const [done, setDone] = useState<NoteRating[]>([]);
+  const note = queue && all ? all.find((n) => n.id === queue[i]) : undefined;
+  const imgs = useNoteImgs(note, { hide: phase === 'check' });
+  if (!all || !queue) return <p className="muted">加载中…</p>;
+  if (!queue.length)
+    return (
+      <div className="page">
+        <h1>Note 复习</h1>
+        <p className="muted">今天没有要复习的 Note。在 Note 里点「📅 加入复习」，或者给截图「✂️ 框遮挡」，就会按 1、3、7、14、30、60 天排进来。</p>
+        <button onClick={() => go('notes')}>去 Notes</button>
+      </div>
+    );
+  if (i >= queue.length || !note) {
+    const c = (r: NoteRating) => done.filter((x) => x === r).length;
+    return (
+      <div className="page">
+        <h1>Note 复习完了</h1>
+        <p>
+          复习了 {done.length} 篇：记得 {c('记得')}，模糊 {c('模糊')}，忘了 {c('忘了')}。
+          {c('忘了') > 0 && '忘了的明天再看一次。'}
+        </p>
+        <div className="row">
+          <button className="primary" onClick={() => go('home')}>
+            回今日
+          </button>
+          <button onClick={() => go('notes')}>去 Notes</button>
+        </div>
+      </div>
+    );
+  }
+  const heads = noteHeadings(note.markdown);
+  const nImg = new Set(noteImages(note.markdown)).size;
+  const nMask = maskCount(note);
+  const r = note.review || enrollNote(Date.now());
+  const preview = (x: NoteRating) => {
+    const n = rateNote(r, x, Date.now());
+    const d = Math.round((n.nextReviewAt - dayStart(Date.now())) / DAY);
+    return d <= 1 ? '明天' : `${d} 天后`;
+  };
+  const rate = async (x: NoteRating) => {
+    await db.notes.update(note.id, { review: rateNote(r, x, Date.now()) });
+    setDone((d) => [...d, x]);
+    setPhase('recall');
+    imgs.reset();
+    setI(i + 1);
+    window.scrollTo(0, 0);
+  };
+  return (
+    <div className="page note-review">
+      <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+        <h1>
+          Note 复习 <span className="muted small">
+            {i + 1} / {queue.length}
+          </span>
+        </h1>
+        <button className="ghost" onClick={() => go('notes')}>
+          退出
+        </button>
+      </div>
+      <Card>
+        <div className="small muted">
+          {note.subject} · {CAT_LABEL[note.category] || note.category}
+          {note.nodeId ? ` · 🌳 ${nodePath(note.subject, note.nodeId)}` : ''}
+        </div>
+        <h2 className="nr-title">{note.title}</h2>
+        {phase === 'recall' ? (
+          <>
+            <p>先别看，回想一下这篇写了什么：分几块、每块的要点、关键词和公式。可以在草稿纸上写一写，想不起来的地方就是待会儿要重点看的。</p>
+            {heads.length > 0 && (
+              <ul className="nr-heads">
+                {heads.map((h, k) => (
+                  <li key={k}>{h}</li>
+                ))}
+              </ul>
+            )}
+            <p className="small muted">
+              {nImg ? `${nImg} 张图` : ''}
+              {nMask ? ` · ${nMask} 个遮挡，看的时候先盖着，点开对答案` : ''}
+            </p>
+            <button className="primary" onClick={() => setPhase('check')}>
+              看笔记
+            </button>
+          </>
+        ) : (
+          <>
+            {imgs.hiddenLeft > 0 && (
+              <div className="row small">
+                <span>🙈 还有 {imgs.hiddenLeft} 个遮挡没揭开，先想答案再点开。</span>
+                <button className="ghost small" onClick={imgs.revealAll}>
+                  全部揭开
+                </button>
+              </div>
+            )}
+            <article className="note-print note-read">
+              <NoteImgContext.Provider value={imgs.ctx}>
+                <NoteView markdown={note.markdown} />
+              </NoteImgContext.Provider>
+            </article>
+            <div className="row wrap nr-rate">
+              <span>刚才回想得怎么样？</span>
+              {(['记得', '模糊', '忘了'] as const).map((x) => (
+                <button key={x} className={RATE_TONE[x]} onClick={() => rate(x)}>
+                  {x}
+                  <span className="small">（{preview(x)}）</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </Card>
+      {imgs.viewerEl}
+    </div>
+  );
+}
+
+/** 搜索结果里把搜的词标黄 */
+function HitText({ text, q }: { text: string; q: string }) {
+  const terms = q.split(/\s+/).filter(Boolean).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!terms.length) return <>{text}</>;
+  const parts = text.split(new RegExp(`(${terms.join('|')})`, 'gi'));
+  return <>{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</>;
 }

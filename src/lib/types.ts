@@ -437,8 +437,22 @@ export interface Note {
   images?: string[];
   /** 挂在知识树哪个节点 / 专题下（课表节点 id 或 tp: 专题 id） */
   nodeId?: string;
+  /** 图片遮挡复习：图片 id → 遮挡框 [x, y, w, h]（占图片宽高的比例 0–1） */
+  masks?: Record<string, MaskRect[]>;
+  /** 间隔复习（自己点「加入复习」或第一次画遮挡时加入） */
+  review?: NoteReview;
+  /** AI 识别出的图片文字，只用来搜索（图片 id → 文字） */
+  imageText?: Record<string, string>;
   createdAt: number;
   updatedAt: number;
+}
+
+export type MaskRect = [number, number, number, number];
+export type NoteRating = '记得' | '模糊' | '忘了';
+export interface NoteReview {
+  step: number;
+  nextReviewAt: number;
+  history: { at: number; rating: NoteRating }[];
 }
 
 export interface ReportRow {

@@ -30,6 +30,7 @@ const ExamsPage = lazy(() => import('./pages/ExamsPage'));
 const NotesPage = lazy(() => import('./pages/NotesPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const NoteEditor = lazy(() => import('./pages/NotesPage').then((m) => ({ default: m.NoteEditor })));
+const NoteReviewPage = lazy(() => import('./pages/NotesPage').then((m) => ({ default: m.NoteReviewPage })));
 const NotesPrint = lazy(() => import('./pages/NotesPage').then((m) => ({ default: m.NotesPrint })));
 const PrintPage = lazy(() => import('./pages/PrintPage'));
 const CurriculumPage = lazy(() => import('./phase0/CurriculumPage'));
@@ -147,6 +148,9 @@ export default function App() {
     navId = 'reports';
   } else if (head === 'note' && arg) {
     el = <NoteEditor key={arg} id={arg} go={go} />;
+    navId = 'notes';
+  } else if (head === 'note-review') {
+    el = <NoteReviewPage go={go} />;
     navId = 'notes';
   } else if (head === 'notes-print') {
     el = <NotesPrint go={go} />;

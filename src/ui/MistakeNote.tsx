@@ -2,13 +2,14 @@
  * 错题里的「笔记 / 关键步骤」：自己写，可以 ==高亮==、**加粗**、插入图片（插入前可以裁剪、擦除）、写公式 $...$。
  * 存成 Markdown，图片存本机 images 表；预览和打印用同一套排版。
  */
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { db } from '../lib/db';
 import { patchMistake, pruneImages, useImageURL } from '../lib/mistakes';
 import type { Mistake } from '../lib/types';
 import RichToolbar from './RichToolbar';
 import { P, rehypePlugins, remarkPlugins } from './mdConfig';
+import { MaskedImg, NoteImgContext } from './NoteStudy';
 
 const IMG_RE = /!\[[^\]]*\]\(img:([\w-]+)\)/g;
 /** 笔记里引用到的图片 id */
@@ -22,7 +23,10 @@ export function markHighlights(md: string): string {
 
 function NoteImg({ id }: { id: string }) {
   const url = useImageURL(id);
-  return url ? <img className="note-img" src={url} alt="笔记图片" /> : <span className="fig-loading" />;
+  const ctx = useContext(NoteImgContext);
+  if (!url) return <span className="fig-loading" />;
+  if (!ctx) return <img className="note-img" src={url} alt="笔记图片" />;
+  return <MaskedImg id={id} url={url} ctx={ctx} />;
 }
 
 export function NoteView({ markdown }: { markdown: string }) {

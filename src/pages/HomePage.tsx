@@ -24,6 +24,11 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
     return (await db.reports.bulkGet(keys)).filter((r) => r && !r.seenAt).map((r) => r!.kind);
   }, []);
   const inboxCount = useLive(() => db.inbox.count(), []);
+  // Note 复习：加入复习的篇数、今天到期的篇数
+  const noteRev = useLive(async () => {
+    const xs = (await db.notes.toArray()).filter((n) => n.review);
+    return { total: xs.length, due: xs.filter((n) => n.review!.nextReviewAt <= Date.now()).length };
+  }, []);
   const lastBackup = useLive(() => db.kv.get(LAST_BACKUP_KEY).then((r) => (r?.value as number) || 0), []);
   if (!all || !s || !vocab) return <p className="muted">加载中…</p>;
   const now = Date.now();
@@ -114,6 +119,25 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
             </button>
             <button className="ghost" onClick={() => go('vocab')}>
               单词本
+            </button>
+          </div>
+        </Card>
+      )}
+      {!!noteRev?.total && (
+        <Card title="Notes">
+          <div className="row wrap">
+            <span>
+              {noteRev.due ? (
+                <>
+                  今天要复习 <b>{noteRev.due}</b> 篇 Note
+                </>
+              ) : (
+                '今天没有要复习的 Note'
+              )}
+              <span className="muted small"> · 复习中共 {noteRev.total} 篇</span>
+            </span>
+            <button className="primary" disabled={!noteRev.due} onClick={() => go('note-review')}>
+              复习 Notes
             </button>
           </div>
         </Card>

@@ -3,18 +3,29 @@
  * 上传文件（图片或 PDF，PDF 每页转成一张图）、手写（默认保留笔迹当图片；也可以转成文字）。
  * 图片都存本机 images 表（mistakeId = ownerId），Markdown 里写 ![](img:id)。
  */
-import { useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { transcribeHandwriting } from '../lib/ai';
 import { compressImage } from '../lib/image';
 import { explainError } from '../lib/llm';
 import { putImage } from '../lib/mistakes';
 import HandwritePad from './HandwritePad';
 import ImageEditor from './ImageEditor';
+import { ShotCropper } from './NoteStudy';
+
+/** 剪贴板 / 拖进来的图片和 PDF */
+function filesOf(dt: DataTransfer | null): File[] {
+  return dt ? [...dt.files].filter((f) => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) : [];
+}
 
 const PDF_MAX_PAGES = 20;
 
-export default function RichToolbar({ ta, value, onChange, ownerId }: { ta: RefObject<HTMLTextAreaElement>; value: string; onChange: (v: string) => void; ownerId: string }) {
+/**
+ * only="images"：只有「＋ 加截图」一个按钮（Note 阅读模式用，图片接在最后）；pasteAnywhere：页面上任何地方粘贴图片都插进来。
+ * 编辑框里粘贴、拖进图片也能直接插。
+ */
+export default function RichToolbar({ ta, value, onChange, ownerId, only, pasteAnywhere }: { ta: RefObject<HTMLTextAreaElement>; value: string; onChange: (v: string) => void; ownerId: string; only?: 'images'; pasteAnywhere?: boolean }) {
   const [queue, setQueue] = useState<Blob[]>([]);
+  const [shots, setShots] = useState<Blob[]>([]);
   const [pad, setPad] = useState<'' | 'ink' | 'text'>('');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -34,7 +45,9 @@ export default function RichToolbar({ ta, value, onChange, ownerId }: { ta: RefO
   };
   /** 在光标处另起一行插入 */
   const insert = (s: string, cur = value) => {
-    const i = ta.current ? Math.min(ta.current.selectionEnd, cur.length) : cur.length;
+    // 没点进编辑框时（光标默认在开头）接在最后，不会插到标题前面
+    const el = ta.current;
+    const i = el && (document.activeElement === el || el.selectionEnd > 0) ? Math.min(el.selectionEnd, cur.length) : cur.length;
     const before = cur.slice(0, i);
     const pre = before && !before.endsWith('\n') ? '\n' : '';
     const next = before + pre + s + '\n' + cur.slice(i);
@@ -76,9 +89,41 @@ export default function RichToolbar({ ta, value, onChange, ownerId }: { ta: RefO
           if (doc.numPages > n) setErr(`PDF 只插入了前 ${n} 页`);
         } else if (f.type.startsWith('image/')) imgs.push(f);
       }
-      if (imgs.length === 1) setQueue(imgs); // 一张图：先裁剪擦除
-      else if (imgs.length) await saveImages(imgs);
+      if (imgs.length) setShots(imgs); // 先裁：几张截图用同一个框
     });
+  // 粘贴、拖进来的图片：编辑框里，或者（阅读模式）页面上任何不是输入框的地方
+  const filesRef = useRef(onFiles);
+  filesRef.current = onFiles;
+  useEffect(() => {
+    const el = ta.current;
+    const take = (e: ClipboardEvent | DragEvent, dt: DataTransfer | null) => {
+      const fs = filesOf(dt);
+      if (!fs.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void filesRef.current(fs);
+    };
+    const paste = (e: ClipboardEvent) => take(e, e.clipboardData);
+    const drop = (e: DragEvent) => take(e, e.dataTransfer);
+    const over = (e: DragEvent) => {
+      if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault();
+    };
+    const pasteDoc = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('input, textarea, [contenteditable]')) return;
+      paste(e);
+    };
+    el?.addEventListener('paste', paste);
+    el?.addEventListener('drop', drop);
+    el?.addEventListener('dragover', over);
+    if (pasteAnywhere) document.addEventListener('paste', pasteDoc);
+    return () => {
+      el?.removeEventListener('paste', paste);
+      el?.removeEventListener('drop', drop);
+      el?.removeEventListener('dragover', over);
+      document.removeEventListener('paste', pasteDoc);
+    };
+  }, [ta, pasteAnywhere]);
   const onPad = (png: Blob) => {
     const mode = pad;
     setPad('');
@@ -88,6 +133,46 @@ export default function RichToolbar({ ta, value, onChange, ownerId }: { ta: RefO
         insert(await transcribeHandwriting(png));
       });
   };
+
+  const dialogs = (
+    <>
+      {err && <p className="small warn-text">{err}</p>}
+      {shots.length > 0 && (
+        <ShotCropper
+          files={shots}
+          onCancel={() => setShots([])}
+          onEdit={(b) => (setShots([]), setQueue([b]))}
+          onDone={(bs) => {
+            setShots([]);
+            run('保存图片…', () => saveImages(bs, bs.length > 1 ? '截图' : '图'));
+          }}
+        />
+      )}
+    </>
+  );
+  if (only === 'images')
+    return (
+      <>
+        <label className="btn small">
+          ＋ 加截图
+          <input
+            type="file"
+            accept="image/*,application/pdf,.pdf"
+            multiple
+            hidden
+            aria-label="加截图"
+            onChange={(e) => {
+              const fs = [...(e.target.files || [])];
+              e.target.value = '';
+              if (fs.length) onFiles(fs);
+            }}
+          />
+        </label>
+        {busy && <span className="small muted">{busy}</span>}
+        {dialogs}
+        {queue[0] && <ImageEditor src={queue[0]} title="插入的图片" onCancel={() => setQueue((q) => q.slice(1))} onDone={(b) => (setQueue((q) => q.slice(1)), run('保存图片…', () => saveImages([b])))} />}
+      </>
+    );
 
   return (
     <>
@@ -142,7 +227,7 @@ export default function RichToolbar({ ta, value, onChange, ownerId }: { ta: RefO
         </button>
         {busy && <span className="small muted">{busy}</span>}
       </div>
-      {err && <p className="small warn-text">{err}</p>}
+      {dialogs}
       {queue[0] && (
         <ImageEditor
           src={queue[0]}

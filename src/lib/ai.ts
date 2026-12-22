@@ -36,6 +36,7 @@ import * as PK from '../prompts/dictation-check';
 import * as PX from '../prompts/en-extras';
 import * as PCL from '../prompts/clip';
 import * as PET from '../prompts/vision-en-text';
+import * as PNT from '../prompts/vision-note-text';
 import * as PIM from '../prompts/essay-imitate';
 
 export interface CallOpts {
@@ -428,6 +429,12 @@ export async function transcribeEnglish(pages: Blob[], signal?: AbortSignal): Pr
   for (const b of pages) parts.push(await img(b));
   const user = pages.length > 1 ? `共 ${pages.length} 张，按顺序接着转写。${PET.USER}` : PET.USER;
   return (await callJSON({ role: 'vision', purpose: '拍照选生词', system: PET.SYSTEM, user: [...parts, { type: 'text', text: user }], timeoutMs: 120000, signal }, vText)).value.trim();
+}
+
+/** 截图 Note：图片里的字转写出来，只用来搜索 */
+export async function noteImageText(b: Blob, signal?: AbortSignal): Promise<string> {
+  const p = await img(b);
+  return (await callJSON({ role: 'vision', purpose: 'Notes·图片文字', system: PNT.SYSTEM, user: [p, { type: 'text', text: PNT.USER }], timeoutMs: 90000, signal }, vText)).value.trim();
 }
 
 export interface Imitation {
