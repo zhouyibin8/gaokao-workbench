@@ -14,6 +14,10 @@ function reply(body) {
   const user = body.messages.find((m) => m.role === 'user')?.content;
   const userText = typeof user === 'string' ? user : Array.isArray(user) ? user.filter((p) => p.type === 'text').map((p) => p.text).join('\n') : '';
   const hasImage = Array.isArray(user) && user.some((p) => p.type === 'image_url');
+  if (sys.includes('把学生作文里改好的句子变成仿写任务')) {
+    const n = (userText.match(/^\d+\. 原句/gm) || []).length || 1;
+    return JSON.stringify({ items: Array.from({ length: n }, (_, i) => ({ pattern: i ? 'It is … that …' : 'Not only …, but also …', why: '递进有层次', tasks: [{ topic: '校园活动', cue: '写你参加的一次社团活动带来的两点收获' }, { topic: '环保', cue: '写垃圾分类对社区的两个好处' }] })) });
+  }
   if (sys.includes('把照片里的英文原样转写')) return JSON.stringify({ text: 'The old library was quiet.\nShe wandered between the shelves, looking for a book about ancient maps.\n\nIn the end she gave up and went home.' });
   // ---- Phase 2 ----
   if (sys.includes('高中英语词典')) {
@@ -42,7 +46,7 @@ function reply(body) {
     return JSON.stringify({ topics: Object.fromEntries(words.map((w, i) => [w, i % 2 ? '学校与学习' : '旅行与交通'])) });
   }
   if (sys.includes('语法填空题里学生做错的空')) return JSON.stringify({ cards: [{ sentence: 'The flowers come in ___ colours.', hint: 'vary', answer: 'various', rule: '形容词修饰名词' }, { sentence: 'She was the first ___ the top.', hint: 'reach', answer: 'to reach', rule: 'the first 后用不定式作定语' }] });
-  if (sys.includes('拆解这个英语长难句')) return JSON.stringify({ trunk: 'The number is on the decline', parts: [{ text: 'of students who walk to school', role: '定语，修饰 number' }], translation: '步行上学的学生人数在下降。' });
+  if (sys.includes('拆解这个英语长难句')) return JSON.stringify({ trunk: 'The number is on the decline', parts: [{ text: 'of students', role: '介词短语作定语，修饰 number' }, { text: 'who walk to school', role: '定语从句修饰 students' }], translation: '步行上学的学生人数在下降。' });
   if (sys.includes('批改名篇名句默写')) return JSON.stringify({ transcript: '浊酒一杯家万里，燕然未勒归无记', correct: false, errors: [{ wrote: '记', should: '计', hint: '「归无计」：没有办法回去' }] });
   if (sys.includes('按采分点给分')) return JSON.stringify({ points: [{ text: '抗原刺激 B 细胞', hit: true, note: '' }, { text: 'B 细胞增殖分化为浆细胞', hit: false, note: '没写增殖分化' }, { text: '浆细胞分泌抗体', hit: true, note: '' }], rewrite: '抗原刺激 B 细胞，B 细胞增殖分化为浆细胞，浆细胞分泌抗体。' });
   if (sys.includes('工艺流程题拆成微卡片')) return JSON.stringify({ cards: [{ cond: '加入 H₂O₂', purpose: '将 Fe²⁺ 氧化为 Fe³⁺，便于调 pH 除去', eq: '$\\ce{2Fe^2+ + H2O2 + 2H+ = 2Fe^3+ + 2H2O}$' }, { cond: '调 pH 至 3.7', purpose: '使 Fe³⁺ 完全沉淀为 Fe(OH)₃ 而 Cu²⁺ 不沉淀', eq: '' }] });

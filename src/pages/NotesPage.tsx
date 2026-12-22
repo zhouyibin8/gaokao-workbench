@@ -15,6 +15,8 @@ import { NOTE_CATEGORIES } from '../prompts/notes';
 import type { Mistake, Note, NoteSubject, WebSource } from '../lib/types';
 import { Sources } from '../ui/CoreSentence';
 import { NoteView, noteImageIds } from '../ui/MistakeNote';
+import { OrderQuiz } from '../ui/OrderQuiz';
+import { arrowSteps, orderedLists } from '../lib/ordering';
 import RichToolbar from '../ui/RichToolbar';
 
 /** 删掉这篇 Note 不再引用的图片 */
@@ -271,6 +273,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
           </article>
         )}
       </div>
+      {note.subject === '生物' && <NoteOrderPractice md={md} />}
       <div className="no-print">
         <Sources sources={note.sources} />
         <button
@@ -404,6 +407,24 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** 生物知识卡：里面的有序列表（1. 2. 3.）和「A → B → C」可以打乱了排序复习 */
+function NoteOrderPractice({ md }: { md: string }) {
+  const lists = [...orderedLists(md), ...md.split('\n').map(arrowSteps).filter((x) => x.length)];
+  const [open, setOpen] = useState<number | null>(null);
+  if (!lists.length) return null;
+  return (
+    <div className="no-print note-order">
+      <span className="small">🔀 过程排序复习：</span>
+      {lists.map((xs, i) => (
+        <button key={i} className={`chip ${open === i ? 'on' : ''}`} onClick={() => setOpen(open === i ? null : i)}>
+          {xs[0].slice(0, 12)}… → {xs[xs.length - 1].slice(0, 10)}（{xs.length} 步）
+        </button>
+      ))}
+      {open !== null && lists[open] && <OrderQuiz key={open} steps={lists[open]} seed={Date.now() % 97} />}
     </div>
   );
 }

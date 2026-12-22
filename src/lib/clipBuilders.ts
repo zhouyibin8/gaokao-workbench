@@ -1,7 +1,7 @@
 /** 错题页、作文页上的「结构化块」→ 摘录（📌 一键发进 Note） */
-import { shortDate, type Clip, type ClipSource } from './clip';
+import { shortDate, sourceLine, type Clip, type ClipSource } from './clip';
 import { noteSeedFrom } from './notes';
-import type { Annotation, Essay, Mistake } from './types';
+import type { Annotation, Essay, EssayDraft, Mistake } from './types';
 
 export function mistakeSource(m: Mistake): ClipSource {
   return { label: `${m.subject}${m.outcome === '好题' ? '好题' : '错题'} · ${shortDate(m.createdAt)}${m.source?.note ? ` · ${m.source.note}` : ''}`, href: `#/m/${m.id}` };
@@ -71,4 +71,29 @@ export function annotationsClip(e: Essay, version: number, picked: { a: Annotati
 export function essayTextClip(e: Essay, version: number, what: string, md: string, good = true): Clip {
   const subject = essaySubject(e);
   return { subject, hint: subject === '英语' ? (good ? '写作素材' : '高频错误') : good ? '作文素材' : '语言文字运用', markdown: md, source: essaySource(e, version, what) };
+}
+
+// ---------------- 好句迁移 ----------------
+/** 作文里改好的句子：表达提升的升格句、改写后 AI 说「还可以」的句子、最佳句子 */
+export function goodSentences(d: EssayDraft): { original: string; better: string }[] {
+  const out: { original: string; better: string }[] = [];
+  for (const a of d.annotations || []) {
+    if (a.type === '表达提升' && a.suggestion) out.push({ original: a.original, better: a.suggestion });
+    if (a.rewrite?.better) out.push({ original: a.rewrite.text, better: a.rewrite.better });
+  }
+  const best = d.grade?.best && d.sentences?.[d.grade.best.i]?.text;
+  if (best) out.push({ original: best, better: best });
+  const seen = new Set<string>();
+  return out.filter((x) => !seen.has(x.better) && seen.add(x.better)).slice(0, 5);
+}
+/** 仿写任务写成 Note 正文：每句一节，下面是待完成的仿写（打勾表示写完） */
+export function imitationMarkdown(e: Essay, version: number, list: { original: string; better: string }[], items: { pattern: string; why: string; tasks: { topic: string; cue: string }[] }[]): string {
+  const blocks = items.map((it, i) => {
+    const src = list[i];
+    const head = it.pattern || `第 ${i + 1} 句`;
+    const sent = src && src.original !== src.better ? `原句：~~${src.original}~~ → 改好：**${src.better}**` : src ? `好句：**${src.better}**` : '';
+    const tasks = it.tasks.map((t) => `- [ ] 仿写${t.topic ? `（${t.topic}）` : ''}：${t.cue}\n\n  我的仿写：`).join('\n');
+    return [`## ${i + 1}. ${head}`, sent, it.why ? `为什么好：${it.why}` : '', tasks].filter(Boolean).join('\n\n');
+  });
+  return [sourceLine(essaySource(e, version, '好句仿写')), ...blocks].join('\n\n');
 }

@@ -823,3 +823,46 @@ details.card.spot-wrap { padding: 12px 16px; }
 .thumb-wrap img { height: 120px; border-radius: 8px; border: 1px solid var(--line); }
 .thumb-wrap button { position: absolute; top: 4px; right: 4px; min-height: 0; min-width: 0; padding: 2px 6px; background: #fff; }
 .vphoto .thumbs { margin: 10px 0; }
+
+/* 按词义收藏、词族、拼写错因 */
+.sense-star { min-height: 0; padding: 0 6px; margin-left: 4px; color: #b38600; font-size: 16px; }
+button.sense-star, button.sense-star.on { background: transparent; border-color: transparent; box-shadow: none; }
+button.sense-star.on { color: #e0a100; }
+.dict-senses li.on { background: #fff7d6; border-radius: 6px; }
+.family-t { border-collapse: collapse; width: 100%; margin-top: 4px; }
+.family-t th { text-align: left; font-weight: 500; color: var(--muted); width: 4.5em; vertical-align: top; padding: 4px 6px 4px 0; font-size: 13px; }
+.family-t td { padding: 4px 0; }
+.fam-w { margin: 0 8px 4px 0; display: inline-block; }
+.fam-w.self b { color: var(--accent, #2e6b55); }
+.spell-err { margin-top: 4px; }
+
+/* 生物限定词 */
+em.qual { font-style: normal; font-weight: 600; color: #9a4a00; text-decoration: underline wavy #e08a2c; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+/* 过程排序 */
+.order-quiz { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: #fbfaf6; }
+.oq-picked { margin: 6px 0; padding-left: 1.6em; }
+.oq-picked li { margin: 3px 0; }
+.oq-picked li.ok { color: #2e7d4f; }
+.oq-picked li.bad { color: #b3261e; }
+.oq-picked .linkish { text-align: left; color: inherit; }
+.oq-pool { display: flex; flex-wrap: wrap; gap: 6px; }
+.oq-pool .chip { text-align: left; white-space: normal; }
+.note-order { margin: 10px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.note-order .order-quiz { flex-basis: 100%; }
+/* 分段复习 */
+.parts-done { margin-bottom: 10px; }
+.parts-result { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.parts-result .seg button { min-height: 0; padding: 2px 10px; }
+/* 长难句分层 */
+.ls { margin: 6px 0; }
+.ls-sent { font-family: Georgia, 'Times New Roman', serif; font-size: 17px; line-height: 1.9; margin: 6px 0; }
+.ls-trunk { font-weight: 600; }
+.ls-l1 { text-decoration: underline 2px #4a7bd0; text-underline-offset: 4px; color: #234b8f; }
+.ls-l2 { background: #eef5e8; color: #3d6b2a; border-radius: 3px; }
+.ls-fold { display: inline-block; font-size: 13px; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 0 6px; margin: 0 2px; }
+.ls-roles li { margin: 2px 0; }
+/* 同义替换双向练习 */
+.pair-drill { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.pair-ask { font-family: Georgia, 'Times New Roman', serif; font-size: 18px; margin: 6px 0; }
+.gram-guess { margin: 6px 0; gap: 4px; }
+.gram-bank li { margin: 6px 0; }

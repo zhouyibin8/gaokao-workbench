@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { useLive } from '../lib/mistakes';
+import { splitQualifiers } from '../lib/qualifiers';
 import { bookLabel, DEFAULT_TB_REPO, deleteBooks, getTbSource, importPack, listRemotePacks, setTbSource, syncFromGitHub, type RemotePack, markTerms, pageLabel, searchTextbook, VERSION_ORDER, type Hit, type TbBook, type TbSubject } from '../lib/textbook';
 import TbPageSheet from '../ui/TbPageSheet';
 
@@ -179,7 +180,15 @@ export default function TextbookPage({ initial }: { initial?: { bookId: string; 
                       <Badge tone="info">{bookLabel(h.book)}</Badge> <b>{pageLabel(h.chunk)}</b>
                     </span>
                     <span className="tb-hit-t">
-                      {markTerms(snippet(h), h.terms).map(([t, hit], j) => (hit ? <mark key={j}>{t}</mark> : <span key={j}>{t}</span>))}
+                      {markTerms(snippet(h), h.terms).map(([t, hit], j) =>
+                        hit ? (
+                          <mark key={j}>{t}</mark>
+                        ) : h.book.subject === '生物' ? (
+                          <span key={j}>{splitQualifiers(t).map(([x, q], k) => (q ? <em key={k} className="qual">{x}</em> : x))}</span>
+                        ) : (
+                          <span key={j}>{t}</span>
+                        ),
+                      )}
                     </span>
                   </button>
                 </li>

@@ -6,6 +6,7 @@ import { useLive } from '../lib/mistakes';
 import { useClipContext } from '../lib/clip';
 import type { NoteSubject } from '../lib/types';
 import { bookLabel, markTerms, pageLabel, queryTerms, type TbPage } from '../lib/textbook';
+import { splitQualifiers } from '../lib/qualifiers';
 
 export default function TbPageSheet({ bookId, pdf, terms = [], onClose }: { bookId: string; pdf: number; terms?: string[]; onClose: () => void }) {
   const [cur, setCur] = useState(pdf);
@@ -13,6 +14,9 @@ export default function TbPageSheet({ bookId, pdf, terms = [], onClose }: { book
   const book = useLive(() => db.tbBooks.get(bookId), [bookId]);
   const page = useLive<TbPage | undefined | null>(async () => (await db.tbPages.get([bookId, cur])) || null, [bookId, cur]);
   const max = book?.pages ?? 0;
+  // 生物：标出限定词（主要 / 一定 / 仅 / 直接 / 通常…），可以关掉
+  const [qualOn, setQualOn] = useState(() => localStorage.getItem('tbQual') !== '0');
+  const qual = book?.subject === '生物' && qualOn;
   // 划选摘进 Note 时带上「生物必修1 P52」这样的出处，点出处回到这一页
   useClipContext(book && page ? { subject: book.subject as NoteSubject, source: { label: `${bookLabel(book)} ${pageLabel(page)}`, href: `#/tb/${encodeURIComponent(bookId)}/${page.pdf}` } } : null, [book?.id, page?.pdf]);
   // 划线做挖空卡：选中一个关键词 → 它所在的句子挖空
@@ -70,10 +74,33 @@ export default function TbPageSheet({ bookId, pdf, terms = [], onClose }: { book
           <div className="tb-text" ref={textRef}>
             {page.text.split('\n').map((para, i) => (
               <p key={i} data-i={i}>
-                {markTerms(para, terms).map(([t, hit], j) => (hit ? <mark key={j}>{t}</mark> : <span key={j}>{t}</span>))}
+                {markTerms(para, terms).map(([t, hit], j) =>
+                  hit ? (
+                    <mark key={j}>{t}</mark>
+                  ) : qual ? (
+                    <span key={j}>
+                      {splitQualifiers(t).map(([x, q], k) => (q ? <em key={k} className="qual" title="限定词：改一个字判断就变">{x}</em> : x))}
+                    </span>
+                  ) : (
+                    <span key={j}>{t}</span>
+                  ),
+                )}
               </p>
             ))}
           </div>
+        )}
+        {book?.subject === '生物' && page && (
+          <label className="small row">
+            <input
+              type="checkbox"
+              checked={qualOn}
+              onChange={(e) => {
+                localStorage.setItem('tbQual', e.target.checked ? '1' : '0');
+                setQualOn(e.target.checked);
+              }}
+            />
+            标出限定词（<em className="qual">主要</em>、<em className="qual">一定</em>、<em className="qual">仅</em>、<em className="qual">直接</em>、<em className="qual">通常</em>…：改一个字，判断就变）
+          </label>
         )}
         {page && !pick && !made && <p className="small muted">🖍 选中一个关键词（长按拖动选），可以把它所在的句子做成挖空卡；选一段话可以「📝 摘进 Note」（自动带出处）。</p>}
         {pick && (

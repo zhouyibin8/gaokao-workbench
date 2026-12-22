@@ -8,7 +8,7 @@ import { db } from './db';
 import { callJSON } from './ai';
 import { vDict, vSense, vTopics } from './schema';
 import { dayStart } from './srs';
-import type { DictCard, DictCacheRow, VocabContext, VocabEntry, VocabLevel, VocabMode } from './types';
+import type { DictCard, DictCacheRow, SpellErr, SrsTrack, VocabContext, VocabEntry, VocabLevel, VocabMode, VocabRating } from './types';
 import * as PD from '../prompts/dict';
 import * as PT from '../prompts/vocab-topic';
 
@@ -129,19 +129,27 @@ export function speak(text: string, accent: 'uk' | 'us') {
 }
 
 // ---------------- 单词本 ----------------
-export async function addToVocab(card: DictCard, level: VocabLevel, ctx?: Omit<VocabContext, 'addedAt'>): Promise<VocabEntry> {
+/**
+ * 加进单词本。按词义收藏：ctx.sense 是这次收的是第几个意思，每个意思单独记掌握状态；
+ * 同一个词查到新意思会多一条复习线，老意思的进度不动。没有句子也可以只收一个意思。
+ */
+export async function addToVocab(card: DictCard, level: VocabLevel, ctx?: Partial<Omit<VocabContext, 'addedAt'>>): Promise<VocabEntry> {
   const lemma = card.lemma.toLowerCase();
   const now = Date.now();
+  const sense = Math.max(0, Math.min(ctx?.sense ?? 0, Math.max(0, card.senses.length - 1)));
+  const fresh: SrsTrack = { step: 0, nextReviewAt: dayStart(now, 1) };
   return db.transaction('rw', db.vocab, async () => {
     const cur = await db.vocab.get(lemma);
-    const context = ctx?.sentence ? [{ ...ctx, addedAt: now }] : [];
+    const context: VocabContext[] = ctx?.sentence ? [{ sentence: ctx.sentence, form: ctx.form || card.word, source: ctx.source, sense, addedAt: now }] : [];
     if (cur) {
       const has = cur.contexts.some((c) => c.sentence === ctx?.sentence);
-      const next = { ...cur, card: { ...card, word: card.lemma }, contexts: has ? cur.contexts : [...cur.contexts, ...context] };
+      const tracks = trackMap(cur);
+      if (!tracks[sense]) tracks[sense] = fresh;
+      const next = withTracks({ ...cur, card: { ...card, word: card.lemma }, contexts: has ? cur.contexts : [...cur.contexts, ...context] }, tracks);
       await db.vocab.put(next);
       return next;
     }
-    const e: VocabEntry = { lemma, card: { ...card, word: card.lemma }, level, contexts: context, addedAt: now, srs: { step: 0, nextReviewAt: dayStart(now, 1) }, reviews: [] };
+    const e: VocabEntry = { lemma, card: { ...card, word: card.lemma }, level, contexts: context, addedAt: now, srs: fresh, senseSrs: { [sense]: fresh }, reviews: [] };
     await db.vocab.put(e);
     return e;
   });
@@ -150,20 +158,185 @@ export async function addToVocab(card: DictCard, level: VocabLevel, ctx?: Omit<V
 /** 单词的复习间隔（天）：比错题短一点，前几次更密 */
 export const VOCAB_INTERVALS = [1, 2, 4, 7, 15, 30, 60];
 
-export function applyVocabReview(e: VocabEntry, mode: VocabMode, correct: boolean, at: number, rating?: VocabEntry['reviews'][number]['rating']): VocabEntry {
-  // 自评「半会」：不升级也不清零，明天再来
-  const half = rating === '半会';
-  const step = correct && !half ? Math.min(e.srs.step + 1, VOCAB_INTERVALS.length) : half ? e.srs.step : 0;
-  const days = correct && !half ? VOCAB_INTERVALS[Math.min(step, VOCAB_INTERVALS.length) - 1] : 1;
-  return { ...e, srs: { step, nextReviewAt: dayStart(at, days) }, reviews: [...e.reviews, { at, mode, correct, rating }] };
+/** 老数据（没有 senseSrs）：只有一条线，算在第一条原句的义项上 */
+export function primarySense(e: Pick<VocabEntry, 'contexts'>): number {
+  return e.contexts[0]?.sense ?? 0;
+}
+export function trackMap(e: Pick<VocabEntry, 'senseSrs' | 'srs' | 'contexts'>): Record<string, SrsTrack> {
+  return e.senseSrs && Object.keys(e.senseSrs).length ? { ...e.senseSrs } : { [primarySense(e)]: { ...e.srs } };
+}
+/** 收藏的每个义项和它的复习进度，按义项顺序 */
+export function senseTracks(e: Pick<VocabEntry, 'senseSrs' | 'srs' | 'contexts'>): ({ sense: number } & SrsTrack)[] {
+  return Object.entries(trackMap(e))
+    .map(([k, t]) => ({ sense: Number(k), ...t }))
+    .sort((a, b) => a.sense - b.sense);
+}
+/** 整个词的 srs = 最早到期的那个义项（排队、显示「第几轮」用） */
+function withTracks(e: VocabEntry, tracks: Record<string, SrsTrack>): VocabEntry {
+  const list = Object.values(tracks);
+  const first = list.reduce((a, b) => (b.nextReviewAt < a.nextReviewAt ? b : a));
+  return { ...e, senseSrs: tracks, srs: { ...first } };
+}
+/** 这次复习考哪个意思：到期的里最早的；都没到期就最早的那个 */
+export function dueSense(e: Pick<VocabEntry, 'senseSrs' | 'srs' | 'contexts'>, now = Date.now()): { sense: number } & SrsTrack {
+  const ts = senseTracks(e);
+  return ts.reduce((a, b) => (b.nextReviewAt < a.nextReviewAt ? b : a), ts[0]);
+}
+/** 取消收藏某个意思（至少留一个） */
+export function dropSense(e: VocabEntry, sense: number): VocabEntry {
+  const tracks = trackMap(e);
+  if (Object.keys(tracks).length <= 1) return e;
+  delete tracks[sense];
+  return withTracks(e, tracks);
 }
 
-/** 选复习方式：新词先看词说义，熟一点看义拼写，有原句的穿插挖空 */
-export function modeFor(e: VocabEntry): VocabMode {
-  if (e.card.isPhrase) return e.srs.step >= 2 && e.contexts.length ? '原句挖空' : '看词说义';
-  if (e.srs.step <= 1) return '看词说义';
-  if (e.contexts.length && e.srs.step % 2 === 1) return '原句挖空';
+/**
+ * 记一次复习。会 → 升一档；认识但慢 → 不升档，间隔减半（至少 2 天）；半会 → 不升档，明天再来；错 → 清零。
+ * 只改这次考的那个义项（opts.sense），别的意思进度不动。
+ */
+export function applyVocabReview(
+  e: VocabEntry,
+  mode: VocabMode,
+  correct: boolean,
+  at: number,
+  rating?: VocabRating,
+  opts: { sense?: number; err?: SpellErr; typed?: string; answer?: string } = {},
+): VocabEntry {
+  const tracks = trackMap(e);
+  const sense = opts.sense !== undefined && tracks[opts.sense] ? opts.sense : dueSense(e, at).sense;
+  const cur = tracks[sense];
+  const half = rating === '半会';
+  const slow = rating === '慢';
+  let step: number;
+  let days: number;
+  if (!correct) (step = 0), (days = 1);
+  else if (half) (step = cur.step), (days = 1);
+  else if (slow) (step = cur.step), (days = cur.step ? Math.max(2, Math.ceil(VOCAB_INTERVALS[cur.step - 1] / 2)) : 1);
+  else (step = Math.min(cur.step + 1, VOCAB_INTERVALS.length)), (days = VOCAB_INTERVALS[step - 1]);
+  tracks[sense] = { step, nextReviewAt: dayStart(at, days) };
+  const review: VocabEntry['reviews'][number] = { at, mode, correct, rating, sense };
+  if (opts.err) review.err = opts.err;
+  if (opts.typed) review.typed = opts.typed;
+  if (opts.answer) review.answer = opts.answer;
+  return { ...withTracks(e, tracks), reviews: [...e.reviews, review] };
+}
+
+/** 选复习方式：新词先看词说义，熟一点看义拼写，有原句的穿插挖空，有搭配的穿插搭配挖空 */
+export function modeFor(e: VocabEntry, step = dueSense(e).step): VocabMode {
+  const colloc = !!collocationCloze(e);
+  if (e.card.isPhrase) return step >= 2 ? (colloc && step % 2 === 0 ? '搭配挖空' : e.contexts.length ? '原句挖空' : colloc ? '搭配挖空' : '看词说义') : '看词说义';
+  if (step <= 1) return '看词说义';
+  if (colloc && step % 3 === 2) return '搭配挖空';
+  if (e.contexts.length && step % 2 === 1) return '原句挖空';
   return '看义拼写';
+}
+
+// ---------------- 固定搭配挖空 ----------------
+/** 搭配里要考的小词：介词、副词小品词、不定式 to */
+const PARTICLES = new Set(
+  'about above across after against along among around as at before behind below beneath beside between beyond by down during except for from in into like near of off on onto out outside over past since through throughout to toward towards under until up upon with within without away back forward together apart'.split(' '),
+);
+/**
+ * 固定搭配挖空：从查词卡的搭配里挑一个（按复习次数轮换），挖掉介词 / 小品词；短语词条挖它自己里的介词。
+ * 没有可挖的小词就挖掉中心词以外的部分。返回 null 表示这个词没有能考的搭配。
+ */
+export function collocationCloze(e: Pick<VocabEntry, 'card' | 'reviews' | 'lemma'>): { text: string; answer: string; zh: string; phrase: string } | null {
+  const own = new Set([e.card.lemma.toLowerCase(), ...Object.values(e.card.forms || {}).map((f) => f.toLowerCase())]);
+  const pool = e.card.isPhrase ? [{ phrase: e.card.lemma, zh: e.card.senses[0]?.zh || '' }, ...e.card.collocations] : e.card.collocations;
+  const ok = pool
+    .map((c) => {
+      const words = c.phrase.trim().split(/\s+/);
+      if (words.length < 2) return null;
+      const lower = words.map((w) => w.toLowerCase().replace(/[^a-z']/g, ''));
+      if (!e.card.isPhrase && !lower.some((w) => own.has(w))) return null;
+      let blank = lower.map((w, i) => PARTICLES.has(w) && !(own.has(w) && !e.card.isPhrase) && i > 0);
+      if (!blank.some(Boolean)) blank = lower.map((w) => !own.has(w) && !['sb', 'sth', "one's", 'oneself', 'doing', 'do'].includes(w));
+      if (!blank.some(Boolean) || blank.every(Boolean)) return null;
+      const answer = words.filter((_, i) => blank[i]).join(' ');
+      const text = words.map((w, i) => (blank[i] ? '____' : w)).join(' ').replace(/(____ )+____/g, '____');
+      return { text, answer, zh: c.zh, phrase: c.phrase };
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x);
+  if (!ok.length) return null;
+  return ok[(e.reviews?.length || 0) % ok.length];
+}
+
+// ---------------- 拼写错误归因 ----------------
+const VOWELS = new Set('aeiouy');
+/** 看拼错的是哪一类：词形（写了别的形式）/ 双写 / 字母顺序 / 漏字母 / 多字母 / 元音 / 写错字母 / 其他 */
+export function spellError(input: string, answer: string, forms: string[] = []): { kind: SpellErr; detail: string } | null {
+  const a = answer.trim().toLowerCase();
+  const x = input.trim().toLowerCase().replace(/[’‘]/g, "'");
+  if (!x || x === a) return null;
+  if (forms.some((f) => f && f.toLowerCase() === x)) return { kind: '词形', detail: `写成了 ${x}，这里要用 ${a}` };
+  const undouble = (w: string) => w.replace(/(\w)\1+/g, '$1');
+  if (undouble(a) === undouble(x)) return { kind: '双写', detail: x.length < a.length ? '该双写的字母没双写' : '不该双写的双写了' };
+  if (x.length === a.length && [...x].sort().join('') === [...a].sort().join('')) {
+    const i = [...a].findIndex((c, k) => c !== x[k]);
+    return { kind: '字母顺序', detail: `顺序错了（${a.slice(i, i + 2)} 写成 ${x.slice(i, i + 2)}）` };
+  }
+  const sub = (s: string, t: string) => {
+    let j = 0;
+    for (const c of t) if (c === s[j]) j++;
+    return j === s.length;
+  };
+  const diff = (long: string, short: string) => {
+    const out: string[] = [];
+    let j = 0;
+    for (const c of long) if (c === short[j]) j++;
+    else out.push(c);
+    return out.join('');
+  };
+  if (x.length < a.length && sub(x, a)) return { kind: '漏字母', detail: `漏了 ${diff(a, x)}` };
+  if (x.length > a.length && sub(a, x)) return { kind: '多字母', detail: `多写了 ${diff(x, a)}` };
+  if (x.length === a.length) {
+    const ks = [...a].map((c, k) => k).filter((k) => a[k] !== x[k]);
+    if (ks.every((k) => VOWELS.has(a[k]) && VOWELS.has(x[k]))) return { kind: '元音', detail: ks.map((k) => `${a[k]} 写成 ${x[k]}`).join('，') };
+    if (ks.length <= 2) return { kind: '写错字母', detail: ks.map((k) => `${a[k]} 写成 ${x[k]}`).join('，') };
+  }
+  return { kind: '其他', detail: '' };
+}
+/** 单词本里拼写错误按类型统计（最近 days 天） */
+export function spellStats(all: VocabEntry[], now = Date.now(), days = 60): { kind: SpellErr; n: number; words: string[] }[] {
+  const m = new Map<SpellErr, { n: number; words: string[] }>();
+  for (const e of all)
+    for (const r of e.reviews)
+      if (r.err && now - r.at <= days * 86400000) {
+        const x = m.get(r.err) || { n: 0, words: [] };
+        x.n++;
+        if (!x.words.includes(e.lemma)) x.words.push(e.lemma);
+        m.set(r.err, x);
+      }
+  return [...m.entries()].map(([kind, x]) => ({ kind, ...x })).sort((a, b) => b.n - a.n);
+}
+
+// ---------------- 词族 ----------------
+export type FamilyPos = '名词' | '动词' | '形容词' | '副词' | '其他';
+export const FAMILY_POS: FamilyPos[] = ['名词', '动词', '形容词', '副词', '其他'];
+export function posClass(pos: string): FamilyPos {
+  const p = pos.trim().toLowerCase();
+  if (/^adv/.test(p)) return '副词';
+  if (/^(adj|a\.)/.test(p)) return '形容词';
+  if (/^(v|vt|vi)\b|^v\./.test(p)) return '动词';
+  if (/^n/.test(p)) return '名词';
+  return '其他';
+}
+/** 词族：原词 + 派生词按词性归到一起（名词 / 动词 / 形容词 / 副词） */
+export function wordFamily(card: DictCard): { pos: FamilyPos; words: { word: string; zh: string; self: boolean }[] }[] {
+  const out = new Map<FamilyPos, { word: string; zh: string; self: boolean }[]>();
+  const add = (pos: FamilyPos, word: string, zh: string, self: boolean) => {
+    const xs = out.get(pos) || [];
+    if (!xs.some((x) => x.word.toLowerCase() === word.toLowerCase())) xs.push({ word, zh, self });
+    out.set(pos, xs);
+  };
+  if (!card.isPhrase) for (const s of card.senses) add(posClass(s.pos), card.lemma, s.zh, true);
+  for (const d of card.derivatives) add(posClass(d.pos), d.word, d.zh, false);
+  return FAMILY_POS.filter((p) => out.has(p)).map((pos) => ({ pos, words: out.get(pos)! }));
+}
+/** 单词本里和这个词同词族的其他词（对方的派生词里有我，或我的派生词里有对方） */
+export function familyInBook(e: VocabEntry, all: VocabEntry[]): VocabEntry[] {
+  const mine = new Set(e.card.derivatives.map((d) => d.word.toLowerCase()));
+  return all.filter((o) => o.lemma !== e.lemma && (mine.has(o.lemma) || o.card.derivatives.some((d) => d.word.toLowerCase() === e.lemma)));
 }
 
 export function dueVocab(all: VocabEntry[], now: number, cap: number): { queue: VocabEntry[]; overflow: number } {

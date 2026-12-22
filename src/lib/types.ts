@@ -24,11 +24,17 @@ export interface GramCard {
   answer: string;
   /** 规则，如「非谓语：主动 → doing」 */
   rule?: string;
+  /** 考点（时态 / 非谓语 / 词性转换…）；不填按 rule 自动判断 */
+  cat?: string;
   cardId?: string;
 }
 export interface ReadingNote {
   /** 定位句：原文里答案所在的句子 */
   locator?: string;
+  /** 证据定位：定位句在原文第几段（如「2」「第 3 段」） */
+  para?: string;
+  /** 证据定位：哪一题（题号，如「32」） */
+  q?: string;
   /** 长难句拆解 */
   breakdown?: string;
   /** 同义替换：原文表述 ↔ 选项表述 */
@@ -224,6 +230,10 @@ export interface Mistake {
   altSolution?: AltSolution;
   /** 复习聚焦：复习时只做这一部分（如「只重做第(3)问」「只列第一步方程」） */
   reviewFocus?: string;
+  /** 大题分段复习：已经掌握的小问（如 ["1","2"]），以后复习只做还没掌握的 */
+  partsDone?: string[];
+  /** 生物：拆好的过程步骤（按正确顺序），复习时打乱了排回来 */
+  steps?: string[];
   /** 回收站：删除时间（30 天后彻底删除） */
   deletedAt?: number;
 }
@@ -260,8 +270,16 @@ export interface DictCacheRow {
   senseByContext: Record<string, number>;
   at: number;
 }
-export type VocabMode = '看词说义' | '看义拼写' | '原句挖空';
-export const VOCAB_MODES: VocabMode[] = ['看词说义', '看义拼写', '原句挖空'];
+export type VocabMode = '看词说义' | '看义拼写' | '原句挖空' | '搭配挖空';
+export const VOCAB_MODES: VocabMode[] = ['看词说义', '看义拼写', '原句挖空', '搭配挖空'];
+/** 单词自评多一档「慢」：认识，但反应慢、不够熟练 */
+export type VocabRating = SelfRating | '慢';
+/** 拼写错在哪：漏字母 / 多字母 / 字母顺序 / 双写 / 元音 / 写错字母 / 词形 / 其他 */
+export type SpellErr = '漏字母' | '多字母' | '字母顺序' | '双写' | '元音' | '写错字母' | '词形' | '其他';
+export interface SrsTrack {
+  step: number;
+  nextReviewAt: number;
+}
 export interface VocabContext {
   sentence: string;
   /** 句子里出现的那个词形（挖空用） */
@@ -280,8 +298,11 @@ export interface VocabEntry {
   topic?: string;
   /** 自己加的标签，如「熟词生义」；「不是熟词生义」表示手动取消了自动判断 */
   tags?: string[];
-  srs: { step: number; nextReviewAt: number };
-  reviews: { at: number; mode: VocabMode; correct: boolean; rating?: SelfRating }[];
+  /** 整个词的复习时间（= 各义项里最早到期的那个） */
+  srs: SrsTrack;
+  /** 按词义收藏：每个收藏的义项（senses 的序号）单独记掌握状态。老数据没有，按 srs 算第一个义项 */
+  senseSrs?: Record<string, SrsTrack>;
+  reviews: { at: number; mode: VocabMode; correct: boolean; rating?: VocabRating; sense?: number; err?: SpellErr; typed?: string; answer?: string }[];
 }
 
 // ---------------- Phase 2：作文批改 ----------------

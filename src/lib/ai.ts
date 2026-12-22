@@ -36,6 +36,7 @@ import * as PK from '../prompts/dictation-check';
 import * as PX from '../prompts/en-extras';
 import * as PCL from '../prompts/clip';
 import * as PET from '../prompts/vision-en-text';
+import * as PIM from '../prompts/essay-imitate';
 
 export interface CallOpts {
   role: Role;
@@ -427,4 +428,30 @@ export async function transcribeEnglish(pages: Blob[], signal?: AbortSignal): Pr
   for (const b of pages) parts.push(await img(b));
   const user = pages.length > 1 ? `共 ${pages.length} 张，按顺序接着转写。${PET.USER}` : PET.USER;
   return (await callJSON({ role: 'vision', purpose: '拍照选生词', system: PET.SYSTEM, user: [...parts, { type: 'text', text: user }], timeoutMs: 120000, signal }, vText)).value.trim();
+}
+
+export interface Imitation {
+  pattern: string;
+  why: string;
+  tasks: { topic: string; cue: string }[];
+}
+function vImitate(j: unknown, n: number): Imitation[] {
+  const items = (j as { items?: unknown })?.items;
+  if (!Array.isArray(items) || !items.length) throw new SchemaError('items 为空');
+  return items.slice(0, n).map((x) => {
+    const o = (x || {}) as Record<string, unknown>;
+    const tasks = Array.isArray(o.tasks) ? o.tasks : [];
+    return {
+      pattern: String(o.pattern || '').trim(),
+      why: String(o.why || '').trim(),
+      tasks: tasks
+        .map((t) => ({ topic: String((t as Record<string, unknown>)?.topic || '').trim(), cue: String((t as Record<string, unknown>)?.cue || '').trim() }))
+        .filter((t) => t.cue)
+        .slice(0, 3),
+    };
+  });
+}
+/** 好句迁移：改好的句子 → 句型 + 仿写任务 */
+export async function imitationTasks(lang: 'zh' | 'en', list: { original: string; better: string }[], signal?: AbortSignal): Promise<Imitation[]> {
+  return (await callJSON({ role: 'writing', purpose: '好句仿写', system: PIM.system(lang), user: PIM.user(list), timeoutMs: 90000, signal }, (j) => vImitate(j, list.length))).value;
 }

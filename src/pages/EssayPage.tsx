@@ -3,7 +3,7 @@
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Badge, Card } from '../components';
-import { checkRewrite, gradeEssay, transcribeEssay } from '../lib/ai';
+import { checkRewrite, gradeEssay, imitationTasks, transcribeEssay } from '../lib/ai';
 import { db } from '../lib/db';
 import {
   anchorAnnotations,
@@ -26,7 +26,8 @@ import { ANN_TYPES, type Annotation, type AnnType, type Essay, type EssayDraft, 
 import { LookupArea } from '../ui/Lookup';
 import { ClipBtn } from '../ui/Clip';
 import { openClip, useClipContext } from '../lib/clip';
-import { annotationsClip, essaySource, essayTextClip } from '../lib/clipBuilders';
+import { annotationsClip, essaySource, essayTextClip, goodSentences, imitationMarkdown } from '../lib/clipBuilders';
+import { createNote } from '../lib/clip';
 import PhotoCropper from '../ui/PhotoCropper';
 import { CONT_DIMS } from '../prompts/essay-grade';
 
@@ -679,6 +680,7 @@ function Annotated({ d, lang, essay }: { d: EssayDraft; lang: 'zh' | 'en'; essay
             存进 Note（{picked.size} 条）
           </button>
         )}
+        <ImitateBtn essay={essay} d={d} lang={lang} />
         <span className="muted small hint-portrait">点数字看批注</span>
         {lang === 'en' && <span className="muted small">· 点单词可以查词</span>}
       </div>
@@ -849,5 +851,45 @@ function TeacherCard({ essay }: { essay: Essay }) {
         <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：老师很看重结尾点题，AI 没扣；老师不在意个别标点" />
       </label>
     </Card>
+  );
+}
+
+/**
+ * 好句迁移：这篇里改好的句子（升格句、最佳句）→ AI 提炼句型、出 2 个换话题的仿写任务 → 存成一篇 Note，在 Note 里写仿写。
+ */
+function ImitateBtn({ essay, d, lang }: { essay: Essay; d: EssayDraft; lang: 'zh' | 'en' }) {
+  const list = goodSentences(d);
+  const [busy, setBusy] = useState('');
+  const [done, setDone] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  if (!list.length) return null;
+  const run = async () => {
+    setBusy('生成仿写任务…');
+    setErr('');
+    try {
+      const items = await imitationTasks(lang, list);
+      const subject = essay.subject;
+      const n = await createNote(subject, `好句仿写 · ${new Date().getMonth() + 1}-${new Date().getDate()}${d.title ? `《${d.title}》` : ''}`, subject === '英语' ? '写作素材' : '作文素材');
+      await db.notes.update(n.id, { markdown: `${n.markdown}${imitationMarkdown(essay, d.version, list, items)}\n`, updatedAt: Date.now() });
+      setDone(n.id);
+    } catch (e) {
+      setErr(explainError(e));
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <>
+      {done ? (
+        <button className="chip on" onClick={() => (location.hash = `/note/${done}`)}>
+          ✓ 仿写任务已存进 Note · 去写
+        </button>
+      ) : (
+        <button className="chip" disabled={!!busy} onClick={run} title={`把这篇里改好的 ${list.length} 个句子提炼成句型，出换话题的仿写任务，存进 Notes`}>
+          {busy || `✍️ 好句仿写（${list.length} 句）`}
+        </button>
+      )}
+      {err && <span className="bad-text small">{err}</span>}
+    </>
   );
 }

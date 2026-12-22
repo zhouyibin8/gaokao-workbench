@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { loadTbVocab, pepLocs, type TbVocab } from '../lib/tbvocab';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { classifyTopics, dueVocab, FORM_LABELS, rareSenseOf } from '../lib/dict';
+import { addToVocab, classifyTopics, dropSense, dueVocab, familyInBook, FORM_LABELS, rareSenseOf, senseTracks, spellStats } from '../lib/dict';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
 import { useSettings } from '../lib/settings';
@@ -28,6 +28,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
   const [group, setGroup] = useState<Group>('时间');
   const [q, setQ] = useState('');
   const [rareOnly, setRareOnly] = useState(false);
+  const [slowOnly, setSlowOnly] = useState(false);
   const [lookupWord, setLookupWord] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [printZh, setPrintZh] = useState(true);
@@ -43,6 +44,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
   const { queue } = dueVocab(all, now, s.dailyVocabCap ?? 30);
   const shown = all
     .filter((e) => !rareOnly || !!rareSenseOf(e))
+    .filter((e) => !slowOnly || isSlow(e))
     .filter((e) => !q.trim() || e.lemma.includes(q.trim().toLowerCase()) || e.card.senses.some((x) => x.zh.includes(q.trim())))
     .sort((a, b) => b.addedAt - a.addedAt);
   const groups = new Map<string, VocabEntry[]>();
@@ -110,6 +112,9 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
         <label className="row small">
           <input type="checkbox" checked={rareOnly} onChange={(e) => setRareOnly(e.target.checked)} /> 只看熟词生义（{all.filter((e) => rareSenseOf(e)).length}）
         </label>
+        <label className="row small" title="最近一次复习选了「认识，但不够熟练」">
+          <input type="checkbox" checked={slowOnly} onChange={(e) => setSlowOnly(e.target.checked)} /> 只看不够熟练（{all.filter(isSlow).length}）
+        </label>
         {group === '话题' && untopiced > 0 && (
           <button
             disabled={!!busy}
@@ -138,6 +143,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
         </button>
       </div>
       {err && <p className="err">{err}</p>}
+      <SpellStatsCard all={all} />
 
       {!all.length && <p className="muted">单词本还是空的。</p>}
       <div className={`vocab-print ${printZh ? '' : 'hide-zh'}`}>
@@ -167,6 +173,8 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
                     <td className="vlv no-print">
                       <span className={`badge ${LEVEL_TONE[e.level]}`}>{e.level}</span>
                       {rareSenseOf(e) && <span className="badge rare-sense">熟词生义</span>}
+                      {senseTracks(e).length > 1 && <span className="badge info">{senseTracks(e).length} 个意思</span>}
+                      {isSlow(e) && <span className="badge">不够熟练</span>}
                       {e.srs.nextReviewAt <= now && <Badge tone="warn">待复习</Badge>}
                     </td>
                   </tr>
@@ -201,13 +209,17 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
                 ✕
               </button>
             </div>
-            <ol className="dict-senses">
-              {cur.card.senses.map((x, i) => (
-                <li key={i}>
-                  <span className="pos">{x.pos}</span> {x.zh}
-                </li>
-              ))}
-            </ol>
+            <SenseList e={cur} />
+            {familyInBook(cur, all).length > 0 && (
+              <p className="small">
+                <span className="muted">同词族（单词本里）：</span>
+                {familyInBook(cur, all).map((f) => (
+                  <button key={f.lemma} className="chip" onClick={() => setOpen(f.lemma)}>
+                    {f.card.lemma} <i className="pos">{f.card.senses[0]?.pos}</i>
+                  </button>
+                ))}
+              </p>
+            )}
             {Object.keys(cur.card.forms).length > 0 && (
               <p className="small">
                 {Object.entries(cur.card.forms)
@@ -249,3 +261,79 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
     </div>
   );
 }
+
+/** 最近一次复习自评「认识，但不够熟练」 */
+function isSlow(e: VocabEntry): boolean {
+  return e.reviews[e.reviews.length - 1]?.rating === '慢';
+}
+
+/** 按词义收藏：每个意思一行，收了的显示进度；☆ 收藏 / ★ 取消 */
+function SenseList({ e }: { e: VocabEntry }) {
+  const tracks = new Map(senseTracks(e).map((t) => [t.sense, t]));
+  const multi = e.card.senses.length > 1;
+  return (
+    <>
+      <ol className="dict-senses">
+        {e.card.senses.map((x, i) => {
+          const t = tracks.get(i);
+          return (
+            <li key={i} className={t && tracks.size > 1 ? 'on' : ''}>
+              <span className="pos">{x.pos}</span> {x.zh}
+              {t && tracks.size > 1 && (
+                <span className="muted small">
+                  {' '}
+                  · 第 {t.step + 1} 轮 · {t.nextReviewAt <= Date.now() ? '待复习' : `${new Date(t.nextReviewAt).toLocaleDateString()} 复习`}
+                </span>
+              )}
+              {multi && (
+                <button
+                  className={`ghost small sense-star ${t ? 'on' : ''}`}
+                  aria-label={t ? `取消收藏第 ${i + 1} 个意思` : `收藏第 ${i + 1} 个意思`}
+                  disabled={!!t && tracks.size <= 1}
+                  onClick={async () => {
+                    if (t) await db.vocab.put(dropSense(e, i));
+                    else await addToVocab(e.card, e.level, { sense: i });
+                  }}
+                >
+                  {t ? '★' : '☆'}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {multi && <p className="muted small" style={{ marginTop: -4 }}>★ 收藏了的意思分开复习、分开记掌握状态。</p>}
+    </>
+  );
+}
+
+/** 拼写错因统计（最近 60 天），看自己最常犯哪一类 */
+function SpellStatsCard({ all }: { all: VocabEntry[] }) {
+  const st = spellStats(all);
+  if (!st.length) return null;
+  const total = st.reduce((a, b) => a + b.n, 0);
+  return (
+    <Card title="✏️ 我的拼写错因（最近 60 天）" className="no-print">
+      <div className="row wrap">
+        {st.map((x) => (
+          <span key={x.kind} className="kv" title={x.words.join(', ')}>
+            <b>{x.kind}</b> {x.n} 次 <span className="muted small">（{Math.round((x.n / total) * 100)}%）· {x.words.slice(0, 4).join(', ')}</span>
+          </span>
+        ))}
+      </div>
+      <p className="muted small" style={{ marginBottom: 0 }}>
+        {SPELL_TIP[st[0].kind]}
+      </p>
+    </Card>
+  );
+}
+const SPELL_TIP: Record<string, string> = {
+  漏字母: '最常漏字母：拼的时候按音节拆开读（in-ter-est-ing），每个音节对一下字母。',
+  多字母: '最常多写字母：注意不发音的部分别凭感觉补字母，对照描写时留意。',
+  字母顺序: '最常把字母顺序写反（ie / ei、-le / -el）：这类词单独抄一遍、读出字母顺序。',
+  双写: '最常错在双写：记住重读闭音节结尾加 -ing / -ed 要双写（begin → beginning），其他不双写。',
+  元音: '最常错在元音字母：发音相近的元音（a / e、i / y）按词根记，比如 separate 里的 par。',
+  写错字母: '最常写错个别字母：错过的词描写时放慢，盯住写错的那个位置。',
+  词形: '最常错在词形：看清句子要的是过去式、复数还是比较级，填空前先判断成分。',
+  其他: '拼写差得比较多的词：先回到「看词说义」把词认熟，再练拼写。',
+};

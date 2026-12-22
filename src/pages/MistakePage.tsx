@@ -22,6 +22,7 @@ import { useClipContext } from '../lib/clip';
 import { coreClip, mistakeSource } from '../lib/clipBuilders';
 import { ClipBtn, CutButton } from '../ui/Clip';
 import ReviewFocusEditor from '../ui/ReviewFocus';
+import { StepsEditor } from '../ui/OrderQuiz';
 import { ChineseCard } from '../ui/ChineseExtras';
 import SpotError, { canSpot } from '../ui/SpotError';
 import { GramCardsCard, ReadingCard } from '../ui/EnglishExtras';
@@ -572,6 +573,14 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       {reflected && <ExperimentCard m={m} />}
       {reflected && <FlowCardsCard m={m} go={go} />}
       {reflected && <TripletCard m={m} />}
+      {reflected && m.subject === '生物' && !m.microOf && (
+        <details className="card" open={!!m.steps?.length}>
+          <summary>
+            <b>🔀 过程步骤（打乱排序复习）</b> {m.steps?.length ? <span className="muted small">{m.steps.length} 步</span> : <span className="muted small">生理过程题可以填</span>}
+          </summary>
+          <StepsEditor m={m} />
+        </details>
+      )}
 
       <Card title="📝 笔记 / 关键步骤">
         <MistakeNoteCard m={m} />

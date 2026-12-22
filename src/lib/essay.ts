@@ -4,7 +4,7 @@
  */
 import rubrics from '../../data/essay-rubrics.json';
 import { charDiff, mergeOps, type DiffOp } from './cer';
-import { ANN_TYPES, type AnnType, type Annotation, type Essay, type EssayGrade, type EssaySentence, type EssayTask } from './types';
+import { ANN_TYPES, type AnnType, type Annotation, type Essay, type EssayDraft, type EssayGrade, type EssaySentence, type EssayTask } from './types';
 
 export const UNCLEAR = '【?】';
 
@@ -151,6 +151,48 @@ export function grammarStats(annsList: Annotation[][]): { kind: string; n: numbe
   const m = new Map<string, Annotation[]>();
   for (const anns of annsList) for (const a of anns) if (a.grammar) m.set(a.grammar, [...(m.get(a.grammar) || []), a]);
   return [...m.entries()].map(([kind, xs]) => ({ kind, n: xs.length, examples: xs.slice(-3) })).sort((a, b) => b.n - a.n);
+}
+
+// ---------------- 个人高频错误库 ----------------
+export interface ErrorBankRow {
+  /** 英语：语法错误类型（时态、主谓一致…），没有就用批注类型；语文：批注类型 */
+  kind: string;
+  /** 一共出现几次（每篇只算最后批改的那一稿） */
+  n: number;
+  /** 出现在几篇作文里 */
+  essays: number;
+  /** 最近 3 篇里有几篇还在犯 */
+  recent: number;
+  examples: { original: string; suggestion?: string; essayId: string; at: number }[];
+}
+/**
+ * 多篇作文里反复出现的错误：每篇取最后一次批改的那稿，按错误标签汇总，
+ * 出现在 2 篇以上的排前面（是个人习惯错误，不是偶然）。亮点、表达提升不算错误。
+ */
+export function errorBank(essays: Essay[]): ErrorBankRow[] {
+  const graded = essays
+    .map((e) => ({ e, d: [...e.drafts].reverse().find((d) => d.grade && d.annotations?.length) }))
+    .filter((x): x is { e: Essay; d: EssayDraft } => !!x.d)
+    .sort((a, b) => b.d.grade!.at - a.d.grade!.at);
+  const recentIds = new Set(graded.slice(0, 3).map((x) => x.e.id));
+  const m = new Map<string, ErrorBankRow & { ids: Set<string> }>();
+  for (const { e, d } of graded) {
+    const lang = langOf(e.task);
+    for (const a of d.annotations || []) {
+      if (a.type === '亮点' || a.type === '表达提升') continue;
+      const kind = (lang === 'en' && a.grammar) || annLabel(a.type, lang);
+      const row = m.get(kind) || { kind, n: 0, essays: 0, recent: 0, examples: [] as ErrorBankRow["examples"], ids: new Set<string>() };
+      row.n++;
+      if (!row.ids.has(e.id)) {
+        row.ids.add(e.id);
+        row.essays++;
+        if (recentIds.has(e.id)) row.recent++;
+      }
+      if (row.examples.length < 4) row.examples.push({ original: a.original, suggestion: a.suggestion, essayId: e.id, at: d.grade!.at });
+      m.set(kind, row);
+    }
+  }
+  return [...m.values()].map(({ ids: _ids, ...r }) => r).sort((a, b) => b.essays - a.essays || b.n - a.n);
 }
 
 /** 批注类型的显示名（英语的「错别字」叫「拼写」，「病句」叫「语法」） */

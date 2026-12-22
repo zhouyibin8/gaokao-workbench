@@ -10,11 +10,11 @@ import { db } from '../lib/db';
 import { loadTbVocab, locLabel, pepLocs, tbInfo, type TbInfo, type TbVocab } from '../lib/tbvocab';
 import { bookLabel, pageLabel, textbookExamples, type Example } from '../lib/textbook';
 import TbPageSheet from './TbPageSheet';
-import { addToVocab, FORM_LABELS, isRareSense, lookup, normWord, speak, type LookupResult } from '../lib/dict';
+import { addToVocab, dropSense, FORM_LABELS, isRareSense, lookup, normWord, senseTracks, speak, wordFamily, type LookupResult } from '../lib/dict';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
 import { useClipContext } from '../lib/clip';
-import type { VocabEntry, VocabLevel } from '../lib/types';
+import type { DictCard, VocabEntry, VocabLevel } from '../lib/types';
 
 const WORD = /[A-Za-z'’-]/;
 const LEVEL_TONE: Record<VocabLevel, string> = { 初中: 'lv-junior', 必修: 'lv-required', 选必: 'lv-elective', 课标外: 'lv-out' };
@@ -159,6 +159,9 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
   }, [word, sentence]);
 
   const hasCtx = !!inBook?.contexts.some((c) => c.sentence === sentence);
+  const saved = new Set(inBook ? senseTracks(inBook).map((t) => t.sense) : []);
+  // 词族里点另一个词：在上面再开一张查词卡
+  const [sub, setSub] = useState('');
   const c = r?.card;
   return (
     <div className="sheet-backdrop dict-backdrop" onClick={onClose}>
@@ -203,9 +206,26 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
                 <li key={i} className={r.sense === i && sentence ? 'hit' : ''}>
                   <span className="pos">{s.pos}</span> {s.zh}
                   {r.sense === i && sentence && <span className="hit-tag">本句</span>}
+                  {c.senses.length > 1 && (
+                    <button
+                      className={`ghost small sense-star ${saved.has(i) ? 'on' : ''}`}
+                      aria-label={saved.has(i) ? `取消收藏第 ${i + 1} 个意思` : `收藏第 ${i + 1} 个意思`}
+                      title={saved.has(i) ? '已收藏这个意思（单独复习）。点一下取消' : '只收藏这个意思，单独记掌握状态'}
+                      onClick={async () => {
+                        if (saved.has(i)) {
+                          if (inBook && saved.size > 1) await db.vocab.put(dropSense(inBook, i));
+                          return;
+                        }
+                        await addToVocab(c, r.level, r.sense === i && sentence ? { sentence, form: word, source, sense: i } : { sense: i, source });
+                      }}
+                    >
+                      {saved.has(i) ? '★' : '☆'}
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>
+            {c.senses.length > 1 && <p className="muted small" style={{ margin: '-4px 0 6px' }}>☆ 按词义收藏：一个词的几个意思分开记、分开复习。{inBook ? `已收 ${saved.size} 个意思` : ''}</p>}
             {r.sense === undefined && sentence && <p className="muted small">判断本句用的是哪个意思…</p>}
             {Object.keys(c.forms).length > 0 && (
               <div className="dict-sec">
@@ -219,18 +239,7 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
                 </div>
               </div>
             )}
-            {c.derivatives.length > 0 && (
-              <div className="dict-sec">
-                <span className="muted small">派生</span>
-                <div className="row wrap">
-                  {c.derivatives.map((d) => (
-                    <span key={d.word} className="kv">
-                      <b>{d.word}</b> <i>{d.pos}</i> {d.zh}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
+            {c.derivatives.length > 0 && <FamilySection card={c} onPick={(w) => setSub(w)} />}
             {c.collocations.length > 0 && (
               <div className="dict-sec">
                 <span className="muted small">搭配</span>
@@ -272,7 +281,45 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
             </div>
           </>
         )}
+        {sub && <DictSheet key={sub} word={sub} sentence="" source={source} onClose={() => setSub('')} />}
       </div>
+    </div>
+  );
+}
+
+/** 词族：原词和派生词按名词 / 动词 / 形容词 / 副词排在一起；单词本里有的打 ✓，点词查它 */
+function FamilySection({ card, onPick }: { card: DictCard; onPick: (w: string) => void }) {
+  const fam = wordFamily(card);
+  const words = fam.flatMap((g) => g.words.map((w) => w.word.toLowerCase()));
+  const have = useLive(() => db.vocab.bulkGet(words), [words.join('|')]);
+  const inBook = new Set((have || []).filter(Boolean).map((v) => v!.lemma));
+  return (
+    <div className="dict-sec family">
+      <span className="muted small">词族（同一个词根的名词、动词、形容词放在一起记）</span>
+      <table className="family-t">
+        <tbody>
+          {fam.map((g) => (
+            <tr key={g.pos}>
+              <th>{g.pos}</th>
+              <td>
+                {g.words.map((w) => (
+                  <span key={w.word} className={`kv fam-w ${w.self ? 'self' : ''}`}>
+                    {w.self ? (
+                      <b>{w.word}</b>
+                    ) : (
+                      <button className="linkish no-lookup" onClick={() => onPick(w.word)} title={`查 ${w.word}`}>
+                        <b>{w.word}</b>
+                      </button>
+                    )}{' '}
+                    {w.zh}
+                    {!w.self && inBook.has(w.word.toLowerCase()) && <span className="ok-text small"> ✓已在单词本</span>}
+                  </span>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

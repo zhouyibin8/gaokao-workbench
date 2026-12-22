@@ -11,7 +11,9 @@ import SpotError, { canSpot } from '../ui/SpotError';
 import InkOverlay from '../ui/InkOverlay';
 import type { BioChainOut } from '../lib/schema';
 import { ExperimentView, isOrganic, ORGANIC_FOCUS, RefuteView, TripletQuiz } from '../ui/SolveExtras';
-import { ReadingView } from '../ui/EnglishExtras';
+import { PairDrill, ReadingView } from '../ui/EnglishExtras';
+import { GRAM_CATS, gramCardOf, gramCategory, type GramCat } from '../lib/english';
+import { OrderQuiz } from '../ui/OrderQuiz';
 import { nodePath } from '../ui/NodePicker';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
@@ -21,12 +23,12 @@ import { NoteView } from '../ui/MistakeNote';
 import { causeName } from '../lib/causes';
 import { compressImage } from '../lib/image';
 import ScratchBoard, { type ScratchBoardHandle } from '../ui/ScratchBoard';
-import { focusPart, markFocus } from '../ui/ReviewFocus';
+import { effectiveFocus, focusParts, markFocus, nextPartsDone } from '../ui/ReviewFocus';
 import { explainError } from '../lib/llm';
 import { findPeer, patchMistake, putImage, useImageURL } from '../lib/mistakes';
 import { inDailyReview, intervalsFor, loadSettings, useSettings } from '../lib/settings';
 import { applyReview, dueQueue, nextFade, reviewKindFor, solutionSteps, trackOf, variantPlanOf, type Track } from '../lib/srs';
-import type { Mistake, Review, ReviewKind, SelfRating, Variant } from '../lib/types';
+import type { GramCard, Mistake, Review, ReviewKind, SelfRating, Variant } from '../lib/types';
 import QuestionView, { FigMd, LETTERS, Options } from '../ui/QuestionView';
 import { AnswerKey } from './MistakePage';
 import { CutToNote } from '../ui/Clip';
@@ -183,10 +185,27 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const bioChain = base.subject === '生物' && !autoJudge && !isVariant;
   const organic = track === '解题' && isOrganic(base, base.nodeIds.map((n) => nodePath(base.subject, n)).join(' '));
   const needPhoto = track === '解题' && !autoJudge && !idea;
-  /** 复习聚焦只对原题有效（变式是新题，小问不一定对得上） */
-  const focus = kind === '原题' || kind === '抽查' ? m.reviewFocus : undefined;
+  /** 复习聚焦只对原题有效（变式是新题，小问不一定对得上）；分段复习：没掌握的小问自动聚焦 */
+  const ef = effectiveFocus(m);
+  const onOriginal = kind === '原题' || kind === '抽查';
+  const focus = onOriginal ? ef.focus : undefined;
   const paperRef = useRef<HTMLDivElement>(null);
-  useEffect(() => markFocus(paperRef.current, focusPart(focus)), [focus, stem, phase]);
+  useEffect(() => markFocus(paperRef.current, focusParts(focus)), [focus, stem, phase]);
+  /** 大题分段复习：这次每个小问对没对（只问这次要做的那几问） */
+  const partScope = onOriginal && track === '解题' && !idea && !fadeK && ef.parts.length >= 2 ? (focusParts(focus).filter((p) => ef.parts.includes(p)).length ? focusParts(focus).filter((p) => ef.parts.includes(p)) : ef.parts) : [];
+  const [partRight, setPartRight] = useState<Record<string, boolean>>({});
+  /** 语法填空反向归类：填之前先判断这空考什么 */
+  const gramEn = gram && !m.tbCloze && m.subject === '英语';
+  const [gramGuess, setGramGuess] = useState<GramCat | ''>('');
+  const [gCard, setGCard] = useState<GramCard | undefined>();
+  useEffect(() => {
+    if (gramEn && m.microOf) db.mistakes.get(m.microOf).then((p) => setGCard(gramCardOf(m, p)));
+  }, [gramEn, m]);
+  const gramRule = (m.answerKey.markdown || '').match(/规则[：:]\s*(.+)/)?.[1];
+  const gramCat = gramEn ? gramCategory(gCard || { rule: gramRule, answer: gramKey }) : undefined;
+  /** 阅读证据定位：看答案前先说答案依据在第几段 */
+  const evid = m.subject === '英语' && !m.microOf && !!m.reading?.para && !isVariant;
+  const [evPara, setEvPara] = useState('');
   /** 解题类重做时显示草稿板（拍照是备选） */
   const [chainBoard, setChainBoard] = useState(false);
   const showBoard = phase === 'redo' && ((track === '解题' && !usePhoto) || chainBoard);
@@ -226,6 +245,13 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
 
   const finish = async (correct: boolean) => {
     setResult(correct);
+    if (partScope.length) {
+      // 全对 = 这次做的几问都对；有错 = 只记点了「对」的那几问，点了「错」的拿掉
+      const right = correct ? partScope : partScope.filter((p) => partRight[p] === true);
+      const wrong = correct ? [] : partScope.filter((p) => partRight[p] === false || (partRight[p] === undefined && Object.keys(partRight).length === 0));
+      const next = nextPartsDone(ef.parts, ef.done, right, wrong);
+      if (JSON.stringify(next) !== JSON.stringify(m.partsDone)) await patchMistake(m.id, (x) => ({ ...x, partsDone: next }));
+    }
     await record(m, kind, {
       correct,
       selfRating: rating,
@@ -292,6 +318,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
       {focus && (
         <p className="focus-banner">
           🎯 这次只需要：<b>{focus}</b>
+          {!m.reviewFocus && ef.done.length > 0 && <span className="muted small">（第{ef.done.map((p) => `(${p})`).join('')}问已掌握，分段复习）</span>}
         </p>
       )}
       <InkOverlay hint={m.subject === '英语' ? '长句用「/」断开：主干、从句、插入语各一段' : '圈出关键条件、隐含条件和问的是什么（圈画时点不了选项）'}>
@@ -405,6 +432,23 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               {work && <WorkPhoto id={work.id} />}
             </div>
           )}
+          {gramEn && (
+            <div className="row wrap small gram-guess">
+              <span className="muted">先判断：这空考的是？</span>
+              {GRAM_CATS.filter((c) => c !== '其他').map((c) => (
+                <button key={c} className={`chip ${gramGuess === c ? 'on' : ''}`} onClick={() => setGramGuess(gramGuess === c ? '' : c)}>
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
+          {evid && (
+            <label className="small row wrap">
+              🔎 先定位：答案依据在原文第
+              <input value={evPara} onChange={(e) => setEvPara(e.target.value)} aria-label="定位第几段" inputMode="numeric" style={{ width: 56 }} />
+              段（选填，看答案时对照）
+            </label>
+          )}
           {gram && (
             <input className="gram-input" value={gramIn} onChange={(e) => setGramIn(e.target.value)} placeholder="填空" aria-label="填空" lang={m.subject === '英语' ? 'en' : 'zh'} autoCorrect="off" autoCapitalize="off" spellCheck={false} autoFocus />
           )}
@@ -513,7 +557,20 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
           {!isVariant && kind !== '同类题' && m.diagnosis?.refute && <RefuteView r={m.diagnosis.refute} />}
           {!isVariant && m.triplet && <TripletQuiz t={m.triplet} seed={m.reviews.length} />}
           {m.experiment && <ExperimentView e={m.experiment} />}
-          {m.reading && <ReadingView r={m.reading} />}
+          {m.reading && <ReadingView r={m.reading} tried={evid ? evPara : undefined} />}
+          {!!m.reading?.pairs?.length && phase === 'reveal' && (
+            <details className="pair-wrap" open>
+              <summary className="small">🔁 同义替换双向练一练</summary>
+              <PairDrill pairs={m.reading.pairs} seed={m.reviews.length} />
+            </details>
+          )}
+          {base.subject === '生物' && !isVariant && (base.steps?.length ?? 0) >= 3 && phase === 'reveal' && <OrderQuiz steps={base.steps!} seed={base.reviews.length} title="🔀 过程排序：把步骤排回正确顺序" />}
+          {gramEn && gramCat && (
+            <p className="small">
+              考点：<b>{gramCat}</b>
+              {gramGuess && <span className={gramGuess === gramCat ? 'ok-text' : 'bad-text'}>（你判断的是「{gramGuess}」{gramGuess === gramCat ? ' ✓' : ' ✗'}）</span>}
+            </p>
+          )}
           {!!m.dimMissed?.length && <p className="small warn-text">上次漏掉的踩点维度：{m.dimMissed.join('、')}</p>}
           {!!m.traps?.length && <p className="small warn-text">上次掉进的陷阱：{m.traps.join('、')}</p>}
           {!!m.reflection?.causeCodes.length && <p className="small muted">当时的错因：{m.reflection.causeCodes.map(causeName).join('、')}</p>}
@@ -573,6 +630,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                     try {
                       const r = await gradeBioChain(base, { text: bioText, image: work?.blob });
                       setChain(r);
+                      // 采分点就是拆好的过程步骤：存下来，以后复习可以打乱了排序
+                      if (!base.steps?.length && r.points.length >= 3) await patchMistake(base.id, (x) => ({ ...x, steps: r.points.slice(0, 10).map((p) => p.text) }));
                       const hit = r.points.filter((p) => p.hit).length;
                       const miss = r.points.filter((p) => !p.hit).map((p) => p.text);
                       setAi({ correct: hit === r.points.length, comment: `采分点 ${hit}/${r.points.length}${miss.length ? `，缺：${miss.join('；')}` : ''}` });
@@ -638,6 +697,24 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               </button>
             </div>
           ) : (
+            <>
+            {partScope.length > 0 && (
+              <div className="parts-result small">
+                <span>分段记一下：这次每一问</span>
+                {partScope.map((p) => (
+                  <span key={p} className="seg">
+                    <span className="muted"> ({p})</span>
+                    <button className={partRight[p] === true ? 'on' : ''} onClick={() => setPartRight({ ...partRight, [p]: true })} aria-label={`第(${p})问对`}>
+                      ✓
+                    </button>
+                    <button className={partRight[p] === false ? 'on' : ''} onClick={() => setPartRight({ ...partRight, [p]: false })} aria-label={`第(${p})问错`}>
+                      ✗
+                    </button>
+                  </span>
+                ))}
+                <span className="muted">（做对的小问记成「已掌握」，以后只复习没掌握的）</span>
+              </div>
+            )}
             <div className="row wrap">
               <span>{idea ? '思路对上了吗？（第一步和关键转化）' : track === '解题' ? '全对了吗？（过程和答案都对）' : '答对了吗？'}</span>
               <button className="primary" onClick={() => finish(true)}>
@@ -645,6 +722,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               </button>
               <button onClick={() => finish(false)}>{idea ? '没想到' : track === '解题' ? '有错' : '错'}</button>
             </div>
+            </>
           )}
         </>
       )}

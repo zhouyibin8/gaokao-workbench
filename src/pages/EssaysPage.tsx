@@ -1,10 +1,11 @@
 /**
- * 作文（SPEC 7）：作文题库 + 每道题下的作文；英语显示「我的高频语法错误」；AI 估分和老师分数对比。
+ * 作文（SPEC 7）：作文题库 + 每道题下的作文；「我的高频错误库」汇总多篇作文里反复出现的错误；AI 估分和老师分数对比。
  */
 import { useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { grammarStats } from '../lib/essay';
+import { errorBank } from '../lib/essay';
+import { ClipBtn } from '../ui/Clip';
 import { uid, useLive } from '../lib/mistakes';
 import type { Essay, EssayPrompt, EssaySubject } from '../lib/types';
 
@@ -36,7 +37,7 @@ export default function EssaysPage({ go }: { go: (r: string) => void }) {
     localStorage.setItem('essaySubject', s);
     setSubject(s);
   };
-  const stats = subject === '英语' ? grammarStats(essays.flatMap((e) => e.drafts.map((d) => d.annotations || []))) : [];
+  const bank = errorBank(essays);
   const withTeacher = essays.filter((e) => e.teacherScore !== undefined && latestGrade(e));
   const avgGap = withTeacher.length ? withTeacher.reduce((a, e) => a + (latestGrade(e)!.total - e.teacherScore!), 0) / withTeacher.length : null;
 
@@ -68,23 +69,52 @@ export default function EssaysPage({ go }: { go: (r: string) => void }) {
         </Card>
       )}
 
-      {subject === '英语' && stats.length > 0 && (
-        <Card title="我的高频语法错误">
+      {bank.length > 0 && (
+        <Card
+          title="📒 我的高频错误库"
+          actions={
+            <ClipBtn
+              label="高频错误存进 Note"
+              make={() => ({
+                subject: subject,
+                hint: subject === '英语' ? '高频错误' : '作文素材',
+                title: `${subject}作文高频错误`,
+                markdown: bank
+                  .slice(0, 8)
+                  .map((r) => `- **${r.kind}**：${r.essays} 篇 ${r.n} 次${r.recent >= 2 ? '（最近还在犯）' : ''}\n${r.examples
+                    .slice(0, 2)
+                    .map((x) => `  - ~~${x.original}~~${x.suggestion ? ` → **${x.suggestion}**` : ''}`)
+                    .join('\n')}`)
+                  .join('\n'),
+              })}
+            />
+          }
+        >
+          <p className="muted small" style={{ marginTop: 0 }}>
+            每篇只算最后批改的那一稿。<b>出现在 2 篇以上</b>的是自己的习惯性错误，下次写之前看一眼。
+          </p>
           <div className="gstats">
-            {stats.slice(0, 8).map((g) => (
-              <div key={g.kind} className="gstat">
+            {bank.slice(0, 8).map((g) => (
+              <div key={g.kind} className={`gstat ${g.essays >= 2 ? 'habit' : ''}`}>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <b>{g.kind}</b>
-                  <span className="muted">{g.n} 次</span>
+                  <b>
+                    {g.kind} {g.essays >= 2 && <span className="badge warn">反复出现</span>}
+                  </b>
+                  <span className="muted small">
+                    {g.essays} 篇 · {g.n} 次{g.recent ? ` · 最近 3 篇有 ${g.recent} 篇` : ''}
+                  </span>
                 </div>
                 <div className="bar">
-                  <span style={{ width: `${(g.n / stats[0].n) * 100}%` }} />
+                  <span style={{ width: `${(g.n / Math.max(...bank.map((x) => x.n))) * 100}%` }} />
                 </div>
                 <ul className="plain small">
                   {g.examples.map((a, i) => (
                     <li key={i}>
                       <del>{a.original}</del>
-                      {a.suggestion && <ins> {a.suggestion}</ins>}
+                      {a.suggestion && <ins> {a.suggestion}</ins>}{' '}
+                      <button className="linkish small" onClick={() => go(`essay/${a.essayId}`)}>
+                        看原文
+                      </button>
                     </li>
                   ))}
                 </ul>
