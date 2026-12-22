@@ -139,7 +139,7 @@ describe('从私有 GitHub 仓库更新课本包', () => {
       const h = init.headers as Record<string, string>;
       calls.push({ url, auth: h.Authorization, accept: h.Accept });
       if (status !== 200) return new Response('{}', { status });
-      if (url.endsWith('/contents/'))
+      if (url.endsWith('/contents'))
         return new Response(JSON.stringify([{ name: '课本包-生物.zip', sha, size: 2048, type: 'file' }, { name: 'README.md', sha: 'r', size: 10, type: 'file' }]));
       return new Response(zip);
     }) as unknown as typeof fetch;
@@ -155,7 +155,7 @@ describe('从私有 GitHub 仓库更新课本包', () => {
     const a = fakeFetch('sha1');
     const r = await syncFromGitHub(undefined, { fetchImpl: a.f });
     expect(r.imported).toEqual(['课本包-生物.zip']);
-    expect(a.calls[0].url).toBe('https://api.github.com/repos/zhouyibin8/gaokao-textbooks/contents/');
+    expect(a.calls[0].url).toBe('https://api.github.com/repos/zhouyibin8/gaokao-textbooks/contents');
     expect(a.calls[0].auth).toBe('Bearer github_pat_test');
     expect(a.calls[1].url).toContain(encodeURIComponent('课本包-生物.zip'));
     expect(a.calls[1].accept).toBe('application/vnd.github.raw');

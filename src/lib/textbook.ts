@@ -396,7 +396,7 @@ async function gh(src: TbSource, path: string, raw = false, fetchImpl: typeof fe
   if (!/^[\w.-]+\/[\w.-]+$/.test(src.repo)) throw new Error('仓库要写成「用户名/仓库名」');
   let r: Response;
   try {
-    r = await fetchImpl(`https://api.github.com/repos/${src.repo}/contents/${path}`, {
+    r = await fetchImpl(`https://api.github.com/repos/${src.repo}/contents${path ? '/' + path : ''}`, {
       headers: { Authorization: `Bearer ${src.token}`, Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
       cache: 'no-store',
     });
