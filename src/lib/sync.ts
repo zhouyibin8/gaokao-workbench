@@ -167,6 +167,8 @@ export async function restoreSnapshot(s: Snapshot): Promise<{ mistakes: number; 
       } else await db.kv.put(r);
     }
   });
+  // 旧的同步文件里错题还带着笔记：搬进 Notes
+  await (await import('./kb')).migrateMistakeNotes();
   // 恢复后内容和仓库一致，记下指纹，免得马上又传一遍
   await setDataSync({ lastHash: await snapshotHash(await buildSnapshot()), lastAt: Date.now() });
   return { mistakes: s.mistakes.length, vocab: s.vocab.length, essays: s.essays.length };

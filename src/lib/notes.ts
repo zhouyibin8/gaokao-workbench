@@ -28,7 +28,8 @@ export function relatedMistakes(all: Mistake[], subject: NoteSubject, topic: str
     .map((x) => x.m);
 }
 
-export function mistakeMaterial(ms: Mistake[]): string {
+/** notes：错题 id → 自己写的笔记（错题 Note 的正文） */
+export function mistakeMaterial(ms: Mistake[], notes: Map<string, string> = new Map()): string {
   return ms
     .map((m, i) => {
       const causes = (m.reflection?.causeCodes || m.diagnosis?.causeCodes || []).map((c) => `${c} ${causeName(c)}`).join('、');
@@ -39,7 +40,7 @@ export function mistakeMaterial(ms: Mistake[]): string {
         m.diagnosis?.errorStep ? `错在：${m.diagnosis.errorStep.slice(0, 120)}` : '',
         causes ? `错因：${causes}` : '',
         m.core?.text ? `核心句：${m.core.text}` : '',
-        m.note?.markdown.trim() ? `我的笔记：${m.note.markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, '（图）').replace(/\s+/g, ' ').slice(0, 400)}` : '',
+        notes.get(m.id)?.trim() ? `我的笔记：${notes.get(m.id)!.replace(/!\[[^\]]*\]\([^)]*\)/g, '（图）').replace(/\s+/g, ' ').slice(0, 400)}` : '',
       ]
         .filter(Boolean)
         .join('\n');
@@ -120,25 +121,3 @@ export function sameTopicMistakes(all: Mistake[], ids: string[], k = 8): Mistake
     .slice(0, k);
 }
 
-/**
- * Note 里「导入错题笔记」的候选：同一科、自己写过错题笔记的题。
- * 和这篇 Note 越相关越靠前：用它起草的 > 同一知识点 > 同一专题 > 题目里有 Note 标题的词。score 0 的是同科其他题。
- */
-export function mistakeNoteCandidates(all: Mistake[], note: Pick<Note, 'subject' | 'title' | 'nodeId' | 'fromMistakes' | 'markdown'>): { m: Mistake; score: number; imported: boolean }[] {
-  const terms = queryTerms(note.title);
-  const key = note.nodeId ? topicKey(note.nodeId) : '';
-  return all
-    .filter((m) => !m.deletedAt && m.subject === note.subject && m.note?.markdown.trim())
-    .map((m) => {
-      let score = 0;
-      if (note.fromMistakes?.includes(m.id)) score += 4;
-      if (note.nodeId && m.nodeIds.includes(note.nodeId)) score += 3;
-      else if (key && m.nodeIds.some((id) => topicKey(id) === key)) score += 2;
-      if (terms.length) {
-        const hay = new Set(queryTerms([m.stem.markdown, m.core?.text, m.note?.markdown, nodeName(m)].join(' ')));
-        if (terms.some((t) => hay.has(t))) score += 1;
-      }
-      return { m, score, imported: note.markdown.includes(`(#/m/${m.id})`) };
-    })
-    .sort((a, b) => Number(a.imported) - Number(b.imported) || b.score - a.score || b.m.createdAt - a.m.createdAt);
-}

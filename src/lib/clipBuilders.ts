@@ -36,13 +36,6 @@ export function flowClip(m: Mistake): Clip | null {
   return { ...base(m, '实验与流程'), title: '流程微卡片', markdown: md };
 }
 
-/** 自己写的错题笔记（文字 + 插的图、手写），图片保持在原位 */
-export function mistakeNoteClip(m: Mistake): Clip | null {
-  const md = m.note?.markdown.trim();
-  if (!md) return null;
-  const ids = [...new Set([...md.matchAll(/!\[[^\]]*\]\(img:([\w-]+)\)/g)].map((x) => x[1]))];
-  return { ...base(m), title: `错题笔记：${stemTitle(m)}`, markdown: md, imageIds: ids.length ? ids : undefined };
-}
 /** 公式换成能直接读的样子（小标题、列表里用）：\frac{1}{n} → 1/n，\cdot → · */
 export function plainMath(t: string): string {
   const SYM: Record<string, string> = { cdot: '·', times: '×', div: '÷', le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', pi: 'π', alpha: 'α', beta: 'β', theta: 'θ', lambda: 'λ', omega: 'ω', infty: '∞', in: '∈', sqrt: '√', Delta: 'Δ', mu: 'μ', rho: 'ρ', sum: 'Σ', to: '→', rightarrow: '→' };

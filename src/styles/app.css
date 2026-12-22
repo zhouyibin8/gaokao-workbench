@@ -938,3 +938,26 @@ em.qual { font-style: normal; font-weight: 600; color: #9a4a00; text-decoration:
 .imn.on { border-color: var(--brand); background: var(--brand-soft); }
 .imn-prev { max-height: 150px; overflow: hidden; margin: 4px 0 0 28px; font-size: 14px; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .imn-prev .note-img { max-height: 110px; }
+/* Notes = 知识库：「1. 章节 · 一句话」 */
+.kgroup ol.kb-list, ul.kb-list { list-style: none; padding: 0; margin: 0; }
+.kb-item { display: flex; align-items: flex-start; gap: 8px; border-bottom: 1px solid var(--line); }
+.kb-item input.pick { margin-top: 14px; }
+.kb-row { flex: 1; text-align: left; padding: 10px 4px; min-width: 0; }
+.kb-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.kb-no { font-weight: 700; color: var(--brand); min-width: 1.6em; }
+.kb-t { font-weight: 600; }
+.kb-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.kb-row .mrow-stem { margin: 4px 0 0 2.2em; }
+.kb-row .note-thumbs { margin-left: 2.2em; }
+.kgroup h3:has(.kb-pickall) { display: flex; align-items: baseline; gap: 8px; }
+.kb-pickall { margin-left: auto; font-weight: 400; }
+.kb-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.kb-stem { margin: 4px 0 8px; }
+.nr-stem { border-left: 3px solid var(--line); padding-left: 10px; margin: 8px 0; }
+.kb-print-title { font-size: 16px; margin: 0 0 8px; }
+@media print {
+  .kb-item { border: 0; }
+  .kb-row { padding: 2px 0; }
+  .kgroup { break-inside: avoid-page; }
+}
+.kb-row > .muted.small { margin: 4px 0 0 2.2em; display: block; }

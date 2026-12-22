@@ -39,7 +39,8 @@ interface Filter {
 }
 const EMPTY: Filter = { subject: '', status: '', outcome: '', source: '', cause: '', q: '', from: '', to: '' };
 
-export function matches(m: Mistake, f: Filter): boolean {
+/** noteText：这道题的笔记（错题 Note 的正文），搜索用 */
+export function matches(m: Mistake, f: Filter, noteText = ''): boolean {
   if (f.subject && m.subject !== f.subject) return false;
   if (f.status && m.status !== f.status) return false;
   if (f.outcome && m.outcome !== f.outcome) return false;
@@ -51,7 +52,7 @@ export function matches(m: Mistake, f: Filter): boolean {
   if (f.node && !inKNode(m.nodeIds, coversOf(f.node))) return false;
   if (f.q) {
     const k = f.q.toLowerCase();
-    const hay = [m.stem.markdown, ...(m.stem.options || []), m.myAnswerText, m.core?.text, m.note?.markdown, m.source.note, ...m.nodeIds.map((n) => nodePath(m.subject, n))].join(' ').toLowerCase();
+    const hay = [m.stem.markdown, ...(m.stem.options || []), m.myAnswerText, m.core?.text, noteText, m.source.note, ...m.nodeIds.map((n) => nodePath(m.subject, n))].join(' ').toLowerCase();
     if (!hay.includes(k)) return false;
   }
   return true;
@@ -84,7 +85,9 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
     setN(PAGE);
     sessionStorage.setItem('listFilter', JSON.stringify(next));
   };
-  const list = useMemo(() => (all || []).filter((m) => matches(m, f)), [all, f]);
+  // 错题笔记在 Notes 里（mn_错题id），搜索时也搜
+  const noteText = useLive(async () => new Map((await db.notes.filter((n) => !!n.mistakeId).toArray()).map((n) => [n.mistakeId!, n.markdown])), []);
+  const list = useMemo(() => (all || []).filter((m) => matches(m, f, noteText?.get(m.id))), [all, f, noteText]);
   if (!all) return <p className="muted">加载中…</p>;
   return (
     <div className="page">

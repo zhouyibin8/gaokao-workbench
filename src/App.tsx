@@ -14,7 +14,6 @@ const DictationPage = lazy(() => import('./pages/DictationPage'));
 const MistakePage = lazy(() => import('./pages/MistakePage'));
 const ReviewPage = lazy(() => import('./pages/ReviewPage'));
 const ListPage = lazy(() => import('./pages/ListPage'));
-const KnowledgePage = lazy(() => import('./pages/KnowledgePage'));
 const DataPage = lazy(() => import('./pages/DataPage'));
 const VocabPage = lazy(() => import('./pages/VocabPage'));
 const VocabReviewPage = lazy(() => import('./pages/VocabReviewPage'));
@@ -41,18 +40,25 @@ const PdfPage = lazy(() => import('./phase0/PdfPage'));
 const ReportPage = lazy(() => import('./phase0/ReportPage'));
 
 type Go = (r: string) => void;
+function Redirect({ to, go }: { to: string; go: Go }) {
+  useEffect(() => {
+    go(to);
+  }, [to, go]);
+  return null;
+}
 const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'home', label: '今日', el: (go) => <HomePage go={go} /> },
   { id: 'add', label: '＋ 录题', el: (go) => <AddPage go={go} /> },
   { id: 'inbox', label: '📥 快拍收件箱', el: (go) => <InboxPage go={go} /> },
   { id: 'sheet', label: '📄 整页批改', el: (go) => <SheetPage go={go} /> },
   { id: 'list', label: '错题库', el: (go) => <ListPage go={go} /> },
-  { id: 'knowledge', label: '知识库', el: (go) => <KnowledgePage go={go} /> },
+  // 旧的「知识库」页并进了 Notes：旧链接直接去 Notes
+  { id: 'knowledge', label: '知识库', el: (go) => <Redirect to="notes" go={go} /> },
   { id: 'dictation', label: '✍️ 语文默写小测', el: (go) => <DictationPage go={go} /> },
   { id: 'vocab', label: '单词本', el: (go) => <VocabPage go={go} /> },
   { id: 'essays', label: '作文', el: (go) => <EssaysPage go={go} /> },
   { id: 'board', label: '看板 · 周报', el: (go) => <DashboardPage go={go} /> },
-  { id: 'notes', label: 'Notes', el: (go) => <NotesPage go={go} /> },
+  { id: 'notes', label: 'Notes · 知识库', el: (go) => <NotesPage go={go} /> },
   { id: 'exams', label: '考试', el: () => <ExamsPage /> },
   { id: 'textbook', label: '课本', el: () => <TextbookPage /> },
   { id: 'tbvocab', label: '课本词表', el: () => <TbVocabPage /> },
@@ -63,10 +69,10 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
 /** 侧栏：主目录 + 子目录。只有一项的组直接是一个按钮；有子目录的组点开 / 收起，当前页面所在的组自动展开 */
 const NAV: { label: string; ids: string[] }[] = [
   { label: '今日', ids: ['home'] },
-  { label: '错题', ids: ['add', 'inbox', 'sheet', 'list', 'knowledge', 'dictation', 'trash'] },
+  { label: '错题', ids: ['add', 'inbox', 'sheet', 'list', 'dictation', 'trash'] },
   { label: '英语单词', ids: ['vocab', 'tbvocab'] },
   { label: '作文', ids: ['essays'] },
-  { label: 'Notes 笔记', ids: ['notes'] },
+  { label: 'Notes · 知识库', ids: ['notes'] },
   { label: '考试', ids: ['exams'] },
   { label: '看板 · 周报', ids: ['board', 'reports'] },
   { label: '资料', ids: ['textbook', 'curriculum'] },
@@ -103,6 +109,8 @@ export default function App() {
   useEffect(() => {
     // 回收站里超过 30 天的错题彻底删除
     purgeTrash().catch(() => {});
+    // 旧版错题里的笔记搬进 Notes（只搬一次，搬过的就没了）
+    import('./lib/kb').then((m) => m.migrateMistakeNotes()).catch(() => {});
     // 日报 / 周报：打开时、切到后台时重新计算，打开了邮件就上传（懒加载，不进首屏包）
     const sync = (urgent = false) => {
       import('./lib/reports').then((m) => m.syncReports()).catch(() => {});

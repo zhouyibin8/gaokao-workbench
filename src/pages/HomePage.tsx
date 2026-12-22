@@ -1,4 +1,5 @@
 /** 首页 · 今日（SPEC 4.6） */
+import { liveNotes } from '../lib/kb';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { LAST_BACKUP_KEY } from '../lib/backup';
@@ -26,7 +27,8 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
   const inboxCount = useLive(() => db.inbox.count(), []);
   // Note 复习：加入复习的篇数、今天到期的篇数
   const noteRev = useLive(async () => {
-    const xs = (await db.notes.toArray()).filter((n) => n.review);
+    // 错题在回收站里的 Note 不算
+    const xs = liveNotes(await db.notes.toArray(), await db.mistakes.toArray()).filter((n) => n.review);
     return { total: xs.length, due: xs.filter((n) => n.review!.nextReviewAt <= Date.now()).length };
   }, []);
   const lastBackup = useLive(() => db.kv.get(LAST_BACKUP_KEY).then((r) => (r?.value as number) || 0), []);

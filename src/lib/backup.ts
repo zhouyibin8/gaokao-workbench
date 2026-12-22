@@ -116,5 +116,7 @@ export async function importBackup(file: Blob): Promise<{ mistakes: number; imag
       } else await db.kv.put(r);
     }
   });
+  // 旧备份里错题还带着笔记：搬进 Notes（图片归属一起改）
+  await (await import('./kb')).migrateMistakeNotes();
   return { mistakes: m.mistakes.length, images: images.length, vocab: m.vocab?.length || 0, essays: m.essays?.length || 0 };
 }

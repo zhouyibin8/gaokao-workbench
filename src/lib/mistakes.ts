@@ -56,9 +56,12 @@ export async function patchMistake(id: string, fn: (m: Mistake) => Mistake): Pro
 }
 
 export async function deleteMistake(id: string): Promise<void> {
-  await db.transaction('rw', db.mistakes, db.images, async () => {
+  await db.transaction('rw', db.mistakes, db.images, db.notes, async () => {
     await db.mistakes.delete(id);
     await db.images.where('mistakeId').equals(id).delete();
+    // 这道题的错题 Note（id 见 lib/kb.ts）和它的图一起删
+    await db.notes.delete(`mn_${id}`);
+    await db.images.where('mistakeId').equals(`mn_${id}`).delete();
   });
 }
 

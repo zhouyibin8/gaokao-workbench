@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { checkRedo, gradeBioChain, makeVariant } from '../lib/ai';
-import { NoteView } from '../ui/MistakeNote';
+import { MistakeNoteShow, NoteView } from '../ui/MistakeNote';
 import { causeName } from '../lib/causes';
 import { compressImage } from '../lib/image';
 import ScratchBoard, { type ScratchBoardHandle } from '../ui/ScratchBoard';
@@ -574,12 +574,14 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
           {!!m.dimMissed?.length && <p className="small warn-text">上次漏掉的踩点维度：{m.dimMissed.join('、')}</p>}
           {!!m.traps?.length && <p className="small warn-text">上次掉进的陷阱：{m.traps.join('、')}</p>}
           {!!m.reflection?.causeCodes.length && <p className="small muted">当时的错因：{m.reflection.causeCodes.map(causeName).join('、')}</p>}
-          {m.note?.markdown && (
-            <details className="review-note" open>
-              <summary>我的笔记 / 关键步骤</summary>
-              <NoteView markdown={m.note.markdown} />
-            </details>
-          )}
+          <MistakeNoteShow mistakeId={m.id}>
+            {(md) => (
+              <details className="review-note" open>
+                <summary>我的笔记 / 关键步骤</summary>
+                <NoteView markdown={md} />
+              </details>
+            )}
+          </MistakeNoteShow>
         </>
       )}
 

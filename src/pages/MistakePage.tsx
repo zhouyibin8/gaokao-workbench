@@ -19,7 +19,7 @@ import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
 import { NOTE_SEED, noteSeedFrom } from '../lib/notes';
 import { useClipContext } from '../lib/clip';
-import { coreClip, mistakeNoteClip, mistakeSource } from '../lib/clipBuilders';
+import { coreClip, mistakeSource } from '../lib/clipBuilders';
 import { ClipBtn, CutButton } from '../ui/Clip';
 import ReviewFocusEditor from '../ui/ReviewFocus';
 import { StepsEditor } from '../ui/OrderQuiz';
@@ -305,10 +305,10 @@ function EntryStatus({ m }: { m: Mistake }) {
 /** 用到这道题的 Notes，以及「用这道题生成 Note」（预填主题、分类，同一专题的错题一起勾上） */
 function NotesFromMistake({ m, go }: { m: Mistake; go: (r: string) => void }) {
   // 用它起草的，或者摘录 / 导入过它的笔记（正文里有回到这道题的链接）
-  const notes = useLive(() => db.notes.filter((n) => !!n.fromMistakes?.includes(m.id) || n.markdown.includes(`(#/m/${m.id})`)).toArray(), [m.id]);
+  const notes = useLive(() => db.notes.filter((n) => n.mistakeId !== m.id && (!!n.fromMistakes?.includes(m.id) || n.markdown.includes(`(#/m/${m.id})`))).toArray(), [m.id]);
   const seed = noteSeedFrom(m);
   return (
-    <Card title="📚 Notes 知识归纳">
+    <Card title="📚 专题归纳 Notes">
       {notes?.length ? (
         <ul className="plain">
           {notes.map((n) => (
@@ -320,7 +320,7 @@ function NotesFromMistake({ m, go }: { m: Mistake; go: (r: string) => void }) {
           ))}
         </ul>
       ) : (
-        <p className="muted small">还没有用到这道题的 Note。上面「📝 笔记」右上角的 📌 可以把笔记存进一篇 Note；也可以用这道题（加上同一专题的其他错题和你写的笔记）让 AI 起草一篇知识归纳，再自己改。</p>
+        <p className="muted small">这道题的核心一句话和上面的笔记，在 Notes 知识库里就是一篇（挂在这道题的知识点下）。想把同一专题的好几道题归纳成一篇，用下面的按钮让 AI 起草，再自己改。</p>
       )}
       <button
         onClick={() => {
@@ -583,7 +583,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </details>
       )}
 
-      <Card title="📝 笔记 / 关键步骤" actions={m.note?.markdown.trim() ? <ClipBtn make={() => mistakeNoteClip(m)} label="笔记存进 Note" /> : undefined}>
+      <Card title="📝 笔记 / 关键步骤">
         <MistakeNoteCard m={m} />
       </Card>
 

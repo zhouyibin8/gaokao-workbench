@@ -5,18 +5,15 @@
 import { isValidElement, useContext, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { db } from '../lib/db';
-import { patchMistake, pruneImages, useImageURL } from '../lib/mistakes';
+import { useImageURL, useLive } from '../lib/mistakes';
+import { ensureMistakeNote, mistakeNoteId, mistakeTitle, pruneNoteImages } from '../lib/kb';
 import type { Mistake } from '../lib/types';
 import RichToolbar from './RichToolbar';
 import { P, rehypePlugins, remarkPlugins } from './mdConfig';
 import { hlKey, MaskedImg, NoteImgContext } from './NoteStudy';
 
-const IMG_RE = /!\[[^\]]*\]\(img:([\w-]+)\)/g;
-const ORIG_RE = /\]\(#orig:([\w-]+)\)/g;
-/** 笔记里引用到的图片 id（包括整理成文字以后留着的「原截图」） */
-export function noteImageIds(md: string): string[] {
-  return [...new Set([...md.matchAll(IMG_RE), ...md.matchAll(ORIG_RE)].map((m) => m[1]))];
-}
+import { noteImageIds } from '../lib/noteImages';
+export { noteImageIds };
 /** React children 里的纯文字（==重点== 的 key 用） */
 function textOf(c: ReactNode): string {
   if (c == null || typeof c === 'boolean') return '';
@@ -93,44 +90,56 @@ export function NoteView({ markdown }: { markdown: string }) {
   );
 }
 
+/** 错题页「📝 笔记 / 关键步骤」：内容就是这道题的错题 Note（Notes 里同一篇），在这里也能直接写 */
 export default function MistakeNoteCard({ m }: { m: Mistake }) {
+  const id = mistakeNoteId(m.id);
+  const note = useLive(() => db.notes.get(id).then((n) => n ?? null), [id]);
   const [draft, setDraft] = useState<string | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
-  const text = m.note?.markdown || '';
+  const text = note?.markdown.trim() || '';
 
   const save = async () => {
     const md = (draft ?? '').trim();
-    const updated = await patchMistake(m.id, (x) => ({ ...x, note: md ? { markdown: md, images: noteImageIds(md), updatedAt: Date.now() } : undefined }));
-    if (updated) await pruneImages(updated); // 删掉笔记里不再用的图
+    if (md || note) {
+      await ensureMistakeNote(m);
+      await db.notes.update(id, { markdown: md, images: noteImageIds(md), title: mistakeTitle(m), updatedAt: Date.now() });
+    }
+    await pruneNoteImages(id); // 删掉笔记里不再用的图
     setDraft(null);
   };
   const cancel = async () => {
     setDraft(null);
-    const cur = await db.mistakes.get(m.id);
-    if (cur) await pruneImages(cur); // 插入后又取消的图
+    await pruneNoteImages(id); // 插入后又取消的图
   };
+  const open = (
+    <a className="small" href={`#/note/${id}`} title="在 Notes 里打开：截图整理成文字、遮挡复习、打印">
+      📚 在 Notes 里打开
+    </a>
+  );
 
+  if (note === undefined) return <p className="muted small">加载中…</p>;
   if (draft === null)
     return text ? (
       <>
         <NoteView markdown={text} />
-        <div className="row no-print">
+        <div className="row wrap no-print">
           <button className="ghost small" onClick={() => setDraft(text)}>
             ✎ 编辑笔记
           </button>
-          <span className="muted small">{new Date(m.note!.updatedAt).toLocaleString()} 更新</span>
+          {open}
+          <span className="muted small">{new Date(note!.updatedAt).toLocaleString()} 更新</span>
         </div>
       </>
     ) : (
       <div className="row wrap no-print">
-        <span className="muted small">记下这题的关键步骤、老师讲的方法、易错点；可以高亮、插图片。</span>
+        <span className="muted small">记下这题的关键步骤、老师讲的方法、易错点；可以高亮、插图片、贴截图。它就是 Notes 知识库里这道题的那一篇，标题是上面的核心一句话。</span>
         <button onClick={() => setDraft('')}>＋ 写笔记</button>
       </div>
     );
 
   return (
     <div className="mnote-edit">
-      <RichToolbar ta={ta} value={draft} onChange={setDraft} ownerId={m.id} />
+      <RichToolbar ta={ta} value={draft} onChange={setDraft} ownerId={id} />
       <textarea ref={ta} className="mnote-ta" rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={'关键步骤、方法、易错点…\n选中文字点「高亮」；「插入图片」可以先裁剪、擦掉多余的地方。'} aria-label="笔记内容" />
       {draft.trim() && (
         <div className="mnote-preview">
@@ -148,4 +157,10 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
       </div>
     </div>
   );
+}
+
+/** 复习、打印时显示这道题的笔记（错题 Note 的正文）；没写就什么都不显示 */
+export function MistakeNoteShow({ mistakeId, children }: { mistakeId: string; children: (md: string) => ReactNode }) {
+  const md = useLive(() => db.notes.get(mistakeNoteId(mistakeId)).then((n) => n?.markdown.trim() || ''), [mistakeId]);
+  return md ? <>{children(md)}</> : null;
 }

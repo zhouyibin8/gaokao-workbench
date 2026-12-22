@@ -193,7 +193,7 @@ export interface Mistake {
   inReview?: boolean;
   /** 学生标记「题目疑有误」的变式题（题干开头） */
   variantFlags?: string[];
-  /** 自己写的笔记 / 关键步骤（Markdown；==高亮==；图片写成 ![图](img:图片id)） */
+  /** 旧版：错题笔记原来存在这里，现在搬进 Notes（id mn_错题id），打开应用时自动搬，见 lib/kb.ts */
   note?: MistakeNote;
   /**
    * 掌握前的最后一关怎么验：ai = AI 出变式题；peer = 错题库里同知识点的另一道题；delay = 隔 14 天独立重做原题。
@@ -437,6 +437,8 @@ export interface Note {
   images?: string[];
   /** 挂在知识树哪个节点 / 专题下（课表节点 id 或 tp: 专题 id） */
   nodeId?: string;
+  /** 错题自己的笔记（id 固定是 mn_错题id）：标题是这道题的核心一句话、知识点跟着这道题，都不用自己填 */
+  mistakeId?: string;
   /** 图片遮挡复习：图片 id → 遮挡框 [x, y, w, h]（占图片宽高的比例 0–1） */
   masks?: Record<string, MaskRect[]>;
   /** 间隔复习（自己点「加入复习」或第一次画遮挡时加入） */
