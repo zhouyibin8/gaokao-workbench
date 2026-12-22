@@ -3,7 +3,8 @@
  */
 import { useEffect, useState } from 'react';
 import { Card } from '../components';
-import { transcribeStem } from '../lib/ai';
+import { transcribeEssay, transcribeStem } from '../lib/ai';
+import { splitOpeners } from '../lib/essay';
 import { db } from '../lib/db';
 import { compressImage } from '../lib/image';
 import { explainError } from '../lib/llm';
@@ -39,6 +40,7 @@ export default function EssayPromptPage({ arg, go }: { arg: string; go: (r: stri
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [tagInput, setTagInput] = useState('');
+  const [passBusy, setPassBusy] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -51,6 +53,32 @@ export default function EssayPromptPage({ arg, go }: { arg: string; go: (r: stri
   if (!p) return <p className="muted">加载中…</p>;
   const set = (patch: Partial<EssayPrompt>) => setP({ ...p, ...patch });
   const toggleTag = (t: string) => set({ tags: p.tags.includes(t) ? p.tags.filter((x) => x !== t) : [...p.tags, t] });
+
+  /** 拍原文：多张按顺序转写，接在已有原文后面；能认出 Paragraph 1/2 的话顺便填段首句 */
+  const addPassage = async (files: File[]) => {
+    setPassBusy('AI 转写原文…');
+    setErr('');
+    try {
+      const pages: Blob[] = [];
+      for (const f of files) pages.push(await compressImage(f));
+      const r = await transcribeEssay(pages, '英语');
+      const text = r.text;
+      const found = splitOpeners(text);
+      setP((cur) =>
+        cur
+          ? {
+              ...cur,
+              passage: [cur.passage?.trim(), found.passage].filter(Boolean).join('\n\n'),
+              openers: found.openers.length ? [found.openers[0] || cur.openers?.[0] || '', found.openers[1] || cur.openers?.[1] || ''] : cur.openers,
+            }
+          : cur,
+      );
+    } catch (e) {
+      setErr(explainError(e));
+    } finally {
+      setPassBusy('');
+    }
+  };
 
   const addPhoto = async (b: Blob) => {
     const id = await putImage(p.id, b);
@@ -115,7 +143,7 @@ export default function EssayPromptPage({ arg, go }: { arg: string; go: (r: stri
               />
             </label>
           </div>
-          <textarea rows={8} value={p.text} onChange={(e) => set({ text: e.target.value })} placeholder="可以拍照让 AI 转写，也可以直接输入" />
+          <textarea rows={p.task === '读后续写' ? 4 : 8} value={p.text} onChange={(e) => set({ text: e.target.value })} placeholder={p.task === '读后续写' ? '题目要求（如：阅读下面材料，根据其内容和所给段落开头语续写两段…）' : '可以拍照让 AI 转写，也可以直接输入'} />
           {busy && <p className="muted small">{busy}</p>}
           {err && <p className="err">{err}</p>}
           {p.images.length > 0 && (
@@ -127,6 +155,48 @@ export default function EssayPromptPage({ arg, go }: { arg: string; go: (r: stri
           )}
         </div>
       </Card>
+      {p.task === '读后续写' && (
+        <Card title="读后续写：原文和段首句">
+          <p className="muted small">批改时 AI 会对照原文和两句段首句，专门看情节衔接、伏笔呼应、动作与情绪描写。</p>
+          <div className="field">
+            <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+              <label>阅读原文</label>
+              <label className="btn small">
+                📷 拍原文（可多张）
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const fs = [...(e.target.files || [])];
+                    e.target.value = '';
+                    if (fs.length) addPassage(fs);
+                  }}
+                />
+              </label>
+            </div>
+            <textarea rows={10} value={p.passage || ''} onChange={(e) => set({ passage: e.target.value })} placeholder="拍照转写，或者直接粘贴原文" aria-label="阅读原文" lang="en" />
+          </div>
+          {[0, 1].map((i) => (
+            <div className="field" key={i}>
+              <label>第 {i + 1} 段段首句</label>
+              <input
+                value={p.openers?.[i] || ''}
+                onChange={(e) => {
+                  const o = [...(p.openers || ['', ''])];
+                  o[i] = e.target.value;
+                  set({ openers: o });
+                }}
+                placeholder={i === 0 ? 'Paragraph 1: …' : 'Paragraph 2: …'}
+                aria-label={`第 ${i + 1} 段段首句`}
+                lang="en"
+              />
+            </div>
+          ))}
+          {passBusy && <p className="muted small">{passBusy}</p>}
+        </Card>
+      )}
       <Card title="标签">
         {TAG_SUGGEST[p.task].map((g) => (
           <div key={g.label} className="cause-g">

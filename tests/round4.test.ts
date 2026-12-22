@@ -76,3 +76,26 @@ describe('变式边界：强依赖配图的题', () => {
     expect(c.status).toBe('已掌握');
   });
 });
+
+import { splitOpeners } from '../src/lib/essay';
+import * as PG from '../src/prompts/essay-grade';
+
+describe('读后续写', () => {
+  it('从转写文字里认出两句段首句，剩下的是原文', () => {
+    const t = 'Tom had never seen the sea.\nHe was nervous.\n\nParagraph 1: The next morning, Tom woke up early.\nParagraph 2: When the boat came back, everyone cheered.';
+    const r = splitOpeners(t);
+    expect(r.openers).toEqual(['The next morning, Tom woke up early.', 'When the boat came back, everyone cheered.']);
+    expect(r.passage).toBe('Tom had never seen the sea.\nHe was nervous.');
+    expect(splitOpeners('第一段：A\n第二段：B').openers).toEqual(['A', 'B']);
+    expect(splitOpeners('just a passage').openers).toEqual([]);
+  });
+  it('提示词：读后续写带原文、段首句和专项维度；应用文不带', () => {
+    const sys = PG.system('读后续写');
+    for (const d of PG.CONT_DIMS) expect(sys).toContain(d.key);
+    expect(PG.system('应用文')).not.toContain('伏笔');
+    const u = PG.user('续写', '', '[0] x', '', { passage: 'P', openers: ['A', 'B'] });
+    expect(u).toContain('【阅读原文】\nP');
+    expect(u).toContain('Paragraph 2: B');
+    expect(PG.user('x', '', '[0] x')).not.toContain('阅读原文');
+  });
+});

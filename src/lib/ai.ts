@@ -325,10 +325,10 @@ export async function transcribeEssay(pages: Blob[], subject: '语文' | '英语
   ).value;
 }
 
-export async function gradeEssay(task: '语文作文' | '应用文' | '读后续写', promptText: string, title: string, numberedText: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void; teacher?: string } = {}) {
+export async function gradeEssay(task: '语文作文' | '应用文' | '读后续写', promptText: string, title: string, numberedText: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void; teacher?: string; passage?: string; openers?: string[] } = {}) {
   return (
     await callJSON(
-      { role: 'writing', purpose: `作文·批改（${task}）`, system: PG.system(task), user: PG.user(promptText, title, numberedText, opts.teacher), timeoutMs: 240000, signal: opts.signal, onProgress: opts.onProgress },
+      { role: 'writing', purpose: `作文·批改（${task}）`, system: PG.system(task), user: PG.user(promptText, title, numberedText, opts.teacher, task === '读后续写' ? { passage: opts.passage, openers: opts.openers } : undefined), timeoutMs: 240000, signal: opts.signal, onProgress: opts.onProgress },
       (j) => vEssayGrade(j, task !== '语文作文'),
     )
   ).value;

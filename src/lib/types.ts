@@ -202,6 +202,10 @@ export interface EssayPrompt {
   title: string;
   /** 材料、题干、要求 */
   text: string;
+  /** 读后续写：阅读原文（拍照转写或粘贴） */
+  passage?: string;
+  /** 读后续写：两段的段首句 */
+  openers?: string[];
   images: string[];
   tags: string[];
   createdAt: number;
@@ -235,6 +239,8 @@ export interface EssayGrade {
   overall: string;
   upgrades: string[];
   best?: { i: number; why: string };
+  /** 读后续写各维度的一句话点评（分数在 scores 里，每项 5 分） */
+  dimNotes?: Record<string, string>;
   /** 字数（语文）或词数（英语），前端统计 */
   length: number;
   at: number;

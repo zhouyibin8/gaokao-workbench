@@ -218,6 +218,8 @@ export interface EssayGradeOut {
   overall: string;
   upgrades: string[];
   best?: { i: number; why: string };
+  dims?: Record<string, number>;
+  dimNotes?: Record<string, string>;
 }
 export function vEssayGrade(j: unknown, english: boolean): EssayGradeOut {
   const o = obj(j);
@@ -235,7 +237,11 @@ export function vEssayGrade(j: unknown, english: boolean): EssayGradeOut {
   if (english) {
     const score = Number(o.score);
     if (!Number.isFinite(score)) throw new SchemaError('没有分数');
-    return { annotations: anns, score, band: s(o.band), overall, upgrades, best };
+    const dm = o.dims && typeof o.dims === 'object' ? (o.dims as Record<string, unknown>) : null;
+    const dn = o.dimNotes && typeof o.dimNotes === 'object' ? (o.dimNotes as Record<string, unknown>) : null;
+    const dims = dm ? Object.fromEntries(Object.entries(dm).map(([k, v]) => [k, Math.max(0, Math.min(5, Math.round(Number(v) || 0)))])) : undefined;
+    const dimNotes = dn ? Object.fromEntries(Object.entries(dn).map(([k, v]) => [k, s(v)])) : undefined;
+    return { annotations: anns, score, band: s(o.band), overall, upgrades, best, dims, dimNotes };
   }
   const sc = o.scores && typeof o.scores === 'object' ? (o.scores as Record<string, unknown>) : null;
   if (!sc) throw new SchemaError('没有分项分数');

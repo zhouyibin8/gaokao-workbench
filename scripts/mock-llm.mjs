@@ -59,7 +59,10 @@ function reply(body) {
       add('libary', { type: '错别字', suggestion: 'library', comment: '拼写' });
       add('borrowed', { type: '亮点', comment: '用词准确' });
       add('very good', { type: '表达提升', suggestion: 'rewarding', comment: '换个更高级的词' });
-      return JSON.stringify({ annotations: anns, score: 9, band: '第三档', overall: '内容基本完整，有时态错误。', upgrades: ['注意时态一致', '加一两个高级句式', '结尾呼应开头'], best: { i: lines.length - 1, why: '结尾自然' } });
+      const cont = sys.includes('读后续写') && String(user).includes('【阅读原文】')
+        ? { dims: { 情节衔接: 3, 伏笔呼应: 2, 动作与情绪描写: 2, 语言: 3 }, dimNotes: { 情节衔接: '第一段结尾没有引出第二段段首句', 伏笔呼应: '原文里的旧相机没有用上', 动作与情绪描写: 'He was very happy 直接说情绪', 语言: '有时态错误' } }
+        : {};
+      return JSON.stringify({ annotations: anns, score: 9, band: '第三档', overall: '内容基本完整，有时态错误。', upgrades: ['注意时态一致', '加一两个高级句式', '结尾呼应开头'], best: { i: lines.length - 1, why: '结尾自然' }, ...cont });
     }
     add('在接再厉', { type: '错别字', suggestion: '再接再厉', comment: '「再」不是「在」' });
     add('不断的', { type: '用词', suggestion: '不断地', comment: '修饰动词用「地」', wrongIndex: true });

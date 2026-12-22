@@ -25,6 +25,7 @@ import { getImageBlob, putImage, useImageURL, useLive } from '../lib/mistakes';
 import { ANN_TYPES, type Annotation, type AnnType, type Essay, type EssayDraft, type EssayPrompt } from '../lib/types';
 import { LookupArea } from '../ui/Lookup';
 import PhotoCropper from '../ui/PhotoCropper';
+import { CONT_DIMS } from '../prompts/essay-grade';
 
 async function patchDraft(id: string, idx: number, patch: Partial<EssayDraft>) {
   await db.essays.update(id, (e) => {
@@ -356,6 +357,8 @@ function GradedStage({ essay, prompt, idx, onEdit }: { essay: Essay; prompt?: Es
       const teacher = teacherCalibration(await db.essays.toArray(), essay.task, essay.id);
       const out = await gradeEssay(essay.task, prompt?.text || '', d.title, numbered(sentences), {
         teacher,
+        passage: prompt?.passage,
+        openers: prompt?.openers,
         signal: abort.current.signal,
         onProgress: (n) => setBusy(`AI 正在逐句批改…已写 ${n} 字`),
       });
@@ -470,6 +473,19 @@ function ScoreCard({ essay, d }: { essay: Essay; d: EssayDraft }) {
                 <th>扣分</th>
                 <td>−{x.points}</td>
                 <td className="small">{x.rule}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {essay.task === '读后续写' && CONT_DIMS.some((x) => g.scores[x.key] != null) && (
+        <table className="tbl score-tbl">
+          <tbody>
+            {CONT_DIMS.map((x) => (
+              <tr key={x.key}>
+                <th>{x.key}</th>
+                <td>{g.scores[x.key] ?? '—'}/5</td>
+                <td className="small">{g.dimNotes?.[x.key] || <span className="muted">{x.desc}</span>}</td>
               </tr>
             ))}
           </tbody>

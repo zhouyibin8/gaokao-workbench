@@ -116,7 +116,7 @@ export function uniqueTypos(anns: Annotation[]): string[] {
 
 export function computeGrade(
   task: EssayTask,
-  ai: { scores?: Record<string, number>; score?: number; band?: string; overall: string; upgrades: string[]; best?: { i: number; why: string } },
+  ai: { scores?: Record<string, number>; score?: number; band?: string; overall: string; upgrades: string[]; best?: { i: number; why: string }; dims?: Record<string, number>; dimNotes?: Record<string, string> },
   ctx: { title: string; text: string; annotations: Annotation[] },
 ): EssayGrade {
   const r = rubricFor(task);
@@ -138,10 +138,12 @@ export function computeGrade(
     total = Object.values(scores).reduce((a, b) => a + b, 0) - deductions.reduce((a, b) => a + b.points, 0);
   } else {
     total = Math.round(Number(ai.score) || 0);
+    // 读后续写的专项维度（只作诊断）
+    if (ai.dims) Object.assign(scores, ai.dims);
   }
   total = Math.max(0, Math.min(r.max, total));
   const band = r.bands ? r.bands.find((b) => total >= b.min && total <= b.max)?.name || ai.band : undefined;
-  return { scores, deductions, total, max: r.max, band, overall: ai.overall, upgrades: ai.upgrades.slice(0, 3), best: ai.best, length, at: Date.now() };
+  return { scores, deductions, total, max: r.max, band, overall: ai.overall, upgrades: ai.upgrades.slice(0, 3), best: ai.best, length, at: Date.now(), ...(ai.dimNotes ? { dimNotes: ai.dimNotes } : {}) };
 }
 
 // ---------------- 高频语法错误（英语） ----------------
@@ -215,4 +217,19 @@ export function teacherCalibration(essays: Essay[], task: EssayTask, excludeId?:
   const avg = diffs.length ? diffs.reduce((a, b) => a + b, 0) / diffs.length : 0;
   const trend = diffs.length >= 2 && Math.abs(avg) >= 1 ? `\n平均来看老师比 AI ${avg > 0 ? '宽' : '严'}约 ${Math.abs(avg).toFixed(1)} 分。` : '';
   return lines.join('\n') + trend;
+}
+
+/**
+ * 读后续写：从转写的试卷文字里认出两句段首句（「Paragraph 1: …」「Para. 2 …」「第一段：…」），
+ * 剩下的当原文。认不出就全部当原文。
+ */
+export function splitOpeners(text: string): { passage: string; openers: string[] } {
+  const re = /^\s*(?:Paragraph|Para\.?|P)\s*([12])\s*[:：.．]?\s*(.+)$|^\s*第\s*([一二12])\s*段\s*[:：]?\s*(.+)$/gim;
+  const openers: string[] = [];
+  const rest = text.replace(re, (_m, n1, t1, n2, t2) => {
+    const n = n1 || (n2 === '一' || n2 === '1' ? '1' : '2');
+    openers[Number(n) - 1] = String(t1 || t2).trim();
+    return '';
+  });
+  return { passage: rest.replace(/\n{3,}/g, '\n\n').trim(), openers: openers.filter((x) => x !== undefined).length ? [openers[0] || '', openers[1] || ''] : [] };
 }
