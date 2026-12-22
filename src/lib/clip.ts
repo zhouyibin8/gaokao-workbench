@@ -153,14 +153,21 @@ export async function saveClip(noteId: string, body: string, c: Pick<Clip, 'titl
     await db.images.put({ id, mistakeId: noteId, blob: b, createdAt: now });
     ids.push(id);
   }
+  // 已有的图复制一份挂到 Note 下；正文里已经引用的（错题笔记里的图）就地换成新 id，位置不变
+  let text = body;
+  const inline: string[] = [];
   for (const old of c.imageIds || []) {
     const im = await db.images.get(old);
     if (!im) continue;
     const id = uid();
     await db.images.put({ ...im, id, mistakeId: noteId, createdAt: now });
-    ids.push(id);
+    if (text.includes(`img:${old})`)) {
+      text = text.split(`img:${old})`).join(`img:${id})`);
+      inline.push(id);
+    } else ids.push(id);
   }
-  const markdown = appendToInbox(n.markdown, clipBlock(body, { title: c.title, source: c.source, imageIds: ids }));
+  const markdown = appendToInbox(n.markdown, clipBlock(text, { title: c.title, source: c.source, imageIds: ids }));
+  ids.push(...inline);
   const next: Note = { ...n, markdown, images: [...new Set([...(n.images || []), ...ids])], status: '已修改', updatedAt: now };
   await db.notes.put(next);
   return next;

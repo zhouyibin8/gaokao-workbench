@@ -36,6 +36,33 @@ export function flowClip(m: Mistake): Clip | null {
   return { ...base(m, '实验与流程'), title: '流程微卡片', markdown: md };
 }
 
+/** 自己写的错题笔记（文字 + 插的图、手写），图片保持在原位 */
+export function mistakeNoteClip(m: Mistake): Clip | null {
+  const md = m.note?.markdown.trim();
+  if (!md) return null;
+  const ids = [...new Set([...md.matchAll(/!\[[^\]]*\]\(img:([\w-]+)\)/g)].map((x) => x[1]))];
+  return { ...base(m), title: `错题笔记：${stemTitle(m)}`, markdown: md, imageIds: ids.length ? ids : undefined };
+}
+/** 公式换成能直接读的样子（小标题、列表里用）：\frac{1}{n} → 1/n，\cdot → · */
+export function plainMath(t: string): string {
+  const SYM: Record<string, string> = { cdot: '·', times: '×', div: '÷', le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', pi: 'π', alpha: 'α', beta: 'β', theta: 'θ', lambda: 'λ', omega: 'ω', infty: '∞', in: '∈', sqrt: '√', Delta: 'Δ', mu: 'μ', rho: 'ρ', sum: 'Σ', to: '→', rightarrow: '→' };
+  // 转义的花括号（集合）先换成占位符，最后再还原
+  let x = t
+    .replace(/\\\{/g, '\u0001')
+    .replace(/\\\}/g, '\u0002')
+    .replace(/\\ce\{([^{}]*)\}/g, '$1')
+    .replace(/\\(?:left|right)\b/g, '')
+    .replace(/\\([a-zA-Z]+)/g, (w, n) => (n === 'frac' || n === 'dfrac' || n === 'tfrac' ? w : SYM[n] ?? ''));
+  for (let i = 0; i < 4; i++) x = x.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, (_, a, b) => `${a.length > 1 ? `(${a})` : a}/${b.length > 1 ? `(${b})` : b}`);
+  return x.replace(/[{}]/g, '').replace(/\u0001/g, '{').replace(/\u0002/g, '}').replace(/\s+/g, ' ');
+}
+
+/** 题目开头一小段，当小标题 */
+export function stemTitle(m: Mistake): string {
+  const t = plainMath(m.stem.markdown.replace(/!\[[^\]]*\]\([^)]*\)|\[图\d+\]/g, '').replace(/\$+/g, '').replace(/[#*>\n]+/g, ' ')).trim();
+  return t.length > 24 ? t.slice(0, 24) + '…' : t || '（图片题）';
+}
+
 export function tripletClip(m: Mistake): Clip | null {
   const t = m.triplet;
   if (!t || !(t.macro || t.micro || t.symbol)) return null;

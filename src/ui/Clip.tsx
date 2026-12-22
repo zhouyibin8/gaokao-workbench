@@ -148,7 +148,8 @@ function Drawer({ clip: c0, onClose, onSaved }: { clip: Clip & { pasteBox?: bool
   const [subject, setSubject] = useState<NoteSubject>(clip.subject || (localStorage.getItem(SUBJ_KEY) as NoteSubject) || '数学');
   const hasImg = !!(clip.images?.length || clip.imageIds?.length);
   const hasText = !!clip.markdown.trim();
-  const modes: ClipMode[] = hasImg ? ['原样', '转文字'] : ['原样', '一句话', '知识点'];
+  // 有字的（错题笔记有字又有图）也能精简；只有图的才「转文字」
+  const modes: ClipMode[] = hasText ? (hasImg ? ['原样', '一句话', '知识点', '转文字'] : ['原样', '一句话', '知识点']) : ['原样', '转文字'];
   const [mode, setMode] = useState<ClipMode>('原样');
   const [keepImg, setKeepImg] = useState(true);
   const [req, setReq] = useState('');
@@ -316,9 +317,11 @@ function ClipPreview({ clip }: { clip: Clip }) {
       {urls.map((u) => (
         <img key={u} src={u} alt="截图" className="clip-img" />
       ))}
-      {(clip.imageIds || []).map((id) => (
-        <span key={id} className="muted small">＋ 一张图</span>
-      ))}
+      {(clip.imageIds || [])
+        .filter((id) => !clip.markdown.includes(`img:${id})`))
+        .map((id) => (
+          <span key={id} className="muted small">＋ 一张图</span>
+        ))}
     </>
   );
 }

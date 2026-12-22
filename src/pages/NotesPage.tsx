@@ -9,7 +9,9 @@ import { INBOX_CAT, inboxCount, mergeTidy } from '../lib/clip';
 import NodePicker, { nodePath } from '../ui/NodePicker';
 import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
-import { essayMaterial, mistakeMaterial, nodeName, NOTE_SEED, relatedMistakes, sameTopicMistakes, vocabMaterial, type NoteSeed } from '../lib/notes';
+import { essayMaterial, mistakeMaterial, mistakeNoteCandidates, nodeName, NOTE_SEED, relatedMistakes, sameTopicMistakes, vocabMaterial, type NoteSeed } from '../lib/notes';
+import { mistakeNoteClip, stemTitle } from '../lib/clipBuilders';
+import { saveClip } from '../lib/clip';
 import { uid, useLive } from '../lib/mistakes';
 import { NOTE_CATEGORIES } from '../prompts/notes';
 import type { Mistake, Note, NoteSubject, WebSource } from '../lib/types';
@@ -202,6 +204,9 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   const [msg, setMsg] = useState('');
   const [ocr, setOcr] = useState('');
   const [tidyOpen, setTidyOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  // 同一科写过错题笔记的题（导入错题笔记用）
+  const withNotes = useLive(async () => (note ? (await db.mistakes.where('subject').equals(note.subject).toArray()).filter((m) => !m.deletedAt && m.note?.markdown.trim()) : []), [note?.subject]);
   const imgs = useNoteImgs(note, { hide: hide && view === 'read', editMasks: maskMode && view === 'read' ? setMaskId : undefined });
   const [tidying, setTidying] = useState('');
   const [undo, setUndo] = useState<string | null>(null);
@@ -297,6 +302,11 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         {note.nodeId && (
           <button className="ghost small" onClick={() => db.notes.update(note.id, { nodeId: undefined })}>
             取消挂
+          </button>
+        )}
+        {!!withNotes?.length && (
+          <button className="small" onClick={() => setImportOpen(true)}>
+            📥 导入错题笔记
           </button>
         )}
         {imgIds.length > 0 && (
@@ -404,6 +414,26 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         )}
       </div>
       {imgs.viewerEl}
+      {importOpen && withNotes && (
+        <ImportMistakeNotes
+          note={{ ...note, markdown: md }}
+          all={withNotes}
+          onClose={() => setImportOpen(false)}
+          onImport={async (ms) => {
+            await flush.current?.();
+            let last = note;
+            for (const m of ms) {
+              const c = mistakeNoteClip(m)!;
+              last = await saveClip(note.id, c.markdown, { title: c.title, source: c.source, imageIds: c.imageIds });
+            }
+            const fromMistakes = [...new Set([...(last.fromMistakes || []), ...ms.map((m) => m.id)])];
+            await db.notes.update(note.id, { fromMistakes });
+            setText(last.markdown);
+            setImportOpen(false);
+            setMsg(`导入了 ${ms.length} 条错题笔记，放在最后「📥 待整理摘录」下面，每条带回到原题的链接。点「✨ 整理摘录」让 AI 并进正文；里面的手写截图可以「✨ 截图整理成文字」。`);
+          }}
+        />
+      )}
       {tidyOpen && (
         <NoteTidy
           note={note}
@@ -763,4 +793,58 @@ function HitText({ text, q }: { text: string; q: string }) {
   if (!terms.length) return <>{text}</>;
   const parts = text.split(new RegExp(`(${terms.join('|')})`, 'gi'));
   return <>{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</>;
+}
+
+/** 「📥 导入错题笔记」：同一科写过错题笔记的题，相关的排前面、默认勾上，导入到「待整理摘录」 */
+function ImportMistakeNotes({ note, all, onImport, onClose }: { note: Note; all: Mistake[]; onImport: (ms: Mistake[]) => Promise<void>; onClose: () => void }) {
+  const cands = mistakeNoteCandidates(all, note);
+  const [pick, setPick] = useState<Set<string>>(() => new Set(cands.filter((c) => c.score > 0 && !c.imported).map((c) => c.m.id)));
+  const [showAll, setShowAll] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const related = cands.filter((c) => c.score > 0 || c.imported);
+  const others = cands.filter((c) => c.score === 0 && !c.imported);
+  const list = showAll || !related.length ? cands : related;
+  const toggle = (id: string, on: boolean) => setPick((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  return (
+    <div className="sheet-backdrop">
+      <div className="sheet sheet-wide">
+        <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+          <b>📥 导入错题笔记到「{note.title}」</b>
+          <button className="ghost" onClick={onClose}>
+            关闭
+          </button>
+        </div>
+        <p className="small muted">
+          错题页「📝 笔记 / 关键步骤」里自己写的东西（文字、插的图、手写）原样搬过来，放在这篇 Note 最后「📥 待整理摘录」下面，每条带回到原题的链接。
+          {related.length ? ' 和这篇相关的（同一知识点、同一专题、用它起草过）已经勾上。' : ' 没找到和这篇特别相关的，下面是这一科所有写过笔记的题。'}
+        </p>
+        <ul className="plain imn-list">
+          {list.map(({ m, imported }) => (
+            <li key={m.id} className={`imn ${pick.has(m.id) ? 'on' : ''}`}>
+              <label className="check">
+                <input type="checkbox" checked={pick.has(m.id)} onChange={(e) => toggle(m.id, e.target.checked)} aria-label={`导入 ${stemTitle(m)}`} />
+                <span className="small">
+                  <b>{stemTitle(m)}</b> <span className="muted">{nodeName(m).split(' › ').slice(-1)[0]} · {new Date(m.createdAt).toLocaleDateString()}</span>
+                  {imported && <Badge>已导入过</Badge>}
+                </span>
+              </label>
+              <div className="imn-prev">
+                <NoteView markdown={m.note!.markdown} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        {!showAll && related.length > 0 && others.length > 0 && (
+          <button className="ghost small" onClick={() => setShowAll(true)}>
+            还有 {others.length} 道这一科的错题写了笔记，也看看
+          </button>
+        )}
+        <div className="row">
+          <button className="primary" disabled={!pick.size || busy} onClick={async () => (setBusy(true), await onImport(cands.filter((c) => pick.has(c.m.id)).map((c) => c.m)))}>
+            {busy ? '导入中…' : `导入 ${pick.size} 条`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
