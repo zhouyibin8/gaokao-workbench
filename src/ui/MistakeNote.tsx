@@ -5,10 +5,9 @@
 import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { db } from '../lib/db';
-import { compressImage } from '../lib/image';
-import { patchMistake, pruneImages, putImage, useImageURL } from '../lib/mistakes';
+import { patchMistake, pruneImages, useImageURL } from '../lib/mistakes';
 import type { Mistake } from '../lib/types';
-import ImageEditor from './ImageEditor';
+import RichToolbar from './RichToolbar';
 import { P, rehypePlugins, remarkPlugins } from './mdConfig';
 
 const IMG_RE = /!\[[^\]]*\]\(img:([\w-]+)\)/g;
@@ -57,45 +56,9 @@ export function NoteView({ markdown }: { markdown: string }) {
 
 export default function MistakeNoteCard({ m }: { m: Mistake }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [edit, setEdit] = useState<Blob | null>(null);
-  const [busy, setBusy] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const text = m.note?.markdown || '';
 
-  /** 把选中的文字用 left/right 包起来；没选中时插入占位 */
-  const wrap = (left: string, right: string, hint: string) => {
-    const el = ta.current;
-    if (!el || draft === null) return;
-    const [a, b] = [el.selectionStart, el.selectionEnd];
-    const sel = draft.slice(a, b) || hint;
-    const next = draft.slice(0, a) + left + sel + right + draft.slice(b);
-    setDraft(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      const end = a + left.length + sel.length + right.length; // 光标放到标记后面，接着写不会写进高亮里
-      el.setSelectionRange(end, end);
-    });
-  };
-  const insert = (s: string) => {
-    const at = ta.current ? ta.current.selectionEnd : null;
-    setDraft((cur0) => {
-      const cur = cur0 ?? '';
-      const i = at ?? cur.length;
-      const before = cur.slice(0, i);
-      const pre = before && !before.endsWith('\n') ? '\n' : '';
-      return before + pre + s + '\n' + cur.slice(i);
-    });
-  };
-  const addImage = async (b: Blob) => {
-    setEdit(null);
-    setBusy(true);
-    try {
-      const id = await putImage(m.id, await compressImage(b, 1600));
-      insert(`![图](img:${id})`);
-    } finally {
-      setBusy(false);
-    }
-  };
   const save = async () => {
     const md = (draft ?? '').trim();
     const updated = await patchMistake(m.id, (x) => ({ ...x, note: md ? { markdown: md, images: noteImageIds(md), updatedAt: Date.now() } : undefined }));
@@ -128,34 +91,7 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
 
   return (
     <div className="mnote-edit">
-      <div className="row wrap toolbar">
-        <button className="small" onClick={() => wrap('==', '==', '要高亮的字')} title="选中文字后点">
-          <mark>高亮</mark>
-        </button>
-        <button className="small" onClick={() => wrap('**', '**', '加粗的字')}>
-          <b>加粗</b>
-        </button>
-        <button className="small" onClick={() => insert('1. 第一步：\n2. 第二步：\n3. 第三步：')}>
-          步骤列表
-        </button>
-        <button className="small" onClick={() => wrap('$', '$', 'F=ma')} title="LaTeX 公式">
-          公式
-        </button>
-        <label className="btn small">
-          {busy ? '保存图片中…' : '插入图片'}
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            aria-label="插入图片"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) setEdit(f);
-            }}
-          />
-        </label>
-      </div>
+      <RichToolbar ta={ta} value={draft} onChange={setDraft} ownerId={m.id} />
       <textarea ref={ta} className="mnote-ta" rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={'关键步骤、方法、易错点…\n选中文字点「高亮」；「插入图片」可以先裁剪、擦掉多余的地方。'} aria-label="笔记内容" />
       {draft.trim() && (
         <div className="mnote-preview">
@@ -164,14 +100,13 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
         </div>
       )}
       <div className="row">
-        <button className="primary" onClick={save} disabled={busy}>
+        <button className="primary" onClick={save}>
           保存笔记
         </button>
         <button className="ghost" onClick={cancel}>
           取消
         </button>
       </div>
-      {edit && <ImageEditor src={edit} title="插入笔记的图片" onCancel={() => setEdit(null)} onDone={addImage} />}
     </div>
   );
 }

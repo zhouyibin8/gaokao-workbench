@@ -296,7 +296,7 @@ export interface Exam {
   updatedAt: number;
 }
 
-export type NoteSubject = '生物' | '英语' | '语文';
+export type NoteSubject = '数学' | '物理' | '化学' | '生物' | '英语' | '语文';
 export interface Note {
   id: string;
   subject: NoteSubject;
@@ -311,6 +311,8 @@ export interface Note {
   fromMistakes?: string[];
   /** 生物：课本 / 联网来源 */
   sources?: WebSource[];
+  /** 插入的图片、手写、文件页（images 表 id，markdown 里写 ![](img:id)） */
+  images?: string[];
   createdAt: number;
   updatedAt: number;
 }

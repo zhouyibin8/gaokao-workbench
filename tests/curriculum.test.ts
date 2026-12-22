@@ -87,6 +87,6 @@ describe('transcription consistency', () => {
     for (const l of lessons) expect(['基础', '重点', '难点'].includes(String(l.meta?.level)) || !!l.meta?.tag || l.parentId === 'ph.wy.dim-geo' || l.parentId === 'ph.wy.seq' || l.parentId === 'ph.wy.geo', l.name).toBe(true);
   });
   it('all configured outlines exist', () => {
-    expect(Object.keys(OUTLINES).sort()).toEqual(['biology', 'chemistry', 'math', 'physics']);
+    expect(Object.keys(OUTLINES).sort()).toEqual(['biology', 'chemistry', 'chinese', 'english', 'math', 'physics']);
   });
 });

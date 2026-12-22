@@ -11,7 +11,7 @@ import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
 import { CURRICULA, isReleased, pathOf } from './curriculum';
 import { leafTypes, typeLabel } from './qtypes';
-import type { Mistake, Variant, WebSource } from './types';
+import type { Mistake, NoteSubject, Variant, WebSource } from './types';
 import { bioExcerpts, type Excerpts } from './textbook';
 import * as PS from '../prompts/vision-stem';
 import * as PH from '../prompts/vision-handwriting';
@@ -304,7 +304,7 @@ export async function checkRedo(m: Mistake, work: Blob, variant?: Variant, signa
 }
 
 /** Notes 起草：素材由 lib/notes.ts 整理；生物先查本机课本，没有课本包就联网 */
-export async function draftNote(sub: '生物' | '英语' | '语文', category: string, topic: string, material: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {}) {
+export async function draftNote(sub: NoteSubject, category: string, topic: string, material: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {}) {
   const ex = sub === '生物' ? await bioExcerpts(topic, 8) : null;
   const user = withExcerpts(`【主题】${topic}\n【素材】\n${material.trim() || '（无）'}`, ex);
   const { value, sources } = await callText({ role: 'writing', purpose: `Notes·${sub}·${category}`, system: PN.system(sub, category, !!ex), user, webSearch: sub === '生物' && !ex, timeoutMs: 240000, ...opts });

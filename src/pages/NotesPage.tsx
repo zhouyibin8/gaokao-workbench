@@ -12,10 +12,29 @@ import { uid, useLive } from '../lib/mistakes';
 import { NOTE_CATEGORIES } from '../prompts/notes';
 import type { Mistake, Note, NoteSubject, WebSource } from '../lib/types';
 import { Sources } from '../ui/CoreSentence';
-import { FigMd } from '../ui/QuestionView';
+import { NoteView, noteImageIds } from '../ui/MistakeNote';
+import RichToolbar from '../ui/RichToolbar';
 
-const SUBJECTS: NoteSubject[] = ['生物', '英语', '语文'];
+/** 删掉这篇 Note 不再引用的图片 */
+async function pruneNoteImages(id: string) {
+  const n = await db.notes.get(id);
+  if (!n) return;
+  const used = new Set(noteImageIds(n.markdown));
+  const all = await db.images.where('mistakeId').equals(id).primaryKeys();
+  const unused = all.filter((k) => !used.has(k));
+  if (unused.length) await db.images.bulkDelete(unused);
+}
+
+const SUBJECTS: NoteSubject[] = ['数学', '物理', '化学', '生物', '英语', '语文'];
 const CAT_LABEL: Record<string, string> = { 节: '按节' };
+const PLACEHOLDER: Record<NoteSubject, string> = {
+  数学: '主题，如：导数中的隐零点 / 圆锥曲线定点问题',
+  物理: '主题，如：板块模型 / 带电粒子在磁场中的运动',
+  化学: '主题，如：化学平衡移动 / 工业流程中的除杂',
+  生物: '这一节的名称，如：细胞器之间的分工合作',
+  英语: '主题，如：环境保护 / 定语从句 / 邀请信',
+  语文: '主题，如：文言虚词「之」/ 送别诗',
+};
 const NOTES_PRINT = 'notesPrint';
 
 function NewNote({ subject, onCreated, onCancel }: { subject: NoteSubject; onCreated: (id: string) => void; onCancel: () => void }) {
@@ -82,7 +101,7 @@ function NewNote({ subject, onCreated, onCancel }: { subject: NoteSubject; onCre
         <input
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
-          placeholder={subject === '生物' ? '这一节的名称，如：细胞器之间的分工合作' : subject === '英语' ? '主题，如：环境保护 / 定语从句 / 邀请信' : '主题，如：文言虚词「之」/ 送别诗'}
+          placeholder={PLACEHOLDER[subject]}
           style={{ flex: 1, minWidth: 260 }}
           aria-label="主题"
         />
@@ -126,19 +145,34 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   const [text, setText] = useState<string | null>(null);
   const [view, setView] = useState<'split' | 'edit' | 'preview'>('split');
   const saveT = useRef<ReturnType<typeof setTimeout>>();
+  const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (note && text === null) setText(note.markdown);
   }, [note, text]);
+  const flush = useRef<(() => Promise<void>) | null>(null);
+  // 离开编辑页：先把还没存的改动存掉，再清理不再引用的图片
+  useEffect(
+    () => () => {
+      clearTimeout(saveT.current);
+      const f = flush.current;
+      flush.current = null;
+      void (f ? f() : Promise.resolve()).then(() => pruneNoteImages(id));
+    },
+    [id],
+  );
   if (note === undefined) return <p className="muted">加载中…</p>;
   if (!note) return <p>这篇 Note 不存在。</p>;
   const md = text ?? note.markdown;
   const onChange = (v: string) => {
     setText(v);
     clearTimeout(saveT.current);
-    saveT.current = setTimeout(() => {
+    const save = async () => {
+      flush.current = null;
       const title = v.match(/^#\s+(.+)$/m)?.[1]?.trim() || note.title;
-      db.notes.update(note.id, { markdown: v, title, status: note.aiMarkdown && v === note.aiMarkdown ? 'AI 草稿' : '已修改', updatedAt: Date.now() });
-    }, 500);
+      await db.notes.update(note.id, { markdown: v, title, images: noteImageIds(v), status: note.aiMarkdown && v === note.aiMarkdown ? 'AI 草稿' : '已修改', updatedAt: Date.now() });
+    };
+    flush.current = save;
+    saveT.current = setTimeout(save, 500);
   };
   return (
     <div className="page note-page">
@@ -161,13 +195,18 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         </div>
       </div>
       <p className="muted small no-print">
-        {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，| 表格 |，$公式$。AI 草稿改过以后标「已修改」。
+        {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，==高亮==，| 表格 |，$公式$。可以插图片、上传 PDF、手写（笔迹直接保留，也可以转成文字）。AI 草稿改过以后标「已修改」。
       </p>
+      {view !== 'preview' && (
+        <div className="no-print mnote-edit">
+          <RichToolbar ta={ta} value={md} onChange={onChange} ownerId={note.id} />
+        </div>
+      )}
       <div className={`note-edit ${view}`}>
-        {view !== 'preview' && <textarea className="note-src no-print" value={md} onChange={(e) => onChange(e.target.value)} aria-label="Markdown 原文" spellCheck={false} />}
+        {view !== 'preview' && <textarea ref={ta} className="note-src no-print" value={md} onChange={(e) => onChange(e.target.value)} aria-label="Markdown 原文" spellCheck={false} />}
         {view !== 'edit' && (
           <article className="note-print">
-            <FigMd text={md} />
+            <NoteView markdown={md} />
           </article>
         )}
       </div>
@@ -178,6 +217,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
           onClick={async () => {
             if (confirm(`删除「${note.title}」？`)) {
               await db.notes.delete(note.id);
+              await db.images.where('mistakeId').equals(note.id).delete();
               go('notes');
             }
           }}
@@ -207,7 +247,7 @@ export function NotesPrint({ go }: { go: (r: string) => void }) {
       </div>
       {notes.map((n) => (
         <article key={n.id} className="note-print note-sheet">
-          <FigMd text={n.markdown} />
+          <NoteView markdown={n.markdown} />
         </article>
       ))}
     </div>

@@ -3,6 +3,8 @@ import math from '../../../data/curriculum/math.json';
 import chemistry from '../../../data/curriculum/chemistry.json';
 import biology from '../../../data/curriculum/biology.json';
 import physics from '../../../data/curriculum/physics.json';
+import chinese from '../../../data/curriculum/chinese.json';
+import english from '../../../data/curriculum/english.json';
 
 export type { CurriculumNode, Subject };
 
@@ -11,6 +13,8 @@ export const CURRICULA: { subject: Subject; nodes: CurriculumNode[] }[] = [
   { subject: '物理', nodes: physics.nodes as unknown as CurriculumNode[] },
   { subject: '化学', nodes: chemistry.nodes as unknown as CurriculumNode[] },
   { subject: '生物', nodes: biology.nodes as unknown as CurriculumNode[] },
+  { subject: '语文', nodes: chinese.nodes as unknown as CurriculumNode[] },
+  { subject: '英语', nodes: english.nodes as unknown as CurriculumNode[] },
 ];
 
 export function childrenOf(nodes: CurriculumNode[], parentId: string | null): CurriculumNode[] {

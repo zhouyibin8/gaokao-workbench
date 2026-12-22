@@ -125,4 +125,6 @@ export const OUTLINES: Record<string, OutlineConfig> = {
   physics: { subject: '物理', prefix: 'ph', kinds: ['course', 'chapter', 'lesson'] },
   chemistry: { subject: '化学', prefix: 'ch', kinds: ['course', 'term', 'lesson'] },
   biology: { subject: '生物', prefix: 'bi', kinds: ['course', 'chapter', 'section', 'lesson'] },
+  chinese: { subject: '语文', prefix: 'zh', kinds: ['course', 'module', 'part', 'point'] },
+  english: { subject: '英语', prefix: 'en', kinds: ['course', 'module', 'point'] },
 };

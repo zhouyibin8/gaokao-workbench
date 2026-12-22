@@ -1,0 +1,465 @@
+{
+ "subject": "英语",
+ "generatedFrom": "data/curriculum/src/english.txt",
+ "nodes": [
+  {
+   "id": "en.gk",
+   "subject": "英语",
+   "parentId": null,
+   "depth": 1,
+   "kind": "course",
+   "name": "高考英语 · 题型与知识点",
+   "order": 1
+  },
+  {
+   "id": "en.gk.listen",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "听力",
+   "order": 1
+  },
+  {
+   "id": "en.gk.listen.detail",
+   "subject": "英语",
+   "parentId": "en.gk.listen",
+   "depth": 3,
+   "kind": "point",
+   "name": "细节信息（数字、时间、地点）",
+   "order": 1
+  },
+  {
+   "id": "en.gk.listen.infer",
+   "subject": "英语",
+   "parentId": "en.gk.listen",
+   "depth": 3,
+   "kind": "point",
+   "name": "推断（关系、身份、态度）",
+   "order": 2
+  },
+  {
+   "id": "en.gk.listen.gist",
+   "subject": "英语",
+   "parentId": "en.gk.listen",
+   "depth": 3,
+   "kind": "point",
+   "name": "主旨与话题",
+   "order": 3
+  },
+  {
+   "id": "en.gk.reading",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "阅读理解",
+   "order": 2
+  },
+  {
+   "id": "en.gk.reading.detail",
+   "subject": "英语",
+   "parentId": "en.gk.reading",
+   "depth": 3,
+   "kind": "point",
+   "name": "细节理解",
+   "order": 1
+  },
+  {
+   "id": "en.gk.reading.infer",
+   "subject": "英语",
+   "parentId": "en.gk.reading",
+   "depth": 3,
+   "kind": "point",
+   "name": "推理判断",
+   "order": 2
+  },
+  {
+   "id": "en.gk.reading.gist",
+   "subject": "英语",
+   "parentId": "en.gk.reading",
+   "depth": 3,
+   "kind": "point",
+   "name": "主旨大意与标题",
+   "order": 3
+  },
+  {
+   "id": "en.gk.reading.meaning",
+   "subject": "英语",
+   "parentId": "en.gk.reading",
+   "depth": 3,
+   "kind": "point",
+   "name": "词义猜测（词、短语、代词指代）",
+   "order": 4
+  },
+  {
+   "id": "en.gk.reading.purpose",
+   "subject": "英语",
+   "parentId": "en.gk.reading",
+   "depth": 3,
+   "kind": "point",
+   "name": "写作意图与篇章结构",
+   "order": 5
+  },
+  {
+   "id": "en.gk.reading.longsent",
+   "subject": "英语",
+   "parentId": "en.gk.reading",
+   "depth": 3,
+   "kind": "point",
+   "name": "长难句理解",
+   "order": 6
+  },
+  {
+   "id": "en.gk.seven",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "七选五",
+   "order": 3
+  },
+  {
+   "id": "en.gk.seven.first",
+   "subject": "英语",
+   "parentId": "en.gk.seven",
+   "depth": 3,
+   "kind": "point",
+   "name": "段首主题句",
+   "order": 1
+  },
+  {
+   "id": "en.gk.seven.middle",
+   "subject": "英语",
+   "parentId": "en.gk.seven",
+   "depth": 3,
+   "kind": "point",
+   "name": "段中衔接",
+   "order": 2
+  },
+  {
+   "id": "en.gk.seven.last",
+   "subject": "英语",
+   "parentId": "en.gk.seven",
+   "depth": 3,
+   "kind": "point",
+   "name": "段尾总结",
+   "order": 3
+  },
+  {
+   "id": "en.gk.seven.heading",
+   "subject": "英语",
+   "parentId": "en.gk.seven",
+   "depth": 3,
+   "kind": "point",
+   "name": "小标题",
+   "order": 4
+  },
+  {
+   "id": "en.gk.cloze",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "完形填空",
+   "order": 4
+  },
+  {
+   "id": "en.gk.cloze.words",
+   "subject": "英语",
+   "parentId": "en.gk.cloze",
+   "depth": 3,
+   "kind": "point",
+   "name": "实词辨析（名词、动词、形容词）",
+   "order": 1
+  },
+  {
+   "id": "en.gk.cloze.logic",
+   "subject": "英语",
+   "parentId": "en.gk.cloze",
+   "depth": 3,
+   "kind": "point",
+   "name": "逻辑衔接（转折、因果、递进）",
+   "order": 2
+  },
+  {
+   "id": "en.gk.cloze.context",
+   "subject": "英语",
+   "parentId": "en.gk.cloze",
+   "depth": 3,
+   "kind": "point",
+   "name": "语境与情感推断",
+   "order": 3
+  },
+  {
+   "id": "en.gk.cloze.newsense",
+   "subject": "英语",
+   "parentId": "en.gk.cloze",
+   "depth": 3,
+   "kind": "point",
+   "name": "熟词生义",
+   "order": 4
+  },
+  {
+   "id": "en.gk.cloze.phrase",
+   "subject": "英语",
+   "parentId": "en.gk.cloze",
+   "depth": 3,
+   "kind": "point",
+   "name": "固定搭配",
+   "order": 5
+  },
+  {
+   "id": "en.gk.gramfill",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "语法填空",
+   "order": 5
+  },
+  {
+   "id": "en.gk.gramfill.verb",
+   "subject": "英语",
+   "parentId": "en.gk.gramfill",
+   "depth": 3,
+   "kind": "point",
+   "name": "谓语动词（时态、语态、主谓一致）",
+   "order": 1
+  },
+  {
+   "id": "en.gk.gramfill.nonfinite",
+   "subject": "英语",
+   "parentId": "en.gk.gramfill",
+   "depth": 3,
+   "kind": "point",
+   "name": "非谓语动词",
+   "order": 2
+  },
+  {
+   "id": "en.gk.gramfill.clause",
+   "subject": "英语",
+   "parentId": "en.gk.gramfill",
+   "depth": 3,
+   "kind": "point",
+   "name": "从句连接词",
+   "order": 3
+  },
+  {
+   "id": "en.gk.gramfill.wordform",
+   "subject": "英语",
+   "parentId": "en.gk.gramfill",
+   "depth": 3,
+   "kind": "point",
+   "name": "词性转换",
+   "order": 4
+  },
+  {
+   "id": "en.gk.gramfill.small",
+   "subject": "英语",
+   "parentId": "en.gk.gramfill",
+   "depth": 3,
+   "kind": "point",
+   "name": "冠词、介词、代词",
+   "order": 5
+  },
+  {
+   "id": "en.gk.gramfill.compare",
+   "subject": "英语",
+   "parentId": "en.gk.gramfill",
+   "depth": 3,
+   "kind": "point",
+   "name": "比较级与最高级",
+   "order": 6
+  },
+  {
+   "id": "en.gk.practical",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "应用文写作",
+   "order": 6
+  },
+  {
+   "id": "en.gk.practical.letter",
+   "subject": "英语",
+   "parentId": "en.gk.practical",
+   "depth": 3,
+   "kind": "point",
+   "name": "书信与邮件（邀请、建议、感谢、道歉、申请）",
+   "order": 1
+  },
+  {
+   "id": "en.gk.practical.notice",
+   "subject": "英语",
+   "parentId": "en.gk.practical",
+   "depth": 3,
+   "kind": "point",
+   "name": "通知、演讲稿、倡议书",
+   "order": 2
+  },
+  {
+   "id": "en.gk.practical.pattern",
+   "subject": "英语",
+   "parentId": "en.gk.practical",
+   "depth": 3,
+   "kind": "point",
+   "name": "高级句型与衔接",
+   "order": 3
+  },
+  {
+   "id": "en.gk.continuation",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "读后续写",
+   "order": 7
+  },
+  {
+   "id": "en.gk.continuation.plot",
+   "subject": "英语",
+   "parentId": "en.gk.continuation",
+   "depth": 3,
+   "kind": "point",
+   "name": "情节衔接与段首句",
+   "order": 1
+  },
+  {
+   "id": "en.gk.continuation.echo",
+   "subject": "英语",
+   "parentId": "en.gk.continuation",
+   "depth": 3,
+   "kind": "point",
+   "name": "伏笔呼应与主题升华",
+   "order": 2
+  },
+  {
+   "id": "en.gk.continuation.action",
+   "subject": "英语",
+   "parentId": "en.gk.continuation",
+   "depth": 3,
+   "kind": "point",
+   "name": "动作描写",
+   "order": 3
+  },
+  {
+   "id": "en.gk.continuation.emotion",
+   "subject": "英语",
+   "parentId": "en.gk.continuation",
+   "depth": 3,
+   "kind": "point",
+   "name": "情绪与心理描写",
+   "order": 4
+  },
+  {
+   "id": "en.gk.continuation.scene",
+   "subject": "英语",
+   "parentId": "en.gk.continuation",
+   "depth": 3,
+   "kind": "point",
+   "name": "环境描写与对话",
+   "order": 5
+  },
+  {
+   "id": "en.gk.vocab",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "词汇",
+   "order": 8
+  },
+  {
+   "id": "en.gk.vocab.derive",
+   "subject": "英语",
+   "parentId": "en.gk.vocab",
+   "depth": 3,
+   "kind": "point",
+   "name": "构词法与派生词",
+   "order": 1
+  },
+  {
+   "id": "en.gk.vocab.collocation",
+   "subject": "英语",
+   "parentId": "en.gk.vocab",
+   "depth": 3,
+   "kind": "point",
+   "name": "短语与搭配",
+   "order": 2
+  },
+  {
+   "id": "en.gk.vocab.confusing",
+   "subject": "英语",
+   "parentId": "en.gk.vocab",
+   "depth": 3,
+   "kind": "point",
+   "name": "易混词辨析",
+   "order": 3
+  },
+  {
+   "id": "en.gk.grammar",
+   "subject": "英语",
+   "parentId": "en.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "语法",
+   "order": 9
+  },
+  {
+   "id": "en.gk.grammar.tense",
+   "subject": "英语",
+   "parentId": "en.gk.grammar",
+   "depth": 3,
+   "kind": "point",
+   "name": "时态与语态",
+   "order": 1
+  },
+  {
+   "id": "en.gk.grammar.nonfinite",
+   "subject": "英语",
+   "parentId": "en.gk.grammar",
+   "depth": 3,
+   "kind": "point",
+   "name": "非谓语动词",
+   "order": 2
+  },
+  {
+   "id": "en.gk.grammar.attr",
+   "subject": "英语",
+   "parentId": "en.gk.grammar",
+   "depth": 3,
+   "kind": "point",
+   "name": "定语从句",
+   "order": 3
+  },
+  {
+   "id": "en.gk.grammar.noun",
+   "subject": "英语",
+   "parentId": "en.gk.grammar",
+   "depth": 3,
+   "kind": "point",
+   "name": "名词性从句",
+   "order": 4
+  },
+  {
+   "id": "en.gk.grammar.adv",
+   "subject": "英语",
+   "parentId": "en.gk.grammar",
+   "depth": 3,
+   "kind": "point",
+   "name": "状语从句",
+   "order": 5
+  },
+  {
+   "id": "en.gk.grammar.special",
+   "subject": "英语",
+   "parentId": "en.gk.grammar",
+   "depth": 3,
+   "kind": "point",
+   "name": "特殊句式（倒装、强调、虚拟）",
+   "order": 6
+  }
+ ]
+}

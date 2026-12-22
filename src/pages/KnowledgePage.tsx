@@ -7,10 +7,19 @@ import { Badge } from '../components';
 import { db } from '../lib/db';
 import { parseCitations } from '../lib/citation';
 import { CURRICULA, pathOf } from '../lib/curriculum';
-import { alive, useLive } from '../lib/mistakes';
-import { MISTAKE_SUBJECTS, type Mistake } from '../lib/types';
+import { alive, uid, useLive } from '../lib/mistakes';
+import { MISTAKE_SUBJECTS, type Mistake, type NoteSubject } from '../lib/types';
+import { NOTE_CATEGORIES } from '../prompts/notes';
 import { FigMd } from '../ui/QuestionView';
 import CauseClusters from '../ui/CauseClusters';
+
+/** 新建一张空白知识卡（Notes），直接进编辑器 */
+async function addCard(subject: NoteSubject, go: (r: string) => void) {
+  const now = Date.now();
+  const id = uid();
+  await db.notes.put({ id, subject, category: NOTE_CATEGORIES[subject][0], title: '新知识点', markdown: '# 新知识点\n\n', status: '已修改', createdAt: now, updatedAt: now });
+  go(`note/${id}`);
+}
 
 function chapterOf(m: Mistake): string {
   const nodes = CURRICULA.find((c) => c.subject === m.subject)?.nodes || [];
@@ -35,13 +44,19 @@ export default function KnowledgePage({ go }: { go: (r: string) => void }) {
     }
     return [...g.entries()];
   }, [all, subject, only]);
+  const cards = useLive(() => db.notes.where('subject').equals(subject).reverse().sortBy('updatedAt'), [subject]);
   const pending = (all || []).filter((m) => m.core && m.core.status !== '已确认').length;
   if (!all) return <p className="muted">加载中…</p>;
   return (
     <div className="page">
       <div className="row wrap no-print" style={{ justifyContent: 'space-between' }}>
         <h1>知识库 · 核心一句话</h1>
-        <button onClick={() => window.print()}>打印</button>
+        <div className="row">
+          <button className="primary" onClick={() => addCard(subject as NoteSubject, go)} title="空白知识卡：可以打字、插图片、上传 PDF、手写">
+            ＋ 记知识点
+          </button>
+          <button onClick={() => window.print()}>打印</button>
+        </div>
       </div>
       <p className="muted small no-print">每道错题留下的一句最核心的话。只有你确认过的才会用来出变式题。{pending > 0 && <Badge tone="warn">{pending} 句待确认</Badge>}</p>
       <div className="row wrap no-print">
@@ -67,6 +82,21 @@ export default function KnowledgePage({ go }: { go: (r: string) => void }) {
         </summary>
         <CauseClusters all={all.filter((m) => m.subject === subject)} go={go} onCause={(code) => (sessionStorage.setItem('listFilter', JSON.stringify({ subject, cause: code })), go('list'))} />
       </details>
+      {!!cards?.length && (
+        <section className="kgroup no-print">
+          <h3>我的知识卡（{cards.length}）</h3>
+          <ul className="plain kcards">
+            {cards.map((n) => (
+              <li key={n.id}>
+                <button className="ghost krow" onClick={() => go(`note/${n.id}`)}>
+                  <b>{n.title}</b> <span className="muted small">{n.category} · {new Date(n.updatedAt).toLocaleDateString()}{n.images?.length ? ` · ${n.images.length} 张图` : ''}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">知识卡就是 Notes 里的笔记，在「Notes 笔记」里也能看到、打印。</p>
+        </section>
+      )}
       <h2 className="print-only">{subject} · 核心一句话</h2>
       {groups.length === 0 && <p className="muted">还没有内容。</p>}
       {groups.map(([ch, ms]) => (

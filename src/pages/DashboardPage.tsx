@@ -366,13 +366,13 @@ export default function DashboardPage({ go }: { go: (r: string) => void }) {
 
           <Card title={<>知识点热力图 <span className="muted small">颜色 = 还没掌握的错题数</span></>}>
             <div className="seg wrap">
-              {['数学', '物理', '化学', '生物'].map((s) => (
+              {['数学', '物理', '化学', '生物', '语文', '英语'].map((s) => (
                 <button key={s} className={(subject || '数学') === s ? 'on' : ''} onClick={() => setSubject(s)}>
                   {s}
                 </button>
               ))}
             </div>
-            <Heatmap ms={ms} subject={['数学', '物理', '化学', '生物'].includes(subject) ? subject : '数学'} go={go} />
+            <Heatmap ms={ms} subject={['数学', '物理', '化学', '生物', '语文', '英语'].includes(subject) ? subject : '数学'} go={go} />
           </Card>
 
           <div className="grid2">

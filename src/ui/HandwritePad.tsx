@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 
 type Pt = [number, number];
 
-export default function HandwritePad({ title = '手写', onDone, onCancel }: { title?: string; onDone: (png: Blob) => void; onCancel: () => void }) {
+export default function HandwritePad({ title = '手写', doneLabel = '识别', onDone, onCancel }: { title?: string; doneLabel?: string; onDone: (png: Blob) => void; onCancel: () => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Pt[][]>([]);
   const cur = useRef<Pt[] | null>(null);
@@ -87,7 +87,7 @@ export default function HandwritePad({ title = '手写', onDone, onCancel }: { t
         <canvas ref={cv} className="hwpad" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
         <div className="row wrap">
           <button className="primary" disabled={!count} onClick={done}>
-            识别
+            {doneLabel}
           </button>
           <button
             disabled={!count}

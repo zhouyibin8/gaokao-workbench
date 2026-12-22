@@ -1,0 +1,582 @@
+{
+ "subject": "语文",
+ "generatedFrom": "data/curriculum/src/chinese.txt",
+ "nodes": [
+  {
+   "id": "zh.gk",
+   "subject": "语文",
+   "parentId": null,
+   "depth": 1,
+   "kind": "course",
+   "name": "高考语文 · 题型与知识点",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.modern",
+   "subject": "语文",
+   "parentId": "zh.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "现代文阅读",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.modern.info",
+   "subject": "语文",
+   "parentId": "zh.gk.modern",
+   "depth": 3,
+   "kind": "part",
+   "name": "信息类文本阅读",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.modern.info.detail",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.info",
+   "depth": 4,
+   "kind": "point",
+   "name": "信息筛选与理解（概念、细节）",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.modern.info.infer",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.info",
+   "depth": 4,
+   "kind": "point",
+   "name": "内容推断与观点辨析",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.modern.info.argue",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.info",
+   "depth": 4,
+   "kind": "point",
+   "name": "论证分析（论点、论据、论证方法）",
+   "order": 3
+  },
+  {
+   "id": "zh.gk.modern.info.apply",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.info",
+   "depth": 4,
+   "kind": "point",
+   "name": "材料运用与观点迁移",
+   "order": 4
+  },
+  {
+   "id": "zh.gk.modern.lit",
+   "subject": "语文",
+   "parentId": "zh.gk.modern",
+   "depth": 3,
+   "kind": "part",
+   "name": "文学类文本阅读",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.modern.lit.plot",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.lit",
+   "depth": 4,
+   "kind": "point",
+   "name": "情节与结构作用",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.modern.lit.char",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.lit",
+   "depth": 4,
+   "kind": "point",
+   "name": "人物形象分析",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.modern.lit.scene",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.lit",
+   "depth": 4,
+   "kind": "point",
+   "name": "环境描写与作用",
+   "order": 3
+  },
+  {
+   "id": "zh.gk.modern.lit.lang",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.lit",
+   "depth": 4,
+   "kind": "point",
+   "name": "语言与表达技巧",
+   "order": 4
+  },
+  {
+   "id": "zh.gk.modern.lit.theme",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.lit",
+   "depth": 4,
+   "kind": "point",
+   "name": "标题、主旨与情感",
+   "order": 5
+  },
+  {
+   "id": "zh.gk.modern.lit.compare",
+   "subject": "语文",
+   "parentId": "zh.gk.modern.lit",
+   "depth": 4,
+   "kind": "point",
+   "name": "文本比较与探究",
+   "order": 6
+  },
+  {
+   "id": "zh.gk.classic",
+   "subject": "语文",
+   "parentId": "zh.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "古代诗文阅读",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.classic.wenyan",
+   "subject": "语文",
+   "parentId": "zh.gk.classic",
+   "depth": 3,
+   "kind": "part",
+   "name": "文言文阅读",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.classic.wenyan.shici",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.wenyan",
+   "depth": 4,
+   "kind": "point",
+   "name": "实词与一词多义",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.classic.wenyan.xuci",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.wenyan",
+   "depth": 4,
+   "kind": "point",
+   "name": "虚词",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.classic.wenyan.duanju",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.wenyan",
+   "depth": 4,
+   "kind": "point",
+   "name": "断句",
+   "order": 3
+  },
+  {
+   "id": "zh.gk.classic.wenyan.culture",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.wenyan",
+   "depth": 4,
+   "kind": "point",
+   "name": "文化常识",
+   "order": 4
+  },
+  {
+   "id": "zh.gk.classic.wenyan.summary",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.wenyan",
+   "depth": 4,
+   "kind": "point",
+   "name": "内容概括与分析",
+   "order": 5
+  },
+  {
+   "id": "zh.gk.classic.wenyan.translate",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.wenyan",
+   "depth": 4,
+   "kind": "point",
+   "name": "翻译",
+   "order": 6
+  },
+  {
+   "id": "zh.gk.classic.wenyan.short",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.wenyan",
+   "depth": 4,
+   "kind": "point",
+   "name": "简答（观点、原因）",
+   "order": 7
+  },
+  {
+   "id": "zh.gk.classic.poem",
+   "subject": "语文",
+   "parentId": "zh.gk.classic",
+   "depth": 3,
+   "kind": "part",
+   "name": "古代诗歌阅读",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.classic.poem.image",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.poem",
+   "depth": 4,
+   "kind": "point",
+   "name": "意象与形象",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.classic.poem.word",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.poem",
+   "depth": 4,
+   "kind": "point",
+   "name": "炼字与语言风格",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.classic.poem.skill",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.poem",
+   "depth": 4,
+   "kind": "point",
+   "name": "表达技巧（修辞、表现手法、结构）",
+   "order": 3
+  },
+  {
+   "id": "zh.gk.classic.poem.emotion",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.poem",
+   "depth": 4,
+   "kind": "point",
+   "name": "思想情感与主旨",
+   "order": 4
+  },
+  {
+   "id": "zh.gk.classic.poem.compare",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.poem",
+   "depth": 4,
+   "kind": "point",
+   "name": "比较阅读",
+   "order": 5
+  },
+  {
+   "id": "zh.gk.classic.dictation",
+   "subject": "语文",
+   "parentId": "zh.gk.classic",
+   "depth": 3,
+   "kind": "part",
+   "name": "名篇名句默写",
+   "order": 3
+  },
+  {
+   "id": "zh.gk.classic.dictation.context",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.dictation",
+   "depth": 4,
+   "kind": "point",
+   "name": "理解性情境默写",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.classic.dictation.typo",
+   "subject": "语文",
+   "parentId": "zh.gk.classic.dictation",
+   "depth": 4,
+   "kind": "point",
+   "name": "易错字",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.usage",
+   "subject": "语文",
+   "parentId": "zh.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "语言文字运用",
+   "order": 3
+  },
+  {
+   "id": "zh.gk.usage.words",
+   "subject": "语文",
+   "parentId": "zh.gk.usage",
+   "depth": 3,
+   "kind": "part",
+   "name": "词语与成语",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.usage.words.idiom",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.words",
+   "depth": 4,
+   "kind": "point",
+   "name": "成语使用",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.usage.words.diction",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.words",
+   "depth": 4,
+   "kind": "point",
+   "name": "词语辨析与搭配",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.usage.grammar",
+   "subject": "语文",
+   "parentId": "zh.gk.usage",
+   "depth": 3,
+   "kind": "part",
+   "name": "语病",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.usage.grammar.bad",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.grammar",
+   "depth": 4,
+   "kind": "point",
+   "name": "病句辨析与修改",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.usage.coherence",
+   "subject": "语文",
+   "parentId": "zh.gk.usage",
+   "depth": 3,
+   "kind": "part",
+   "name": "连贯与衔接",
+   "order": 3
+  },
+  {
+   "id": "zh.gk.usage.coherence.fill",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.coherence",
+   "depth": 4,
+   "kind": "point",
+   "name": "语句补写",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.usage.coherence.order",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.coherence",
+   "depth": 4,
+   "kind": "point",
+   "name": "句子排序与衔接",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.usage.rhetoric",
+   "subject": "语文",
+   "parentId": "zh.gk.usage",
+   "depth": 3,
+   "kind": "part",
+   "name": "修辞与表达效果",
+   "order": 4
+  },
+  {
+   "id": "zh.gk.usage.rhetoric.device",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.rhetoric",
+   "depth": 4,
+   "kind": "point",
+   "name": "修辞手法及作用",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.usage.rhetoric.pattern",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.rhetoric",
+   "depth": 4,
+   "kind": "point",
+   "name": "句式变换与表达效果",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.usage.punct",
+   "subject": "语文",
+   "parentId": "zh.gk.usage",
+   "depth": 3,
+   "kind": "part",
+   "name": "标点符号",
+   "order": 5
+  },
+  {
+   "id": "zh.gk.usage.punct.usage",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.punct",
+   "depth": 4,
+   "kind": "point",
+   "name": "标点用法",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.usage.convert",
+   "subject": "语文",
+   "parentId": "zh.gk.usage",
+   "depth": 3,
+   "kind": "part",
+   "name": "图文转换与压缩语段",
+   "order": 6
+  },
+  {
+   "id": "zh.gk.usage.convert.chart",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.convert",
+   "depth": 4,
+   "kind": "point",
+   "name": "图表、漫画、流程图",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.usage.convert.compress",
+   "subject": "语文",
+   "parentId": "zh.gk.usage.convert",
+   "depth": 4,
+   "kind": "point",
+   "name": "压缩语段与概括",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.writing",
+   "subject": "语文",
+   "parentId": "zh.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "写作",
+   "order": 4
+  },
+  {
+   "id": "zh.gk.writing.topic",
+   "subject": "语文",
+   "parentId": "zh.gk.writing",
+   "depth": 3,
+   "kind": "part",
+   "name": "审题立意",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.writing.topic.material",
+   "subject": "语文",
+   "parentId": "zh.gk.writing.topic",
+   "depth": 4,
+   "kind": "point",
+   "name": "材料作文审题",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.writing.topic.task",
+   "subject": "语文",
+   "parentId": "zh.gk.writing.topic",
+   "depth": 4,
+   "kind": "point",
+   "name": "任务驱动型作文",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.writing.structure",
+   "subject": "语文",
+   "parentId": "zh.gk.writing",
+   "depth": 3,
+   "kind": "part",
+   "name": "结构与论证",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.writing.structure.frame",
+   "subject": "语文",
+   "parentId": "zh.gk.writing.structure",
+   "depth": 4,
+   "kind": "point",
+   "name": "论证结构",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.writing.structure.method",
+   "subject": "语文",
+   "parentId": "zh.gk.writing.structure",
+   "depth": 4,
+   "kind": "point",
+   "name": "论证方法与说理深度",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.writing.lang",
+   "subject": "语文",
+   "parentId": "zh.gk.writing",
+   "depth": 3,
+   "kind": "part",
+   "name": "素材与语言",
+   "order": 3
+  },
+  {
+   "id": "zh.gk.writing.lang.material",
+   "subject": "语文",
+   "parentId": "zh.gk.writing.lang",
+   "depth": 4,
+   "kind": "point",
+   "name": "素材积累与运用",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.writing.lang.style",
+   "subject": "语文",
+   "parentId": "zh.gk.writing.lang",
+   "depth": 4,
+   "kind": "point",
+   "name": "语言表达",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.books",
+   "subject": "语文",
+   "parentId": "zh.gk",
+   "depth": 2,
+   "kind": "module",
+   "name": "整本书阅读",
+   "order": 5
+  },
+  {
+   "id": "zh.gk.books.xiangtu",
+   "subject": "语文",
+   "parentId": "zh.gk.books",
+   "depth": 3,
+   "kind": "part",
+   "name": "《乡土中国》",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.books.xiangtu.concept",
+   "subject": "语文",
+   "parentId": "zh.gk.books.xiangtu",
+   "depth": 4,
+   "kind": "point",
+   "name": "核心概念与理解",
+   "order": 1
+  },
+  {
+   "id": "zh.gk.books.hongloumeng",
+   "subject": "语文",
+   "parentId": "zh.gk.books",
+   "depth": 3,
+   "kind": "part",
+   "name": "《红楼梦》",
+   "order": 2
+  },
+  {
+   "id": "zh.gk.books.hongloumeng.content",
+   "subject": "语文",
+   "parentId": "zh.gk.books.hongloumeng",
+   "depth": 4,
+   "kind": "point",
+   "name": "人物、情节与主题",
+   "order": 1
+  }
+ ]
+}
