@@ -504,3 +504,5 @@ mark.unclear { background: var(--bad); color: #fff; border-radius: 4px; padding:
 .tbv tbody tr:active { background: var(--brand-soft); }
 .tbv-w { font-family: Georgia, 'Times New Roman', serif; font-size: 17px; font-weight: 600; white-space: nowrap; }
 .btn.disabled { opacity: 0.5; pointer-events: none; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }

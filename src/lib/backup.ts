@@ -53,7 +53,8 @@ export async function exportBackup(): Promise<{ blob: Blob; name: string; counts
     dict,
     essayPrompts,
     essays,
-    kv: kv.filter((r) => r.key !== LAST_BACKUP_KEY).map((r) => (r.key === 'settings' ? { ...r, value: stripKeys(r.value as Settings) } : r)),
+    // 课本仓库的 token（tbSource）不导出
+    kv: kv.filter((r) => r.key !== LAST_BACKUP_KEY && r.key !== 'tbSource').map((r) => (r.key === 'settings' ? { ...r, value: stripKeys(r.value as Settings) } : r)),
     images: [],
   };
   for (const im of images) {

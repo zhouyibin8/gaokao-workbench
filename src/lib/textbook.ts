@@ -362,3 +362,80 @@ export async function textbookExamples(forms: string[], limit = 3): Promise<Exam
   }
   return out;
 }
+
+// ---------------- 从私有 GitHub 仓库更新课本包 ----------------
+// 课本包放在一个**私有**仓库里（不是公开的应用仓库）。只读 token 只存在这台 iPad（kv 'tbSource'），备份不导出。
+export const TB_SOURCE_KEY = 'tbSource';
+export const DEFAULT_TB_REPO = 'zhouyibin8/gaokao-textbooks';
+export interface TbSource {
+  repo: string;
+  token: string;
+  /** 已导入的课本包：文件名 → git sha（判断有没有更新） */
+  shas: Record<string, string>;
+}
+export interface RemotePack {
+  name: string;
+  sha: string;
+  size: number;
+  /** 本机导入的不是这个版本 */
+  outdated: boolean;
+}
+
+export async function getTbSource(): Promise<TbSource> {
+  const v = (await db.kv.get(TB_SOURCE_KEY))?.value as Partial<TbSource> | undefined;
+  return { repo: v?.repo || DEFAULT_TB_REPO, token: v?.token || '', shas: v?.shas || {} };
+}
+export async function setTbSource(patch: Partial<TbSource>): Promise<TbSource> {
+  const next = { ...(await getTbSource()), ...patch };
+  await db.kv.put({ key: TB_SOURCE_KEY, value: next });
+  return next;
+}
+
+async function gh(src: TbSource, path: string, raw = false, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  if (!src.token) throw new Error('还没有填 GitHub token');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(src.repo)) throw new Error('仓库要写成「用户名/仓库名」');
+  let r: Response;
+  try {
+    r = await fetchImpl(`https://api.github.com/repos/${src.repo}/contents/${path}`, {
+      headers: { Authorization: `Bearer ${src.token}`, Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      cache: 'no-store',
+    });
+  } catch {
+    throw new Error('连不上 GitHub，检查一下网络');
+  }
+  if (r.status === 401) throw new Error('token 不对或已过期，请重新生成一个');
+  if (r.status === 403) throw new Error('GitHub 拒绝了（token 权限不够，或请求太频繁，过一会儿再试）');
+  if (r.status === 404) throw new Error(`找不到仓库 ${src.repo}（名字不对，或 token 没有这个仓库的读取权限）`);
+  if (!r.ok) throw new Error(`GitHub 返回 ${r.status}`);
+  return r;
+}
+
+/** 仓库根目录里的 .zip 课本包 */
+export async function listRemotePacks(src: TbSource, fetchImpl?: typeof fetch): Promise<RemotePack[]> {
+  const items = (await (await gh(src, '', false, fetchImpl)).json()) as { name: string; sha: string; size: number; type: string }[];
+  return items
+    .filter((x) => x.type === 'file' && /\.zip$/i.test(x.name))
+    .map((x) => ({ name: x.name, sha: x.sha, size: x.size, outdated: src.shas[x.name] !== x.sha }));
+}
+
+/** 下载并导入有更新的课本包（force：全部重新导入） */
+export async function syncFromGitHub(onProgress?: (msg: string) => void, opts: { force?: boolean; fetchImpl?: typeof fetch } = {}): Promise<{ imported: string[]; upToDate: string[] }> {
+  let src = await getTbSource();
+  onProgress?.('检查 GitHub 上的课本包…');
+  const packs = await listRemotePacks(src, opts.fetchImpl);
+  if (!packs.length) throw new Error('仓库里没有 .zip 课本包');
+  const imported: string[] = [];
+  const upToDate: string[] = [];
+  for (const p of packs) {
+    if (!p.outdated && !opts.force) {
+      upToDate.push(p.name);
+      continue;
+    }
+    onProgress?.(`下载 ${p.name}（${(p.size / 1048576).toFixed(1)} MB）…`);
+    const blob = await (await gh(src, encodeURIComponent(p.name), true, opts.fetchImpl)).blob();
+    await importPack(blob, onProgress);
+    src = await setTbSource({ shas: { ...src.shas, [p.name]: p.sha } });
+    imported.push(p.name);
+  }
+  return { imported, upToDate };
+}

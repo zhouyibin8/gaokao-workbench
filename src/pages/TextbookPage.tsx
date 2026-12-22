@@ -2,11 +2,11 @@
  * 课本：导入课本包（只存在这台 iPad），搜索课本原文，看原文。
  * 生物诊断会自动用这里的课本；英语查词会显示课本原句。
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { useLive } from '../lib/mistakes';
-import { bookLabel, deleteBooks, importPack, markTerms, pageLabel, searchTextbook, VERSION_ORDER, type Hit, type TbBook, type TbSubject } from '../lib/textbook';
+import { bookLabel, DEFAULT_TB_REPO, deleteBooks, getTbSource, importPack, listRemotePacks, setTbSource, syncFromGitHub, type RemotePack, markTerms, pageLabel, searchTextbook, VERSION_ORDER, type Hit, type TbBook, type TbSubject } from '../lib/textbook';
 import TbPageSheet from '../ui/TbPageSheet';
 
 function snippet(h: Hit, len = 150): string {
@@ -63,6 +63,8 @@ export default function TextbookPage() {
         教材版权归出版社，只供自己学习，不要外传。
       </p>
 
+      <GitHubCard busy={busy} setBusy={setBusy} setMsg={setMsg} />
+
       <Card
         title="课本包"
         actions={
@@ -98,7 +100,7 @@ export default function TextbookPage() {
           </p>
         )}
         {msg && <p className={msg.startsWith('导入失败') ? 'err' : 'okbox'}>{msg}</p>}
-        {!books.length && <p className="muted">还没有导入课本。Berry 会给你「课本包-生物.zip」「课本包-英语.zip」，存到「文件」里，再点右上角导入。</p>}
+        {!books.length && <p className="muted">还没有导入课本。可以在上面「从 GitHub 更新」一键下载；也可以把「课本包-生物.zip」「课本包-英语.zip」存到「文件」里，点右上角导入。</p>}
         {[...grouped.entries()].map(([k, bs]) => (
           <div key={k} className="tb-group">
             <div className="row wrap" style={{ justifyContent: 'space-between' }}>
@@ -186,5 +188,127 @@ export default function TextbookPage() {
       )}
       {open && <TbPageSheet bookId={open.chunk.bookId} pdf={open.chunk.pdf} terms={open.terms} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+/** 从私有 GitHub 仓库下载课本包：填一次只读 token，以后一键更新 */
+function GitHubCard({ busy, setBusy, setMsg }: { busy: string; setBusy: (s: string) => void; setMsg: (s: string) => void }) {
+  const [repo, setRepo] = useState(DEFAULT_TB_REPO);
+  const [token, setToken] = useState('');
+  const [hasToken, setHasToken] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [packs, setPacks] = useState<RemotePack[] | null>(null);
+  const [err, setErr] = useState('');
+
+  const check = async () => {
+    setErr('');
+    try {
+      setPacks(await listRemotePacks(await getTbSource()));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    getTbSource().then((s) => {
+      setRepo(s.repo);
+      setHasToken(!!s.token);
+      setEditing(!s.token);
+      if (s.token) check();
+    });
+  }, []);
+
+  const sync = async (force = false) => {
+    setErr('');
+    setMsg('');
+    setBusy('检查 GitHub…');
+    try {
+      const r = await syncFromGitHub(setBusy, { force });
+      setMsg(r.imported.length ? `已从 GitHub 更新：${r.imported.join('、')}` : '课本包都是最新的，不用更新。');
+      await check();
+      return true;
+    } catch (e) {
+      setErr((e as Error).message);
+      return false;
+    } finally {
+      setBusy('');
+    }
+  };
+  const outdated = packs?.filter((p) => p.outdated) || [];
+
+  return (
+    <Card
+      title="从 GitHub 更新"
+      actions={
+        hasToken && !editing ? (
+          <>
+            <button className="ghost small" onClick={() => setEditing(true)}>
+              改 token
+            </button>
+            <button className="primary" disabled={!!busy} onClick={() => sync(false)}>
+              {outdated.length ? `更新课本包（${outdated.length}）` : '检查更新'}
+            </button>
+          </>
+        ) : null
+      }
+    >
+      {hasToken && !editing && packs && (
+        <ul className="plain small">
+          {packs.map((p) => (
+            <li key={p.name}>
+              {p.outdated ? <Badge tone="warn">有更新</Badge> : <Badge tone="ok">已是最新</Badge>} {p.name} <span className="muted">{(p.size / 1048576).toFixed(1)} MB</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hasToken && !editing && packs && !outdated.length && (
+        <button className="ghost small" disabled={!!busy} onClick={() => sync(true)}>
+          全部重新下载
+        </button>
+      )}
+      {editing && (
+        <form
+          className="stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const s = await setTbSource({ repo: repo.trim(), ...(token.trim() ? { token: token.trim() } : {}) });
+            setToken('');
+            setHasToken(!!s.token);
+            if (s.token) setEditing(!(await sync(false))); // 失败（比如 token 填错）时表单不收起
+          }}
+        >
+          <p className="muted small">
+            课本包放在 Berry 的<b>私有</b> GitHub 仓库里（只有有 token 的人能下载）。token 只存在这台 iPad 上，不会进备份文件。
+          </p>
+          <label>
+            仓库
+            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder={DEFAULT_TB_REPO} autoCapitalize="off" spellCheck={false} />
+          </label>
+          <label>
+            只读 token
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={hasToken ? '已保存（不改就留空）' : 'github_pat_…'} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+          </label>
+          <details className="small">
+            <summary>怎么拿 token（Berry 做一次）</summary>
+            <ol>
+              <li>GitHub 网页 → 右上角头像 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token。</li>
+              <li>Expiration 选长一点（比如 1 年）；Repository access 选 Only select repositories，只勾课本仓库。</li>
+              <li>Permissions → Repository permissions → Contents 选 Read-only，其他都不要。</li>
+              <li>生成后复制 github_pat_ 开头的那串，粘到上面。</li>
+            </ol>
+          </details>
+          <div className="row">
+            <button type="submit" className="primary" disabled={!repo.trim() || (!token.trim() && !hasToken)}>
+              保存并下载
+            </button>
+            {hasToken && (
+              <button type="button" className="ghost" onClick={() => setEditing(false)}>
+                取消
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+      {err && <p className="err">{err}</p>}
+    </Card>
   );
 }

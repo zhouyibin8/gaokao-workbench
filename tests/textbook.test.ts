@@ -3,7 +3,7 @@ import { strToU8, zipSync } from 'fflate';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseCitations } from '../src/lib/citation';
 import { db } from '../src/lib/db';
-import { bioExcerpts, chunkPage, claimOverlap, deleteBooks, findBioPage, importPack, markTerms, parseTextbookURL, queryTerms, searchTextbook, textbookExamples, textbookURL } from '../src/lib/textbook';
+import { getTbSource, setTbSource, syncFromGitHub, listRemotePacks, bioExcerpts, chunkPage, claimOverlap, deleteBooks, findBioPage, importPack, markTerms, parseTextbookURL, queryTerms, searchTextbook, textbookExamples, textbookURL } from '../src/lib/textbook';
 import { loadTbVocab, locLabel, pepLocs, tbInfo, toCSV } from '../src/lib/tbvocab';
 
 // 测试用的自编文字（不是课本原文）
@@ -128,5 +128,55 @@ describe('课本词表', () => {
     const csv = toCSV(t, [i!.entry!]);
     expect(csv.startsWith('\ufeff单词/短语')).toBe(true);
     expect(csv).toContain('challenge,');
+  });
+});
+
+describe('从私有 GitHub 仓库更新课本包', () => {
+  const zip = pack();
+  function fakeFetch(sha: string, status = 200) {
+    const calls: { url: string; auth: string; accept: string }[] = [];
+    const f = (async (url: string, init: RequestInit) => {
+      const h = init.headers as Record<string, string>;
+      calls.push({ url, auth: h.Authorization, accept: h.Accept });
+      if (status !== 200) return new Response('{}', { status });
+      if (url.endsWith('/contents/'))
+        return new Response(JSON.stringify([{ name: '课本包-生物.zip', sha, size: 2048, type: 'file' }, { name: 'README.md', sha: 'r', size: 10, type: 'file' }]));
+      return new Response(zip);
+    }) as unknown as typeof fetch;
+    return { f, calls };
+  }
+
+  it('没填 token 时报错', async () => {
+    await expect(syncFromGitHub(undefined, { fetchImpl: fakeFetch('a').f })).rejects.toThrow('token');
+  });
+
+  it('下载导入、记住版本，没变化就不重复下载', async () => {
+    await setTbSource({ token: 'github_pat_test' });
+    const a = fakeFetch('sha1');
+    const r = await syncFromGitHub(undefined, { fetchImpl: a.f });
+    expect(r.imported).toEqual(['课本包-生物.zip']);
+    expect(a.calls[0].url).toBe('https://api.github.com/repos/zhouyibin8/gaokao-textbooks/contents/');
+    expect(a.calls[0].auth).toBe('Bearer github_pat_test');
+    expect(a.calls[1].url).toContain(encodeURIComponent('课本包-生物.zip'));
+    expect(a.calls[1].accept).toBe('application/vnd.github.raw');
+    expect((await getTbSource()).shas['课本包-生物.zip']).toBe('sha1');
+    const b = fakeFetch('sha1');
+    expect((await syncFromGitHub(undefined, { fetchImpl: b.f })).upToDate).toEqual(['课本包-生物.zip']);
+    expect(b.calls.length).toBe(1);
+    expect((await listRemotePacks(await getTbSource(), fakeFetch('sha2').f))[0].outdated).toBe(true);
+  });
+
+  it('错误提示说人话', async () => {
+    await expect(listRemotePacks(await getTbSource(), fakeFetch('x', 401).f)).rejects.toThrow('过期');
+    await expect(listRemotePacks(await getTbSource(), fakeFetch('x', 404).f)).rejects.toThrow('找不到仓库');
+    await expect(listRemotePacks({ ...(await getTbSource()), repo: 'bad repo' }, fakeFetch('x').f)).rejects.toThrow('用户名/仓库名');
+  });
+
+  it('备份不含 token', async () => {
+    const { exportBackup } = await import('../src/lib/backup');
+    const { blob } = await exportBackup();
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const m = strFromU8(unzipSync(new Uint8Array(await blob.arrayBuffer()))['manifest.json']);
+    expect(m).not.toContain('github_pat_test');
   });
 });

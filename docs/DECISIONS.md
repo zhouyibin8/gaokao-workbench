@@ -170,3 +170,7 @@ Berry 的要求：生物课本知识、高中英语所有版本课本都收进�
 - **词频**：用 simplemma 把正文还原成词元（went → go），单词表所在的页不计；短语按词元序列匹配（sb / sth / one's 当通配）。
   另给「课本高频词」前 6000（包括不在任何高中单词表里的，多是初中词）。
 - **查词卡片**加「课本」一栏（版本数、人教版位置、词频、排名）和课本原句（导入英语课本包后，按词建倒排索引，人教版优先，每本书最多一句）。
+- **课本包放私有仓库，应用里一键更新**（Berry 要求方便）：不能放进应用仓库（公开的，等于公开分享课本）；应用仓库改私有的话免费账号不能开 Pages，
+  而且 Pages 网站本身还是公开的。所以另建私有仓库 `gaokao-textbooks` 只放课本包 zip。应用用 GitHub API（`/repos/{repo}/contents/`，
+  `Accept: application/vnd.github.raw`）带只读 fine-grained token 下载，按文件的 git sha 判断有没有更新。token 存在 kv `tbSource`，
+  只在本机，备份导出时排除。GitHub 只是下载来源，课本内容仍然只存进 iPad 本机。
