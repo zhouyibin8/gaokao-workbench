@@ -16,6 +16,7 @@ import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
 import ReviewFocusEditor from '../ui/ReviewFocus';
+import { ChineseCard } from '../ui/ChineseExtras';
 import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCard } from '../ui/SolveExtras';
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
@@ -451,6 +452,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       </div>
 
       <McqCard m={m} />
+      <ChineseCard m={m} go={go} />
 
       {!reflected ? (
         <>

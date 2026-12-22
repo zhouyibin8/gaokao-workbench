@@ -9,6 +9,7 @@ import type { CurriculumNode } from '../lib/curriculum/outline';
 import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
+import { tally } from '../lib/chinese';
 import { getReportSync, putRepoFile, refreshReports, reportKey, setReportSync, syncReports, weeklyAdvice } from '../lib/reports';
 import { calibration, causesOf, FUNNEL, funnel, independence, reviewCompletion } from '../lib/stats';
 import { dayStart } from '../lib/srs';
@@ -287,6 +288,9 @@ export default function DashboardPage({ go }: { go: (r: string) => void }) {
   const causeCount = new Map<string, number>();
   for (const m of scoped) if (m.createdAt >= since && m.outcome !== '好题') for (const c of causesOf(m)) causeCount.set(c, (causeCount.get(c) || 0) + 1);
   const causes = [...causeCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const zh = ms.filter((m) => m.subject === '语文' && m.createdAt >= since);
+  const traps = tally(zh, (m) => m.traps);
+  const dimsMissed = tally(zh, (m) => m.dimMissed);
   // 自评校准（按科目）
   const calRows = MISTAKE_SUBJECTS.map((sub) => ({ sub, c: calibration(ms.filter((m) => m.subject === sub), since) })).filter((x) => x.c.会.ok + x.c.会.bad + x.c.半会.ok + x.c.半会.bad + x.c.不会.ok + x.c.不会.bad > 0);
   const over = calRows.filter((x) => x.c.会.ok + x.c.会.bad >= 5 && x.c.会.bad / (x.c.会.ok + x.c.会.bad) > 0.2);
@@ -363,6 +367,22 @@ export default function DashboardPage({ go }: { go: (r: string) => void }) {
               )}
             </Card>
           </div>
+
+          {(!subject || subject === '语文') && (traps.length > 0 || dimsMissed.length > 0) && (
+            <Card title={<>语文：最常掉的坑 <span className="muted small">近 {days} 天，自己在错题里勾的</span></>}>
+              <div className="grid2">
+                <div>
+                  <h4>设误陷阱 Top 3</h4>
+                  {traps.length ? <HBars rows={traps.slice(0, 3).map(([t, n]) => ({ key: t, label: t, value: n, detail: `${t}：${n} 题` }))} format={(v) => `${v}`} /> : <p className="muted small">还没勾过。</p>}
+                </div>
+                <div>
+                  <h4>最常漏的踩点维度</h4>
+                  {dimsMissed.length ? <HBars rows={dimsMissed.slice(0, 3).map(([t, n]) => ({ key: t, label: t, value: n, detail: `${t}：${n} 题` }))} format={(v) => `${v}`} /> : <p className="muted small">还没勾过。</p>}
+                </div>
+              </div>
+              <TableView head={['类别', '名称', '题数']} rows={[...traps.map(([t, n]) => ['陷阱', t, n]), ...dimsMissed.map(([t, n]) => ['漏掉的维度', t, n])]} />
+            </Card>
+          )}
 
           <Card title={<>知识点热力图 <span className="muted small">颜色 = 还没掌握的错题数</span></>}>
             <div className="seg wrap">

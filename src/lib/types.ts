@@ -173,6 +173,10 @@ export interface Mistake {
   counterexample?: string;
   /** 「只写破题思路」快刷：解题类大题复习时，思路抽测和完整重做交替。不填按题目自动判断 */
   ideaDrill?: boolean;
+  /** 语文选择题：错选项用了哪种设误陷阱 */
+  traps?: string[];
+  /** 语文主观题：漏掉的踩点维度 */
+  dimMissed?: string[];
   /** 化学流程题拆出的微卡片（条件 → 目的 → 方程式），每张对应一道「微卡片」错题 */
   flowCards?: FlowCard[];
   /** 这道题是哪道流程题拆出来的微卡片（背诵复习，不复盘、不出变式） */

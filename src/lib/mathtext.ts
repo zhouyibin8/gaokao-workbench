@@ -84,5 +84,14 @@ export function roomyLatex(latex: string): string {
 
 /** Markdown 文本里所有行内公式做 roomyLatex */
 export function roomyMarkdown(text: string): string {
-  return joinMath(splitMath(text).map((s) => (s.type === 'math' && !s.display ? { ...s, value: roomyLatex(s.value) } : s)));
+  return joinMath(
+    splitMath(text).map((s) =>
+      s.type === 'math'
+        ? s.display
+          ? s
+          : { ...s, value: roomyLatex(s.value) }
+        : // 填空横线「______」会被 Markdown 当成加粗 / 斜体吃掉：转义成字面的下划线
+          { ...s, value: s.value.replace(/_{3,}/g, (u) => '\\_'.repeat(u.length)) },
+    ),
+  );
 }

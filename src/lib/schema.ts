@@ -289,3 +289,19 @@ export function vBioChain(j: unknown): BioChainOut {
   if (!points.length) throw new SchemaError('没有采分点');
   return { points: points.slice(0, 8), rewrite: str(o, 'rewrite', false) };
 }
+
+export interface DictationOut {
+  transcript: string;
+  correct: boolean;
+  errors: { wrote: string; should: string; hint: string }[];
+}
+export function vDictation(j: unknown): DictationOut {
+  const o = obj(j);
+  const errors = Array.isArray(o.errors)
+    ? o.errors
+        .map((e) => (e && typeof e === 'object' ? (e as Record<string, unknown>) : {}))
+        .map((e) => ({ wrote: str(e, 'wrote', false), should: str(e, 'should', false), hint: str(e, 'hint', false) }))
+        .filter((e) => e.should || e.wrote)
+    : [];
+  return { transcript: str(o, 'transcript', false), correct: (o.correct === true || o.correct === 'true') && !errors.length, errors };
+}

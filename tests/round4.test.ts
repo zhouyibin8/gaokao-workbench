@@ -141,3 +141,32 @@ describe('生物按章节分流', () => {
     expect(defaultTrack({ subject: '生物', nodeIds: [], reflection: { causeCodes: ['K1'] } } as never)).toBe('背诵');
   });
 });
+
+import { dimsFor, pickDictation, tally } from '../src/lib/chinese';
+describe('语文专项', () => {
+  it('踩点维度按题型；陷阱统计从多到少', () => {
+    expect(dimsFor({ questionTypeId: 'qt.yw.gd.sg' })[0]).toMatch(/手法/);
+    expect(dimsFor({ questionTypeId: 'qt.yw.gd.wyw' })).toContain('特殊句式');
+    const ms = [{ traps: ['以偏概全', '绝对化'] }, { traps: ['绝对化'] }, {}] as never[];
+    expect(tally(ms, (m: { traps?: string[] }) => m.traps)).toEqual([['绝对化', 2], ['以偏概全', 1]]);
+  });
+  it('默写选题：没测过的先来，再上次错的，再最久没测的', () => {
+    const base = { subject: '语文', questionTypeId: 'qt.yw.gd.mx' };
+    const ms = [
+      { ...base, id: 'ok', createdAt: 1, reviews: [{ kind: '抽查', correct: true, at: 10 }] },
+      { ...base, id: 'bad', createdAt: 2, reviews: [{ kind: '抽查', correct: false, at: 20 }] },
+      { ...base, id: 'new', createdAt: 3, reviews: [] },
+      { ...base, id: 'gone', createdAt: 0, reviews: [], deletedAt: 5 },
+      { subject: '语文', questionTypeId: 'qt.yw.gd.sg', id: 'poem', createdAt: 0, reviews: [] },
+    ] as never[];
+    expect(pickDictation(ms).map((m: { id: string }) => m.id)).toEqual(['new', 'bad', 'ok']);
+  });
+});
+
+import { roomyMarkdown } from '../src/lib/mathtext';
+describe('填空横线', () => {
+  it('文字里的 ______ 转义，公式里的不动', () => {
+    expect(roomyMarkdown('「___，___」')).toBe('「\\_\\_\\_，\\_\\_\\_」');
+    expect(roomyMarkdown('$a\\_b$ 和 a_b')).toContain('a_b');
+  });
+});

@@ -699,3 +699,6 @@ input.pick { width: 24px; height: 24px; min-height: 0; flex: none; }
 .chain-list { margin: 4px 0; padding-left: 22px; display: grid; gap: 4px; }
 .chain-list li.hit .chain-mark { color: var(--ok); font-weight: 700; }
 .chain-list li.miss .chain-mark { color: var(--bad); font-weight: 700; }
+
+.dict-res { margin: 8px 0; }
+.dict-res ul { margin: 6px 0; padding-left: 20px; }
