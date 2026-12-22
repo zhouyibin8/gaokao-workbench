@@ -702,3 +702,10 @@ input.pick { width: 24px; height: 24px; min-height: 0; flex: none; }
 
 .dict-res { margin: 8px 0; }
 .dict-res ul { margin: 6px 0; padding-left: 20px; }
+
+.gram-row { display: grid; grid-template-columns: minmax(220px, 2.4fr) minmax(80px, .8fr) minmax(90px, .9fr) minmax(140px, 1.4fr) auto; gap: 6px; margin-bottom: 6px; }
+@media (max-width: 800px) { .gram-row { grid-template-columns: 1fr 1fr; } .gram-row input:first-child { grid-column: 1 / -1; } }
+.gram-input { font-size: 18px; max-width: 260px; }
+
+.badge.rare-sense { background: var(--warn-bg); color: var(--warn); }
+.dict-senses li.on { background: var(--warn-bg); border-radius: 6px; font-weight: 600; }

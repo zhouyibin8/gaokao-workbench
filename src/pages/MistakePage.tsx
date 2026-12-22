@@ -17,6 +17,7 @@ import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
 import ReviewFocusEditor from '../ui/ReviewFocus';
 import { ChineseCard } from '../ui/ChineseExtras';
+import { GramCardsCard, ReadingCard } from '../ui/EnglishExtras';
 import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCard } from '../ui/SolveExtras';
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
@@ -291,10 +292,10 @@ function MicroCardView({ m, go }: { m: Mistake; go: (r: string) => void }) {
   return (
     <div className="page">
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-        <h2>流程微卡片</h2>
+        <h2>{m.subject === '英语' ? '语法填空卡' : '流程微卡片'}</h2>
         <button onClick={() => go(`m/${m.microOf}`)}>← 回原题（在那里改卡片）</button>
       </div>
-      <p className="micro-banner small">这张卡是从一道化学流程题拆出来的，按背诵方式复习（看条件 → 说目的 → 写方程式），不用复盘、不出变式。</p>
+      <p className="micro-banner small">{m.subject === '英语' ? '这张卡是从一道语法填空题拆出来的，每日复习时打字填空、自动判对错，不用复盘、不出变式。' : '这张卡是从一道化学流程题拆出来的，按背诵方式复习（看条件 → 说目的 → 写方程式），不用复盘、不出变式。'}</p>
       <Card>
         <div className="paper">
           <QuestionView stem={m.stem.markdown} />
@@ -453,6 +454,8 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
 
       <McqCard m={m} />
       <ChineseCard m={m} go={go} />
+      <ReadingCard m={m} />
+      <GramCardsCard m={m} go={go} />
 
       {!reflected ? (
         <>

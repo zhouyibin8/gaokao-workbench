@@ -16,6 +16,24 @@ export type ReviewKind = '知识检验' | '原题' | '变式' | '同类题' | '�
 export type SelfRating = '会' | '半会' | '不会';
 export type VariantPlan = 'ai' | 'peer' | 'delay';
 export type McqKind = '错选' | '漏选';
+export interface GramCard {
+  /** 句子，空的位置写 ___ */
+  sentence: string;
+  /** 括号里的提示词，如 vary */
+  hint?: string;
+  answer: string;
+  /** 规则，如「非谓语：主动 → doing」 */
+  rule?: string;
+  cardId?: string;
+}
+export interface ReadingNote {
+  /** 定位句：原文里答案所在的句子 */
+  locator?: string;
+  /** 长难句拆解 */
+  breakdown?: string;
+  /** 同义替换：原文表述 ↔ 选项表述 */
+  pairs?: { text: string; option: string }[];
+}
 export interface FlowCard {
   cond: string;
   purpose: string;
@@ -179,6 +197,10 @@ export interface Mistake {
   dimMissed?: string[];
   /** 化学流程题拆出的微卡片（条件 → 目的 → 方程式），每张对应一道「微卡片」错题 */
   flowCards?: FlowCard[];
+  /** 英语语法填空题拆出的卡片 */
+  gramCards?: GramCard[];
+  /** 英语阅读：定位句、长难句拆解、同义替换对 */
+  reading?: ReadingNote;
   /** 这道题是哪道流程题拆出来的微卡片（背诵复习，不复盘、不出变式） */
   microOf?: string;
   /** 实验题要点（物理、化学实验题） */
@@ -230,6 +252,8 @@ export interface VocabContext {
   /** 句子里出现的那个词形（挖空用） */
   form: string;
   source?: string;
+  /** 这句里用的是第几个义项（查词时 AI 判断的） */
+  sense?: number;
   addedAt: number;
 }
 export interface VocabEntry {
@@ -239,6 +263,8 @@ export interface VocabEntry {
   contexts: VocabContext[];
   addedAt: number;
   topic?: string;
+  /** 自己加的标签，如「熟词生义」；「不是熟词生义」表示手动取消了自动判断 */
+  tags?: string[];
   srs: { step: number; nextReviewAt: number };
   reviews: { at: number; mode: VocabMode; correct: boolean; rating?: SelfRating }[];
 }

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { loadTbVocab, pepLocs, type TbVocab } from '../lib/tbvocab';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { classifyTopics, dueVocab, FORM_LABELS } from '../lib/dict';
+import { classifyTopics, dueVocab, FORM_LABELS, rareSenseOf } from '../lib/dict';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
 import { useSettings } from '../lib/settings';
@@ -27,6 +27,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
   const s = useSettings();
   const [group, setGroup] = useState<Group>('时间');
   const [q, setQ] = useState('');
+  const [rareOnly, setRareOnly] = useState(false);
   const [lookupWord, setLookupWord] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [printZh, setPrintZh] = useState(true);
@@ -41,6 +42,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
   const now = Date.now();
   const { queue } = dueVocab(all, now, s.dailyVocabCap ?? 30);
   const shown = all
+    .filter((e) => !rareOnly || !!rareSenseOf(e))
     .filter((e) => !q.trim() || e.lemma.includes(q.trim().toLowerCase()) || e.card.senses.some((x) => x.zh.includes(q.trim())))
     .sort((a, b) => b.addedAt - a.addedAt);
   const groups = new Map<string, VocabEntry[]>();
@@ -102,6 +104,9 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
           ))}
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="在单词本里搜" style={{ width: 180 }} />
+        <label className="row small">
+          <input type="checkbox" checked={rareOnly} onChange={(e) => setRareOnly(e.target.checked)} /> 只看熟词生义（{all.filter((e) => rareSenseOf(e)).length}）
+        </label>
         {group === '话题' && untopiced > 0 && (
           <button
             disabled={!!busy}
@@ -158,6 +163,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
                     <td className="vctx">{e.contexts[0]?.sentence}</td>
                     <td className="vlv no-print">
                       <span className={`badge ${LEVEL_TONE[e.level]}`}>{e.level}</span>
+                      {rareSenseOf(e) && <span className="badge rare-sense">熟词生义</span>}
                       {e.srs.nextReviewAt <= now && <Badge tone="warn">待复习</Badge>}
                     </td>
                   </tr>
@@ -176,6 +182,17 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
               <div>
                 <b className="dict-word">{cur.card.lemma}</b> <span className={`badge ${LEVEL_TONE[cur.level]}`}>{cur.level}</span>
                 {cur.topic && <span className="badge">{cur.topic}</span>}
+                <button
+                  className={`chip small ${rareSenseOf(cur) ? 'on' : ''}`}
+                  title="常见词的不常见意思：复习时会给原句，问这句里的意思"
+                  onClick={() =>
+                    db.vocab.update(cur.lemma, {
+                      tags: [...(cur.tags || []).filter((t) => t !== '熟词生义' && t !== '不是熟词生义'), rareSenseOf(cur) ? '不是熟词生义' : '熟词生义'],
+                    })
+                  }
+                >
+                  {rareSenseOf(cur) ? '✓ 熟词生义' : '标成熟词生义'}
+                </button>
               </div>
               <button className="ghost small" onClick={() => setOpen(null)}>
                 ✕

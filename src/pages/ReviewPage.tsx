@@ -9,6 +9,7 @@
 import { SketchImg } from '../ui/Sketch';
 import type { BioChainOut } from '../lib/schema';
 import { ExperimentView, isOrganic, ORGANIC_FOCUS } from '../ui/SolveExtras';
+import { ReadingView } from '../ui/EnglishExtras';
 import { nodePath } from '../ui/NodePicker';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
@@ -58,6 +59,13 @@ function WorkPhoto({ id }: { id: string }) {
   return url ? <img src={url} alt="重做过程" className="work-photo" /> : null;
 }
 
+/** 语法填空：忽略大小写、多余空格和句末标点；答案里用 / 分隔的几种写法都算对 */
+export function gramMatch(input: string, key: string): boolean {
+  const norm = (x: string) => x.toLowerCase().trim().replace(/[.,!?;。，]+$/g, '').replace(/\s+/g, ' ').trim();
+  const a = norm(input);
+  return !!a && key.split(/\s*[/|]\s*/).some((k) => norm(k) === a);
+}
+
 /** 思路抽测交给 AI 判卷时的要求 */
 const IDEA_FOCUS = '只写了破题思路（第一步做什么、关键转化），没有算完；只判思路方向对不对，不要求计算过程和最终答案';
 
@@ -99,6 +107,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const [aiBusy, setAiBusy] = useState('');
   const [result, setResult] = useState<boolean | null>(null);
   const [bioText, setBioText] = useState('');
+  const [gramIn, setGramIn] = useState('');
   const [chain, setChain] = useState<BioChainOut | null>(null);
   const t0 = useRef(Date.now());
   const wantRecall = !!s?.knowledgeCheck && m.core?.status === '已确认';
@@ -153,6 +162,10 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   /** 思路抽测：只写破题思路，不算完 */
   const idea = kind === '思路';
   /** 有机题：键线式 / 结构简式直接画在草稿板上 */
+  /** 英语语法填空卡：打字填空，自动判 */
+  const gram = !!m.microOf && m.subject === '英语';
+  const gramKey = gram ? (m.answerKey.markdown || '').split('\n')[0].trim() : '';
+  const gramOk = gram && gramMatch(gramIn, gramKey);
   /** 生物非选择题：可以写下答案，看答案时按因果链采分点批改 */
   const bioChain = base.subject === '生物' && !autoJudge && !isVariant;
   const organic = track === '解题' && isOrganic(base, base.nodeIds.map((n) => nodePath(base.subject, n)).join(' '));
@@ -293,6 +306,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               ? autoJudge
                 ? '在草稿板上算（或纸上），再点你选的答案。'
                 : '在下面的草稿板上用笔完整重做一遍（必须全对才算对），也可以改成拍草稿纸。'
+              : gram
+              ? '在框里填出空里该写的词（注意括号里提示词要变的形式），再往下。'
               : '先自己答一遍（写下来或说出来），再往下。'}
           </p>
           {autoJudge && (
@@ -348,6 +363,9 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               {work && <WorkPhoto id={work.id} />}
             </div>
           )}
+          {gram && (
+            <input className="gram-input" value={gramIn} onChange={(e) => setGramIn(e.target.value)} placeholder="填空" aria-label="填空" lang="en" autoCorrect="off" autoCapitalize="off" spellCheck={false} autoFocus />
+          )}
           {bioChain && (
             <label className="field">
               <span className="small">把答案写下来（选填；写了，看答案时可以按采分点批改。可以用 Apple Pencil 直接在框里写）</span>
@@ -355,7 +373,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </label>
           )}
           <div className="row">
-            <button className="primary" disabled={(autoJudge && !picked.length) || (needPhoto && !(usePhoto ? work : ink))} onClick={doneRedo}>
+            <button className="primary" disabled={(autoJudge && !picked.length) || (needPhoto && !(usePhoto ? work : ink)) || (gram && !gramIn.trim())} onClick={doneRedo}>
               做完了
             </button>
             {needPhoto && !(usePhoto ? work : ink) && <span className="muted small">{usePhoto ? '先拍草稿纸' : '先在草稿板上写'}</span>}
@@ -446,6 +464,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </div>
           )}
           {m.experiment && <ExperimentView e={m.experiment} />}
+          {m.reading && <ReadingView r={m.reading} />}
           {!!m.dimMissed?.length && <p className="small warn-text">上次漏掉的踩点维度：{m.dimMissed.join('、')}</p>}
           {!!m.traps?.length && <p className="small warn-text">上次掉进的陷阱：{m.traps.join('、')}</p>}
           {!!m.reflection?.causeCodes.length && <p className="small muted">当时的错因：{m.reflection.causeCodes.map(causeName).join('、')}</p>}
@@ -548,6 +567,18 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               <button className="primary" onClick={() => finish(false)}>
                 看完了，重学一遍
               </button>
+            </div>
+          ) : gram ? (
+            <div className="row wrap">
+              {gramOk ? <Badge tone="ok">填对了</Badge> : <Badge tone="bad">你填的是「{gramIn.trim()}」</Badge>}
+              <button className="primary" onClick={() => finish(gramOk)}>
+                {gramOk ? '下一题' : '看完了，重学一遍'}
+              </button>
+              {!gramOk && (
+                <button className="ghost small" onClick={() => finish(true)} title="比如大小写、同义的写法">
+                  其实也对
+                </button>
+              )}
             </div>
           ) : autoJudge ? (
             <div className="row wrap">

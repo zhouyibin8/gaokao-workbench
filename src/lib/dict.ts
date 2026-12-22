@@ -219,3 +219,20 @@ export const FORM_LABELS: Record<string, string> = {
   comparative: '比较级',
   superlative: '最高级',
 };
+
+// ---------------- 熟词生义 ----------------
+/** 熟词（初中 / 必修词）在句子里用的不是第一个义项 */
+export function isRareSense(level: VocabLevel, sense: number | undefined): boolean {
+  return (level === '初中' || level === '必修') && (sense ?? 0) > 0;
+}
+/** 单词本里这个词算不算熟词生义；是的话返回那个义项和原句 */
+export function rareSenseOf(e: VocabEntry): { sense?: number; ctx?: VocabContext } | null {
+  if (e.tags?.includes('不是熟词生义')) return null;
+  const ctx = e.contexts.find((c) => isRareSense(e.level, c.sense));
+  if (ctx) return { sense: ctx.sense, ctx };
+  if (e.tags?.includes('熟词生义')) {
+    const c2 = e.contexts.find((c) => (c.sense ?? 0) > 0) || e.contexts[0];
+    return { sense: c2?.sense, ctx: c2 };
+  }
+  return null;
+}

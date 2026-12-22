@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { applyVocabReview, cloze, dueVocab, modeFor, speak, spellingOk } from '../lib/dict';
+import { applyVocabReview, cloze, dueVocab, modeFor, rareSenseOf, speak, spellingOk } from '../lib/dict';
 import { loadSettings } from '../lib/settings';
 import { VOCAB_MODES, type SelfRating, type VocabEntry, type VocabMode } from '../lib/types';
 
@@ -16,7 +16,9 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   const [input, setInput] = useState('');
   const [result, setResult] = useState<boolean | null>(null);
   const t0 = useRef(Date.now());
-  const ctx = e.contexts.find((c) => cloze(c.sentence, c.form));
+  /** 熟词生义：考这句里的意思，不考最常见的意思 */
+  const rare = rareSenseOf(e);
+  const ctx = (rare?.ctx && cloze(rare.ctx.sentence, rare.ctx.form) ? rare.ctx : undefined) || e.contexts.find((c) => cloze(c.sentence, c.form));
   const cz = ctx ? cloze(ctx.sentence, ctx.form) : null;
   const usable = (m: VocabMode) => m !== '原句挖空' || !!cz;
 
@@ -33,7 +35,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   const zh = (
     <ol className="dict-senses">
       {e.card.senses.slice(0, 4).map((x, i) => (
-        <li key={i}>
+        <li key={i} className={rare && rare.sense === i ? 'on' : ''}>
           <span className="pos">{x.pos}</span> {x.zh}
         </li>
       ))}
@@ -70,6 +72,14 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
             </button>
           </div>
           {e.card.phonetic?.uk && <p className="muted">/{e.card.phonetic.uk}/</p>}
+          {rare?.ctx && (
+            <>
+              <p className="small">
+                <span className="badge rare-sense">熟词生义</span> 在这句话里是什么意思？
+              </p>
+              <blockquote className="dict-ctx">{rare.ctx.sentence}</blockquote>
+            </>
+          )}
           {!shown ? (
             <button className="primary" onClick={() => setShown(true)}>
               想好了，看释义
@@ -77,7 +87,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
           ) : (
             <>
               {zh}
-              {e.contexts[0] && <blockquote className="dict-ctx">{e.contexts[0].sentence}</blockquote>}
+              {!rare?.ctx && e.contexts[0] && <blockquote className="dict-ctx">{e.contexts[0].sentence}</blockquote>}
               <div className="row wrap">
                 <span className="muted">我刚才：</span>
                 <button className="primary" onClick={() => record(true, '会')}>
@@ -96,7 +106,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
       {mode !== '看词说义' && (
         <div className="vr">
           {mode === '看义拼写' ? zh : <blockquote className="dict-ctx vr-cloze">{cz?.text}</blockquote>}
-          {mode === '原句挖空' && <p className="muted small">提示：{e.card.senses[0]?.zh}（首字母已给出，写句子里该用的形式）</p>}
+          {mode === '原句挖空' && <p className="muted small">提示：{e.card.senses[ctx?.sense ?? 0]?.zh || e.card.senses[0]?.zh}（首字母已给出，写句子里该用的形式）</p>}
           <form
             className="row wrap"
             onSubmit={(ev) => {

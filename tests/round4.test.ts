@@ -170,3 +170,26 @@ describe('填空横线', () => {
     expect(roomyMarkdown('$a\\_b$ 和 a_b')).toContain('a_b');
   });
 });
+
+import { gramStem, gramAnswer } from '../src/lib/flowCards';
+import { gramMatch } from '../src/pages/ReviewPage';
+import { isRareSense, rareSenseOf } from '../src/lib/dict';
+describe('英语专项', () => {
+  it('语法填空卡：空后面跟提示词；答案多种写法', () => {
+    expect(gramStem({ sentence: 'It comes in ___ colours.', hint: 'vary', answer: 'various' })).toContain('\\_\\_\\_\\_\\_\\_ (vary) colours');
+    expect(gramAnswer({ sentence: 'x', answer: 'various', rule: '形容词' })).toBe('various\n\n规则：形容词');
+    expect(gramMatch(' Various. ', 'various')).toBe(true);
+    expect(gramMatch('to reach', 'to reach / reaching')).toBe(true);
+    expect(gramMatch('reached', 'to reach')).toBe(false);
+    expect(gramMatch('', '')).toBe(false);
+  });
+  it('熟词生义：初中 / 必修词用了非第一义项；手动标记和取消', () => {
+    expect(isRareSense('初中', 1)).toBe(true);
+    expect(isRareSense('选必', 1)).toBe(false);
+    expect(isRareSense('必修', 0)).toBe(false);
+    const e = { level: '必修', contexts: [{ sentence: 'a', form: 'a', addedAt: 0, sense: 2 }], tags: [] } as never;
+    expect(rareSenseOf(e)?.sense).toBe(2);
+    expect(rareSenseOf({ ...(e as object), tags: ['不是熟词生义'] } as never)).toBeNull();
+    expect(rareSenseOf({ level: '选必', contexts: [], tags: ['熟词生义'] } as never)).not.toBeNull();
+  });
+});

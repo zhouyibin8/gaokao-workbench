@@ -10,7 +10,7 @@ import { db } from '../lib/db';
 import { loadTbVocab, locLabel, pepLocs, tbInfo, type TbInfo, type TbVocab } from '../lib/tbvocab';
 import { bookLabel, pageLabel, textbookExamples, type Example } from '../lib/textbook';
 import TbPageSheet from './TbPageSheet';
-import { addToVocab, FORM_LABELS, lookup, normWord, speak, type LookupResult } from '../lib/dict';
+import { addToVocab, FORM_LABELS, isRareSense, lookup, normWord, speak, type LookupResult } from '../lib/dict';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
 import type { VocabEntry, VocabLevel } from '../lib/types';
@@ -173,6 +173,11 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
                 <b className="dict-word">{c.lemma}</b>
                 {c.lemma.toLowerCase() !== word.toLowerCase() && <span className="muted small"> ← {word}</span>}
                 <span className={`badge ${LEVEL_TONE[r.level]}`}>{r.level}</span>
+                {sentence && isRareSense(r.level, r.sense) && (
+                  <span className="badge rare-sense" title="常见词，但这句里用的不是最常见的意思">
+                    熟词生义
+                  </span>
+                )}
               </div>
               <button className="ghost small" onClick={onClose} aria-label="关闭">
                 ✕
@@ -254,7 +259,7 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
                 className="primary"
                 disabled={(!!inBook && (hasCtx || !sentence)) || added}
                 onClick={async () => {
-                  await addToVocab(c, r.level, sentence ? { sentence, form: word, source } : undefined);
+                  await addToVocab(c, r.level, sentence ? { sentence, form: word, source, sense: r.sense } : undefined);
                   setAdded(true);
                 }}
               >

@@ -6,7 +6,7 @@ import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
 import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
-  vAltSolution, vFlowCards, vBioChain, vDictation, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+  vAltSolution, vFlowCards, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -29,6 +29,7 @@ import * as PQ from '../prompts/alt-solution';
 import * as PF from '../prompts/flow-cards';
 import * as PB from '../prompts/bio-chain';
 import * as PK from '../prompts/dictation-check';
+import * as PX from '../prompts/en-extras';
 
 export interface CallOpts {
   role: Role;
@@ -277,6 +278,18 @@ export async function gradeBioChain(m: Mistake, ans: { text?: string; image?: Bl
 /** 语文默写：手写图片逐字对照答案 */
 export async function checkDictation(m: Mistake, work: Blob, signal?: AbortSignal) {
   return (await callJSON({ role: 'vision', purpose: '语文·默写批改', system: PK.SYSTEM, user: [await img(work), { type: 'text', text: PK.user(stemText(m), answerKeyText(m)) }], timeoutMs: 120000, signal }, vDictation)).value;
+}
+
+/** 英语语法填空题 → 单空卡片 */
+export async function draftGramCards(m: Mistake, signal?: AbortSignal) {
+  const mine = [m.myAnswerText, m.myChoice?.join('')].filter(Boolean).join('\n');
+  const user = [`【题目】\n${stemText(m)}`, `【答案】\n${answerKeyText(m)}`, mine ? `【学生的答案】\n${mine}` : ''].filter(Boolean).join('\n');
+  return (await callJSON({ role: 'writing', purpose: '语法填空卡', system: PX.GRAM_SYSTEM, user, timeoutMs: 120000, signal }, vGramCards)).value.cards;
+}
+
+/** 英语长难句拆解 */
+export async function breakdownSentence(sentence: string, signal?: AbortSignal) {
+  return (await callJSON({ role: 'fast', purpose: '长难句拆解', system: PX.BREAKDOWN_SYSTEM, user: sentence, timeoutMs: 60000, signal }, vBreakdown)).value;
 }
 
 /** 化学工艺流程题 → 微卡片 */

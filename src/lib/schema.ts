@@ -305,3 +305,22 @@ export function vDictation(j: unknown): DictationOut {
     : [];
   return { transcript: str(o, 'transcript', false), correct: (o.correct === true || o.correct === 'true') && !errors.length, errors };
 }
+
+export function vGramCards(j: unknown): { cards: { sentence: string; hint: string; answer: string; rule: string }[] } {
+  const o = obj(j);
+  if (!Array.isArray(o.cards)) throw new SchemaError('cards 应该是数组');
+  const cards = o.cards
+    .map((c) => (c && typeof c === 'object' ? (c as Record<string, unknown>) : {}))
+    .map((c) => ({ sentence: str(c, 'sentence', false), hint: str(c, 'hint', false), answer: str(c, 'answer', false), rule: str(c, 'rule', false) }))
+    .filter((c) => c.sentence && c.answer);
+  if (!cards.length) throw new SchemaError('没有拆出卡片');
+  return { cards: cards.slice(0, 10) };
+}
+export function vBreakdown(j: unknown): { trunk: string; parts: { text: string; role: string }[]; translation: string } {
+  const o = obj(j);
+  const trunk = str(o, 'trunk');
+  const parts = Array.isArray(o.parts)
+    ? o.parts.map((p) => (p && typeof p === 'object' ? (p as Record<string, unknown>) : {})).map((p) => ({ text: str(p, 'text', false), role: str(p, 'role', false) })).filter((p) => p.text)
+    : [];
+  return { trunk, parts, translation: str(o, 'translation', false) };
+}

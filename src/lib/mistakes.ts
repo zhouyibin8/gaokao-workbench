@@ -61,6 +61,11 @@ export async function deleteMistake(id: string): Promise<void> {
   });
 }
 
+/** 这道题拆出来的所有小卡片（流程微卡片、语法填空卡）的 id：删除 / 恢复原题时一起处理 */
+export function microIds(m: Pick<Mistake, 'flowCards' | 'gramCards'>): string[] {
+  return [...(m.flowCards || []), ...(m.gramCards || [])].map((c) => c.cardId).filter(Boolean) as string[];
+}
+
 // ---------------- 回收站（30 天） ----------------
 export const TRASH_DAYS = 30;
 /** 软删除：放进回收站，30 天内可以恢复 */
@@ -69,15 +74,15 @@ export async function softDeleteMistake(id: string): Promise<void> {
   const m = await db.mistakes.get(id);
   await db.mistakes.update(id, { deletedAt: at });
   // 流程题拆出的微卡片跟着进回收站（时间相同，恢复时一起恢复）
-  for (const c of m?.flowCards || []) if (c.cardId) await db.mistakes.where('id').equals(c.cardId).modify((x) => { if (!x.deletedAt) x.deletedAt = at; });
+  for (const id of microIds(m || {})) await db.mistakes.where('id').equals(id).modify((x) => { if (!x.deletedAt) x.deletedAt = at; });
 }
 export async function restoreMistake(id: string): Promise<void> {
   const m = await db.mistakes.get(id);
   if (!m) return;
   const { deletedAt: d, ...rest } = m;
   await db.mistakes.put(rest as Mistake);
-  for (const c of m.flowCards || []) {
-    const k = c.cardId ? await db.mistakes.get(c.cardId) : undefined;
+  for (const id of microIds(m)) {
+    const k = await db.mistakes.get(id);
     if (k && k.deletedAt === d) {
       const { deletedAt: _k, ...r2 } = k;
       void _k;
