@@ -11,6 +11,7 @@ import { causeName, causesFor, customCause, parseCustomCause, recentCustomCauses
 import { explainError } from '../lib/llm';
 import { patchMistake, softDeleteMistake, useImageURL, useLive } from '../lib/mistakes';
 import TbPageSheet from '../ui/TbPageSheet';
+import InkOverlay from '../ui/InkOverlay';
 import { intervalsFor, isLight, loadSettings, useSettings } from '../lib/settings';
 import { afterReflection, bioChapterTrack, defaultTrack, figureDependent, TRACKS, trackOf, VARIANT_PLAN_LABEL, variantPlanOf, type Track } from '../lib/srs';
 import type { Mistake } from '../lib/types';
@@ -425,15 +426,19 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       <Card>
         {m.subject === '英语' ? (
           <LookupArea source="错题">
-            <div className="paper">
-              <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
-            </div>
+            <InkOverlay hint="长句用「/」断开：主干、从句、插入语各一段">
+              <div className="paper">
+                <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
+              </div>
+            </InkOverlay>
             <p className="muted small no-print">点单词查词，可以加入单词本；拖选几个词可以查短语。</p>
           </LookupArea>
         ) : (
-          <div className="paper">
-            <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
-          </div>
+          <InkOverlay hint="圈出关键条件、隐含条件和问的是什么">
+            <div className="paper">
+              <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
+            </div>
+          </InkOverlay>
         )}
         <details>
           <summary>原图</summary>

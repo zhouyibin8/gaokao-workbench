@@ -8,6 +8,7 @@
  */
 import { SketchImg } from '../ui/Sketch';
 import SpotError, { canSpot } from '../ui/SpotError';
+import InkOverlay from '../ui/InkOverlay';
 import type { BioChainOut } from '../lib/schema';
 import { ExperimentView, isOrganic, ORGANIC_FOCUS, RefuteView, TripletQuiz } from '../ui/SolveExtras';
 import { ReadingView } from '../ui/EnglishExtras';
@@ -290,6 +291,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
           🎯 这次只需要：<b>{focus}</b>
         </p>
       )}
+      <InkOverlay hint={m.subject === '英语' ? '长句用「/」断开：主干、从句、插入语各一段' : '圈出关键条件、隐含条件和问的是什么（圈画时点不了选项）'}>
       <div className="paper" ref={paperRef}>
         <QuestionView stem={stem} figures={figures} />
         {options?.length ? (
@@ -304,6 +306,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
           />
         ) : null}
       </div>
+      </InkOverlay>
 
       {phase === 'redo' && idea && <IdeaTimer t0={t0.current} />}
       {phase === 'redo' && fadeK > 0 && (

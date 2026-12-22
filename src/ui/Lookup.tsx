@@ -93,7 +93,7 @@ export function LookupArea({ children, source, className = '' }: { children: Rea
 
   const onClick = (e: MouseEvent) => {
     const t = e.target as HTMLElement;
-    if (t.closest('button, a, input, textarea, .katex, .no-lookup, .mt-edit')) return;
+    if (t.closest('button, a, input, textarea, canvas, .katex, .no-lookup, .mt-edit')) return;
     const s = window.getSelection();
     if (s && !s.isCollapsed) return;
     const c = caretAt(e.clientX, e.clientY);
