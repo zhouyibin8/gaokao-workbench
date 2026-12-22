@@ -422,3 +422,31 @@ describe('随手摘录', () => {
     expect(e.md).toContain('（主谓一致）');
   });
 });
+
+import { inBook, sentenceAt, stems, togglePick, tokenize } from '../src/lib/photoWords';
+describe('拍照选生词', () => {
+  const text = 'The old library was quiet.\nShe wandered between the shelves, looking for a book.\n\nIn the end she gave up.';
+  it('切词：单词能点，标点空格不能；连字符、撇号算一个词', () => {
+    const t = tokenize("It's a well-known fact.");
+    expect(t.filter((x) => x.word).map((x) => x.text)).toEqual(["It's", 'a', 'well-known', 'fact']);
+    expect(t.map((x) => x.text).join('')).toBe("It's a well-known fact.");
+  });
+  it('原句：单个换行当空格，句号、空行断句', () => {
+    expect(sentenceAt(text, text.indexOf('wandered'))).toBe('She wandered between the shelves, looking for a book.');
+    expect(sentenceAt(text, text.indexOf('end'))).toBe('In the end she gave up.');
+  });
+  it('已经在单词本：常见变形也算', () => {
+    expect(stems('libraries')).toContain('library');
+    expect(stems('stopped')).toContain('stop');
+    const set = new Set(['wander', 'shelf', 'library']);
+    expect(inBook(set, 'wandered')).toBe(true);
+    expect(inBook(set, 'libraries')).toBe(true);
+    expect(inBook(set, 'quiet')).toBe(false);
+  });
+  it('同一个词点两下取消，不分大小写', () => {
+    let p = togglePick([], { word: 'Library', sentence: 'a' });
+    p = togglePick(p, { word: 'quiet', sentence: 'b' });
+    p = togglePick(p, { word: 'library', sentence: 'c' });
+    expect(p.map((x) => x.word)).toEqual(['quiet']);
+  });
+});

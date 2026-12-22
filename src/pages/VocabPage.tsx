@@ -89,9 +89,12 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
           <button type="submit" disabled={!lookupWord.trim()}>
             查词
           </button>
+          <button type="button" className="primary" onClick={() => go('vocab-photo')}>
+            📷 拍照选生词
+          </button>
         </form>
         <p className="muted small" style={{ marginBottom: 0 }}>
-          英语错题、英语作文里的单词可以直接点；长按拖选几个词可以查短语。查到的词点「加入单词本」，会连原句一起存下来。
+          英语错题、英语作文里的单词可以直接点；长按拖选几个词可以查短语。查到的词点「加入单词本」，会连原句一起存下来。拍了一篇阅读、一页课本或试卷？点「📷 拍照选生词」，在照片转出来的文字里点不认识的词，一次加进来。
         </p>
       </Card>
 

@@ -35,6 +35,7 @@ import * as PB from '../prompts/bio-chain';
 import * as PK from '../prompts/dictation-check';
 import * as PX from '../prompts/en-extras';
 import * as PCL from '../prompts/clip';
+import * as PET from '../prompts/vision-en-text';
 
 export interface CallOpts {
   role: Role;
@@ -418,4 +419,12 @@ export async function condenseClip(mode: Exclude<PCL.ClipMode, '原样'>, subjec
 export async function tidyClips(markdown: string, signal?: AbortSignal): Promise<string> {
   const { value } = await callText({ role: 'writing', purpose: 'Notes·整理摘录', system: PCL.TIDY, user: markdown, timeoutMs: 180000, signal });
   return value.trim();
+}
+
+/** 拍照选生词：照片里的英文原样转写 */
+export async function transcribeEnglish(pages: Blob[], signal?: AbortSignal): Promise<string> {
+  const parts: ContentPart[] = [];
+  for (const b of pages) parts.push(await img(b));
+  const user = pages.length > 1 ? `共 ${pages.length} 张，按顺序接着转写。${PET.USER}` : PET.USER;
+  return (await callJSON({ role: 'vision', purpose: '拍照选生词', system: PET.SYSTEM, user: [...parts, { type: 'text', text: user }], timeoutMs: 120000, signal }, vText)).value.trim();
 }

@@ -14,6 +14,7 @@ function reply(body) {
   const user = body.messages.find((m) => m.role === 'user')?.content;
   const userText = typeof user === 'string' ? user : Array.isArray(user) ? user.filter((p) => p.type === 'text').map((p) => p.text).join('\n') : '';
   const hasImage = Array.isArray(user) && user.some((p) => p.type === 'image_url');
+  if (sys.includes('把照片里的英文原样转写')) return JSON.stringify({ text: 'The old library was quiet.\nShe wandered between the shelves, looking for a book about ancient maps.\n\nIn the end she gave up and went home.' });
   // ---- Phase 2 ----
   if (sys.includes('高中英语词典')) {
     const word = (/词：(.+)/.exec(user) || [])[1]?.trim() || 'word';

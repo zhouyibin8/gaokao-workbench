@@ -22,6 +22,7 @@ const EssaysPage = lazy(() => import('./pages/EssaysPage'));
 const EssayPromptPage = lazy(() => import('./pages/EssayPromptPage'));
 const EssayPage = lazy(() => import('./pages/EssayPage'));
 const TextbookPage = lazy(() => import('./pages/TextbookPage'));
+const VocabPhotoPage = lazy(() => import('./pages/VocabPhotoPage'));
 const TbVocabPage = lazy(() => import('./pages/TbVocabPage'));
 const TrashPage = lazy(() => import('./pages/TrashPage'));
 const ExamsPage = lazy(() => import('./pages/ExamsPage'));
@@ -125,6 +126,9 @@ export default function App() {
   } else if (head === 'edit' && arg) {
     el = <AddPage key={`edit-${arg}`} editId={arg} go={go} />;
     navId = 'list';
+  } else if (head === 'vocab-photo') {
+    el = <VocabPhotoPage go={go} />;
+    navId = 'vocab';
   } else if (head === 'vocab-review') {
     el = <VocabReviewPage go={go} />;
     navId = 'vocab';
