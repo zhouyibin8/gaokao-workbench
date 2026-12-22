@@ -2,14 +2,13 @@
  * Notes 的素材整理（SPEC 8）：按主题从本机数据里挑相关的错题、单词、作文批注，拼成给 AI 的素材。
  * 只发素材的文字（题干、核心句、错因、批注），不发图片。
  */
+import { displayPath } from './curriculum/knowledge';
 import { causeName } from './causes';
-import { CURRICULA, pathOf } from './curriculum';
 import { queryTerms } from './textbook';
 import type { Annotation, Essay, Mistake, NoteSubject, VocabEntry } from './types';
 
 export function nodeName(m: Mistake): string {
-  const nodes = CURRICULA.find((c) => c.subject === m.subject)?.nodes || [];
-  return m.nodeIds.map((id) => pathOf(nodes, id).join(' › ')).join('；');
+  return m.nodeIds.map((id) => displayPath(m.subject, id).join(' › ')).join('；');
 }
 
 /** 和主题相关的错题：按主题词在题干、核心句、课名里的命中数排序 */

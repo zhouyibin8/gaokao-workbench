@@ -1,3 +1,4 @@
+import { topicKey } from './curriculum/knowledge';
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { db } from './db';
@@ -141,12 +142,14 @@ export async function getImageBlob(id: string): Promise<Blob | undefined> {
 export async function findPeer(m: Mistake, exclude: string[] = []): Promise<Mistake | null> {
   if (!m.nodeIds.length) return null;
   const parents = new Set(m.nodeIds.map((id) => id.split('.').slice(0, -1).join('.')).filter((p) => p.split('.').length >= 3));
+  // 同一专题（如重点册和创新册的数列、不同学期讲的化学平衡）也算同类
+  const topics = new Set(m.nodeIds.map(topicKey).filter((k) => k.startsWith('tp:')));
   const all = await db.mistakes.where('subject').equals(m.subject).toArray();
   const scored = all
     .filter((x) => x.id !== m.id && !x.deletedAt && !exclude.includes(x.id) && x.stem.markdown.trim() && (x.answerKey.status === '已录入' || x.diagnosis))
     .map((x) => {
       const exact = x.nodeIds.some((id) => m.nodeIds.includes(id));
-      const near = !exact && x.nodeIds.some((id) => parents.has(id.split('.').slice(0, -1).join('.')) || parents.has(id));
+      const near = !exact && x.nodeIds.some((id) => parents.has(id.split('.').slice(0, -1).join('.')) || parents.has(id) || topics.has(topicKey(id)));
       const last = x.reviews.length ? x.reviews[x.reviews.length - 1].at : 0;
       return { x, score: exact ? 2 : near ? 1 : 0, last };
     })

@@ -3,8 +3,8 @@
  * 存在 reports 表里给学生看；打开了「发邮件」的话，同一份 Markdown 上传到私有仓库 reports/，
  * 仓库里的 GitHub Actions 每晚把当天日报（周日加周报）发到 Berry 的邮箱。报告里没有题目原文。
  */
+import { displayPath } from './curriculum/knowledge';
 import { callText } from './ai';
-import { CURRICULA, pathOf } from './curriculum';
 import { db } from './db';
 import { buildReport, reportMarkdown, weekStartOf, ymd, type PeriodReport } from './stats';
 import { DAY, dayStart } from './srs';
@@ -30,8 +30,9 @@ export async function setReportSync(p: Partial<ReportSync>) {
 }
 
 function nodeLabel(subject: string, id: string): string {
-  const nodes = CURRICULA.find((c) => c.subject === subject)?.nodes || [];
-  return pathOf(nodes, id).slice(-2).join(' › ') || id;
+  const p = displayPath(subject as Parameters<typeof displayPath>[0], id);
+  // 专题 + 最细的那一级（如「数列 › 题型二：数列求和」）
+  return (p.length > 2 ? [p[0], p[p.length - 1]] : p).join(' › ') || id;
 }
 
 export async function computeReport(kind: '日报' | '周报', at: number): Promise<PeriodReport> {

@@ -1,6 +1,7 @@
 /**
  * Phase 1 的 AI 任务。每个任务：拼 prompt → 调用 → 取 JSON → 校验；格式不对自动重试 1 次。
  */
+import { displayPath } from './curriculum/knowledge';
 import { chat, LlmError, type ChatMessage, type ContentPart, type WebSourceRef } from './llm';
 import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
@@ -10,7 +11,7 @@ import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntr
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
-import { CURRICULA, isReleased, pathOf } from './curriculum';
+import { CURRICULA, isReleased } from './curriculum';
 import { leafTypes, typeLabel } from './qtypes';
 import type { Mistake, NoteSubject, Variant, WebSource } from './types';
 import { bioExcerpts, type Excerpts } from './textbook';
@@ -147,7 +148,7 @@ export function tagCandidates(subject: Mistake['subject']) {
   return {
     nodes: cands,
     types,
-    nodeLines: cands.map((n, i) => `${i} ${pathOf(nodes, n.id).slice(1).join('›')}`).join('\n'),
+    nodeLines: cands.map((n, i) => `${i} ${displayPath(subject, n.id).join('›')}`).join('\n'),
     typeLines: types.map((t, i) => `${i} ${typeLabel(t.id)}${t.desc ? `（${t.desc}）` : ''}`).join('\n'),
   };
 }

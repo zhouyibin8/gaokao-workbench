@@ -51,7 +51,7 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'exams', label: '考试', el: () => <ExamsPage /> },
   { id: 'textbook', label: '课本', el: () => <TextbookPage /> },
   { id: 'tbvocab', label: '课本词表', el: () => <TbVocabPage /> },
-  { id: 'curriculum', label: '课程目录', el: () => <CurriculumPage /> },
+  { id: 'curriculum', label: '🌳 知识树', el: () => <CurriculumPage /> },
   { id: 'settings', label: '设置', el: () => <SettingsPage /> },
   { id: 'data', label: '用量与备份', el: () => <DataPage /> },
 ];

@@ -1,12 +1,13 @@
 /**
- * 知识库：所有错题的「核心一句话」，按科目 → 课程章节归类。
+ * 知识库：所有错题的「核心一句话」，按科目 → 知识结构的专题归类（同一专题不同课程的放在一起）。
  * 这是以后出变式题、复习的依据；生物的每句都要对照课本核对过。可以直接打印。
  */
 import { useMemo, useState } from 'react';
 import { Badge } from '../components';
 import { db } from '../lib/db';
 import { parseCitations } from '../lib/citation';
-import { CURRICULA, pathOf } from '../lib/curriculum';
+import { displayPath, knowledgeTree, topicOf, type KNode } from '../lib/curriculum/knowledge';
+import type { Subject } from '../lib/curriculum';
 import { alive, uid, useLive } from '../lib/mistakes';
 import { MISTAKE_SUBJECTS, type Mistake, type NoteSubject } from '../lib/types';
 import { NOTE_CATEGORIES } from '../prompts/notes';
@@ -21,12 +22,23 @@ async function addCard(subject: NoteSubject, go: (r: string) => void) {
   go(`note/${id}`);
 }
 
-function chapterOf(m: Mistake): string {
-  const nodes = CURRICULA.find((c) => c.subject === m.subject)?.nodes || [];
+/** 错题按知识结构的专题分组（重点册、创新册讲同一块的放在一起），按知识结构的顺序排 */
+function topicIndex(subject: Subject): Map<string, number> {
+  const idx = new Map<string, number>();
+  const walk = (k: KNode) => {
+    if (k.kind === 'topic') idx.set(k.id, idx.size);
+    else if (k.kind === 'group') k.children.forEach(walk);
+  };
+  knowledgeTree(subject).forEach(walk);
+  return idx;
+}
+function groupOf(m: Mistake): { key: string; title: string; detail: string } {
   const id = m.nodeIds[0];
-  if (!id) return '未归类';
-  const p = pathOf(nodes, id);
-  return p.slice(1, 3).join(' › ') || p.join(' › ');
+  if (!id) return { key: '~', title: '未归类', detail: '' };
+  const t = topicOf(id, m.subject);
+  const p = displayPath(m.subject, id);
+  if (!t) return { key: p[0] || id, title: p[0] || id, detail: p.slice(1).join(' › ') };
+  return { key: t.topic.id, title: [...t.chain.map((c) => c.name), t.topic.name].join(' › '), detail: p.slice(1).join(' › ') };
 }
 
 export default function KnowledgePage({ go }: { go: (r: string) => void }) {
@@ -37,12 +49,15 @@ export default function KnowledgePage({ go }: { go: (r: string) => void }) {
   const [only, setOnly] = useState<'all' | 'pending'>('all');
   const groups = useMemo(() => {
     const xs = (all || []).filter((m) => m.subject === subject && m.core && (only === 'all' || m.core.status !== '已确认'));
-    const g = new Map<string, Mistake[]>();
+    const g = new Map<string, { title: string; ms: { m: Mistake; detail: string }[] }>();
     for (const m of xs.sort((a, b) => a.createdAt - b.createdAt)) {
-      const k = chapterOf(m);
-      g.set(k, [...(g.get(k) || []), m]);
+      const k = groupOf(m);
+      const cur = g.get(k.key) || { title: k.title, ms: [] };
+      cur.ms.push({ m, detail: k.detail });
+      g.set(k.key, cur);
     }
-    return [...g.entries()];
+    const idx = topicIndex(subject as Subject);
+    return [...g.entries()].sort(([a], [b]) => (idx.get(a) ?? 1e9) - (idx.get(b) ?? 1e9)).map(([, v]) => v);
   }, [all, subject, only]);
   const cards = useLive(() => db.notes.where('subject').equals(subject).reverse().sortBy('updatedAt'), [subject]);
   const pending = (all || []).filter((m) => m.core && m.core.status !== '已确认').length;
@@ -99,15 +114,16 @@ export default function KnowledgePage({ go }: { go: (r: string) => void }) {
       )}
       <h2 className="print-only">{subject} · 核心一句话</h2>
       {groups.length === 0 && <p className="muted">还没有内容。</p>}
-      {groups.map(([ch, ms]) => (
-        <section key={ch} className="kgroup">
-          <h3>{ch}</h3>
+      {groups.map(({ title, ms }) => (
+        <section key={title} className="kgroup">
+          <h3>{title}</h3>
           <ol>
-            {ms.map((m) => {
+            {ms.map(({ m, detail }) => {
               const bad = m.subject === '生物' ? parseCitations(m.core!.text).filter((c) => !c.valid) : [];
               return (
                 <li key={m.id}>
                   <button className="ghost krow" onClick={() => go(`m/${m.id}`)}>
+                    {detail && <span className="muted small kdetail">{detail}</span>}
                     <FigMd text={m.core!.text} inline />
                     {m.core!.keyStep && <span className="small key-step"> · 第一步：<FigMd text={m.core!.keyStep} inline /></span>}
                     <span className="no-print">

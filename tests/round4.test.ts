@@ -325,3 +325,44 @@ describe('整页批改', () => {
     expect(g.myAnswerText).toBe('x=2');
   });
 });
+
+import { CURRICULA } from '../src/lib/curriculum';
+import { TOPICS } from '../src/lib/curriculum/topics';
+import { displayPath, knowledgeTree, topicKey, topicOf, coversOf, inKNode } from '../src/lib/curriculum/knowledge';
+import { interleave } from '../src/lib/srs';
+describe('知识结构', () => {
+  it('理科每个课表节点都恰好收进一个专题，没有「其他」，from 里的 id 都存在', () => {
+    for (const s of ['数学', '物理', '化学', '生物'] as const) {
+      const nodes = CURRICULA.find((c) => c.subject === s)!.nodes;
+      const ids = new Set(nodes.map((n) => n.id));
+      const froms: string[] = [];
+      const walk = (d: { from?: string[]; children?: unknown[] }) => (froms.push(...(d.from || [])), (d.children || []).forEach((c) => walk(c as typeof d)));
+      TOPICS[s]!.forEach(walk);
+      for (const f of froms) expect(ids.has(f), `${s} ${f}`).toBe(true);
+      expect(new Set(froms).size, `${s} 有重复`).toBe(froms.length);
+      expect(knowledgeTree(s).some((r) => r.name === '其他'), s).toBe(false);
+      for (const n of nodes.filter((x) => x.depth >= 3)) expect(topicOf(n.id), n.id).not.toBeNull();
+    }
+  });
+  it('数学：重点册和创新册的数列在同一个专题下', () => {
+    const seq = knowledgeTree('数学').find((r) => r.name === '数列')!;
+    expect(seq.children.map((c) => c.name)).toEqual(['重点必考册', '创新拔高册']);
+    expect(topicKey('ma.core.seq.t01')).toBe(topicKey('ma.adv.seq.t02'));
+    expect(displayPath('数学', 'ma.adv.seq')).toEqual(['数列', '创新拔高册']);
+    expect(inKNode(['ma.adv.seq.t01'], coversOf('tp:ma.seq'))).toBe(true);
+    expect(inKNode(['ma.adv.func.t01'], coversOf('tp:ma.seq'))).toBe(false);
+  });
+  it('化学：不同学期讲的同一专题收在一起', () => {
+    expect(topicKey('ch.lz.summer.xb1-02')).toBe(topicKey('ch.lz.autumn.xb1-05'));
+    expect(topicKey('ch.lz.summer.xb1-02')).not.toBe(topicKey('ch.lz.summer.xb1-04'));
+    expect(displayPath('化学', 'ch.lz.autumn.xb1-04')[0]).toBe('化学反应速率与化学平衡');
+  });
+  it('语文英语没单独定义：课表的章就是专题', () => {
+    expect(displayPath('英语', 'en.gk.cloze')).toEqual(['完形填空']);
+  });
+  it('复习交错：重点册和创新册的数列算同一块，不挨着', () => {
+    const mk = (id: string, n: string) => ({ id: n, subject: '数学' as const, nodeIds: [id] });
+    const out = interleave([mk('ma.core.seq.t01', 'a'), mk('ma.adv.seq.t01', 'b'), mk('ma.core.func.t01', 'c')]);
+    expect(out.map((x) => x.id)).toEqual(['a', 'c', 'b']);
+  });
+});

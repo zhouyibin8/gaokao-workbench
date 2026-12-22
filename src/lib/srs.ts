@@ -6,6 +6,7 @@
  *  - 背诵：1 → 2 → 4 → 7 → 15 → 30 → 60 天（和单词一样），不出变式；在 ≥15 天的间隔后还答对 → 已掌握
  * 「对但不太确定」不升档；做错或「不会」回到第一档（连续重学）。已掌握的题 60 天后抽查，抽查做错回到巩固中。
  */
+import { topicKey } from './curriculum/knowledge';
 import type { Mistake, MistakeStatus, ReviewKind, SelfRating, VariantPlan } from './types';
 import { CURRICULA, pathOf } from './curriculum';
 
@@ -198,8 +199,8 @@ export function applyReview(cur: SrsState, kind: ReviewKind, outcome: boolean | 
 /** 同一科连着做几道再换科 */
 export const SUBJECT_BLOCK = 4;
 
-/** 知识点的「章」：节点 id 前三段（如 ph.mech.newton），用来判断两道题是不是同一块易混内容 */
-const chapterOf = (x: Pick<Mistake, 'nodeIds'>) => (x.nodeIds[0] || '').split('.').slice(0, 3).join('.');
+/** 知识点所在的专题（知识结构里的，如数学「数列」同时包括重点册和创新册的数列），用来判断两道题是不是同一块易混内容 */
+const chapterOf = (x: Pick<Mistake, 'nodeIds'>) => (x.nodeIds[0] ? topicKey(x.nodeIds[0]) : '');
 
 /**
  * 复习排序：同科分块 + 科内交错（Rohrer et al., 2020；Brunmair & Richter, 2019 元分析）。

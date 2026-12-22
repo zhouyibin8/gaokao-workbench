@@ -7,6 +7,7 @@ import { CAUSE_GROUPS, causeName } from '../lib/causes';
 import { alive, useLive } from '../lib/mistakes';
 import { MISTAKE_SUBJECTS, OUTCOMES, SOURCE_KINDS, STATUSES, type Mistake } from '../lib/types';
 import { nodePath } from '../ui/NodePicker';
+import { coversOf, inKNode, subjectOfNode } from '../lib/curriculum/knowledge';
 import type { Subject } from '../lib/curriculum';
 import { STATUS_TONE } from './MistakePage';
 import CauseClusters from '../ui/CauseClusters';
@@ -46,7 +47,8 @@ export function matches(m: Mistake, f: Filter): boolean {
   if (f.cause && !(m.reflection?.causeCodes || []).concat(m.diagnosis?.causeCodes || []).includes(f.cause)) return false;
   if (f.from && m.source.date < f.from) return false;
   if (f.to && m.source.date > f.to) return false;
-  if (f.node && !m.nodeIds.some((id) => id === f.node || id.startsWith(f.node + '.'))) return false;
+  // 知识点：课表节点（含下面的），或知识结构里的专题（如「数列」= 重点册 + 创新册的数列）
+  if (f.node && !inKNode(m.nodeIds, coversOf(f.node))) return false;
   if (f.q) {
     const k = f.q.toLowerCase();
     const hay = [m.stem.markdown, ...(m.stem.options || []), m.myAnswerText, m.core?.text, m.note?.markdown, m.source.note, ...m.nodeIds.map((n) => nodePath(m.subject, n))].join(' ').toLowerCase();
@@ -146,7 +148,7 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
         <input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} aria-label="到" />
         {f.node && (
           <button className="chip on" onClick={() => set({ node: undefined })} title="去掉这个筛选">
-            知识点：{nodePath(f.subject as Subject, f.node).split(' › ').slice(-2).join(' › ')} ×
+            知识点：{nodePath((f.subject || subjectOfNode(f.node)) as Subject, f.node).split(' › ').slice(-2).join(' › ')} ×
           </button>
         )}
         {JSON.stringify({ ...f, node: f.node || undefined }) !== JSON.stringify(EMPTY) && (

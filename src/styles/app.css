@@ -772,3 +772,13 @@ details.card.spot-wrap { padding: 12px 16px; }
 .sheet-ans { margin: 4px 0; }
 .sheet-choices button { padding: 6px 10px; min-height: 40px; font-size: 14px; }
 .sheet-ans .md, .sheet-ans p { display: inline; }
+/* 知识结构树 */
+.ktree > .ctree { padding-left: 0; }
+.ctree .k-group { font-weight: 800; font-size: 18px; color: var(--accent, var(--ink)); }
+.ctree .k-topic { font-weight: 700; }
+.ctree .k-source { font-weight: 600; }
+.ctree .kt-group { margin-top: 6px; }
+.ctree summary .pick, .ctree .leaf .pick { margin-left: auto; min-height: 32px; padding: 2px 12px; }
+.ctree .pick.on { opacity: 0.6; }
+.picktree { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; margin-top: 8px; }
+.kdetail { display: block; font-size: 12px; }

@@ -1,31 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Badge, Card } from '../components';
-import { childrenOf, CURRICULA, isReleased, type CurriculumNode } from '../lib/curriculum';
-
-function Meta({ n }: { n: CurriculumNode }) {
-  const m = n.meta || {};
-  return (
-    <>
-      {m.live && <Badge tone="info">直播讲</Badge>}
-      {m.level && <Badge tone={m.level === '难点' ? 'bad' : m.level === '重点' ? 'warn' : 'neutral'}>{String(m.level)}</Badge>}
-      {m.dazhao && <span className="muted small"> 大招 {String(m.dazhao)}</span>}
-      {m.tag && <Badge tone={m.tag === '直播' ? 'info' : 'neutral'}>{String(m.tag)}</Badge>}
-      {m.teacher && n.depth === 1 && <span className="muted small"> {String(m.teacher)}</span>}
-      {m.book && n.kind === 'lesson' && <Badge>{String(m.book)}</Badge>}
-      {m.form === '直播' && <Badge tone="info">直播</Badge>}
-      {m.date && (
-        <span className="muted small">
-          {' '}
-          {String(m.date)} {!isReleased(n) && <Badge tone="warn">未上</Badge>}
-        </span>
-      )}
-      {m.range && <span className="muted small"> {String(m.range)}</span>}
-      {m.textbook && <Badge tone="ok">{String(m.textbook)}</Badge>}
-      {m.code && <span className="muted small"> {String(m.code)}</span>}
-      {m.page !== undefined && <span className="muted small"> 讲义p.{String(m.page)}</span>}
-    </>
-  );
-}
+import { Card } from '../components';
+import { childrenOf, CURRICULA, type CurriculumNode } from '../lib/curriculum';
+import { inKNode, knowledgeTree, type KNode } from '../lib/curriculum/knowledge';
+import { db } from '../lib/db';
+import { alive, useLive } from '../lib/mistakes';
+import KnowledgeTree, { filterTree, NodeMeta as Meta } from '../ui/KnowledgeTree';
 
 function Tree({ nodes, parentId, match }: { nodes: CurriculumNode[]; parentId: string; match: Set<string> | null }) {
   const kids = childrenOf(nodes, parentId).filter((k) => !match || match.has(k.id));
@@ -57,9 +36,24 @@ function Tree({ nodes, parentId, match }: { nodes: CurriculumNode[]; parentId: s
 
 export default function CurriculumPage() {
   const [subject, setSubject] = useState(CURRICULA[0].subject);
+  const [view, setView] = useState<'topic' | 'course'>(() => (localStorage.getItem('treeView') === 'course' ? 'course' : 'topic'));
   const [q, setQ] = useState('');
   const cur = CURRICULA.find((c) => c.subject === subject)!;
   const nodes = cur.nodes;
+  const roots = useMemo(() => knowledgeTree(subject), [subject]);
+  const ms = useLive(() => db.mistakes.where('subject').equals(subject).filter((m) => alive(m) && m.status !== '已掌握' && m.outcome !== '好题').toArray(), [subject]);
+  // 每个节点（含下面的）还没掌握的错题数
+  const counts = useMemo(() => {
+    const c = new Map<string, number>();
+    const walk = (k: KNode) => {
+      const n = (ms || []).filter((m) => inKNode(m.nodeIds, k.covers)).length;
+      if (n) c.set(k.id, n);
+      if (n) k.children.forEach(walk);
+    };
+    roots.forEach(walk);
+    return c;
+  }, [ms, roots]);
+  const topicMatch = useMemo(() => filterTree(roots, q), [roots, q]);
   const match = useMemo(() => {
     const t = q.trim();
     if (!t) return null;
@@ -72,35 +66,64 @@ export default function CurriculumPage() {
     }
     return keep;
   }, [q, nodes]);
-  const counts = nodes.reduce<Record<string, number>>((a, n) => ((a[n.kind] = (a[n.kind] || 0) + 1), a), {});
+  const counted = nodes.reduce<Record<string, number>>((a, n) => ((a[n.kind] = (a[n.kind] || 0) + 1), a), {});
   const LABEL: Record<string, string> = { course: '课程', chapter: '章', type: '题型', model: '模型/基本功', term: '学期', lesson: '课次', section: '节' };
+  const topicN = roots.reduce((a, r) => a + (r.kind === 'group' ? r.children.length : 1), 0);
+  const setV = (v: 'topic' | 'course') => {
+    setView(v);
+    localStorage.setItem('treeView', v);
+  };
 
   return (
     <div className="page">
-      <h1>课程目录（知识树）</h1>
-      <p className="muted">按网课课表整理。以后每道错题都挂在这里的某个节点上，复习时可以按课回顾。请核对有没有抄错、漏掉的课。</p>
-      <div className="seg wrap">
-        {CURRICULA.map((c) => (
-          <button key={c.subject} className={c.subject === subject ? 'on' : ''} onClick={() => setSubject(c.subject)}>
-            {c.subject} {c.nodes.length ? '' : '（待提供）'}
+      <h1>知识树</h1>
+      <p className="muted">
+        「按知识结构」把讲同一块内容的课放在一起：数学的重点必考册和创新拔高册按专题合在一起，化学不同学期讲的同一专题收在一起。「按课程表」是网课原来的顺序。错题挂在哪节课上都一样，两种看法只是排法不同。
+      </p>
+      <div className="row wrap">
+        <div className="seg wrap">
+          {CURRICULA.map((c) => (
+            <button key={c.subject} className={c.subject === subject ? 'on' : ''} onClick={() => setSubject(c.subject)}>
+              {c.subject} {c.nodes.length ? '' : '（待提供）'}
+            </button>
+          ))}
+        </div>
+        <div className="seg" role="tablist" aria-label="知识树排法">
+          <button role="tab" aria-selected={view === 'topic'} className={view === 'topic' ? 'on' : ''} onClick={() => setV('topic')}>
+            按知识结构
           </button>
-        ))}
+          <button role="tab" aria-selected={view === 'course'} className={view === 'course' ? 'on' : ''} onClick={() => setV('course')}>
+            按课程表
+          </button>
+        </div>
       </div>
       <Card>
         {nodes.length ? (
           <>
             <div className="row wrap">
               <input placeholder="搜索，如「数列」「平衡」「减数分裂」" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
-              <span className="muted small">{Object.entries(counts).map(([k, v]) => `${LABEL[k] || k} ${v}`).join(' · ')}</span>
+              <span className="muted small">
+                {view === 'topic' ? `${roots.length} 个板块 · ${topicN} 个专题 · ` : ''}
+                {Object.entries(counted)
+                  .map(([k, v]) => `${LABEL[k] || k} ${v}`)
+                  .join(' · ')}
+              </span>
             </div>
-            {childrenOf(nodes, null).map((c) => (
-              <div key={c.id}>
-                <h2 className="ctree-h">
-                  {c.name} <Meta n={c} />
-                </h2>
-                <Tree nodes={nodes} parentId={c.id} match={match} />
+            {view === 'topic' ? (
+              <div className="ktree">
+                <KnowledgeTree roots={roots} match={topicMatch} counts={counts} />
+                {counts.size > 0 && <p className="small muted">红色数字：这部分还没掌握的错题数。</p>}
               </div>
-            ))}
+            ) : (
+              childrenOf(nodes, null).map((c) => (
+                <div key={c.id}>
+                  <h2 className="ctree-h">
+                    {c.name} <Meta n={c} />
+                  </h2>
+                  <Tree nodes={nodes} parentId={c.id} match={match} />
+                </div>
+              ))
+            )}
           </>
         ) : (
           <p className="muted">还没有{subject}的网课课表。</p>
