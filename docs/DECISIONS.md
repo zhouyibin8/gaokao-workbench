@@ -233,3 +233,5 @@ SPEC 写的是「数据只在本机和 API 平台，不经过任何第三方服�
 - **思路抽测**：新的复习类型 `思路`。只对打开 `ideaDrill` 的题（默认：数学 / 物理非选择题、难度 ≥ 4），并且在巩固中、做对过一次之后，和完整重做交替。思路对了照常升档（间隔拉长），但不加连续做对次数，所以「真的会了」仍然要完整重做两次；思路没对和其他复习一样回到第一档。
 - **一题多解**：`altSolution {normal, quick, saves, limits}`，提示词 alt-solution v1 要求写清快解的适用条件。没有明显快解时允许 AI 直接说没有，不硬编。
 - **草图和装置图**：手写笔迹直接存成图片（`core.sketch`、`experiment.modelSketch`），不识别。图片属于这道错题（mistakeId），`pruneImages` 把这两个字段算作在用；重画时删掉旧图；重新起草核心句时保留草图。
+- **流程微卡片存成错题**：每张卡是一道 `microOf = 原题 id`、`track = 背诵` 的错题，直接复用背诵复习、间隔、统计，不另起一套队列。微卡片不复盘、不出变式，错题详情只显示卡片内容和复习记录（改内容回原题）。原题软删除时级联，恢复时只恢复同一时刻删掉的卡。
+- **KaTeX 只保留一份**：rehype-katex 和 remark-math 自带旧版 KaTeX，`katex/contrib/mhchem` 只注册到了顶层那一份，所以 Markdown 里的 `\ce{}` 一直显示成红字。package.json 用 `overrides: { katex: "$katex" }` 强制共用一份。

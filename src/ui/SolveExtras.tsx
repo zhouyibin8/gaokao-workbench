@@ -6,12 +6,13 @@
  */
 import { useState } from 'react';
 import { Card } from '../components';
-import { draftAltSolution } from '../lib/ai';
+import { draftAltSolution, draftFlowCards } from '../lib/ai';
+import { syncFlowCards } from '../lib/flowCards';
 import { isMultiChoice, mcqKindOf } from '../lib/answer';
 import { explainError } from '../lib/llm';
 import { patchMistake } from '../lib/mistakes';
 import { ideaDrillOn } from '../lib/srs';
-import { ERROR_DIRS, type AltSolution, type ExperimentNote, type McqKind, type Mistake } from '../lib/types';
+import { ERROR_DIRS, type AltSolution, type ExperimentNote, type FlowCard, type McqKind, type Mistake } from '../lib/types';
 import { SketchField, SketchImg } from './Sketch';
 import { FigMd } from './QuestionView';
 
@@ -249,3 +250,102 @@ export function ExperimentView({ e }: { e: ExperimentNote }) {
     </div>
   );
 }
+
+/** 化学流程题：拆成「条件 → 目的 → 方程式」微卡片进背诵复习 */
+export function FlowCardsCard({ m, go }: { m: Mistake; go: (r: string) => void }) {
+  const isFlow = m.questionTypeId === 'qt.ch.fx.lc' || !!m.flowCards?.length;
+  const [rows, setRows] = useState<FlowCard[]>(m.flowCards || []);
+  const [open, setOpen] = useState(isFlow);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  if (m.subject !== '化学' || m.microOf) return null;
+  if (!open)
+    return (
+      <p className="small">
+        <button className="ghost small" onClick={() => setOpen(true)}>
+          ＋ 拆成流程微卡片（条件 → 目的 → 方程式）
+        </button>
+      </p>
+    );
+  const set = (i: number, k: 'cond' | 'purpose' | 'eq', v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const ask = async () => {
+    setBusy('AI 拆卡中…');
+    setMsg('');
+    try {
+      const cards = await draftFlowCards(m);
+      // 已有的卡（有 cardId）保留，AI 拆的追加在后面
+      setRows([...rows.filter((r) => r.cond.trim()), ...cards]);
+    } catch (e) {
+      setMsg(explainError(e));
+    } finally {
+      setBusy('');
+    }
+  };
+  const save = async () => {
+    const out = await syncFlowCards(m, rows);
+    setRows(out);
+    setMsg(out.length ? `已加入背诵复习：${out.length} 张卡，明天开始出现。` : '没有卡片。');
+  };
+  const dirty = JSON.stringify(rows) !== JSON.stringify(m.flowCards || []);
+  return (
+    <Card
+      title="⚗️ 流程微卡片"
+      actions={
+        <button className="ghost small" disabled={!!busy} onClick={ask}>
+          {busy || '✨ AI 从解析里拆'}
+        </button>
+      }
+    >
+      <p className="muted small">流程题丢分多在「这一步的目的」答不到采分点。拆成小卡片按背诵方式复习：看条件 → 说目的 → 写方程式。</p>
+      {rows.length > 0 && (
+        <div className="flow-rows">
+          {rows.map((r, i) => (
+            <div className="flow-row" key={i}>
+              <input value={r.cond} onChange={(e) => set(i, 'cond', e.target.value)} placeholder="条件 / 操作，如：加入 H₂O₂" aria-label={`条件 ${i + 1}`} />
+              <span className="flow-arrow">→</span>
+              <textarea rows={2} value={r.purpose} onChange={(e) => set(i, 'purpose', e.target.value)} placeholder="目的（采分点表述）" aria-label={`目的 ${i + 1}`} />
+              <input value={r.eq || ''} onChange={(e) => set(i, 'eq', e.target.value)} placeholder="方程式（选填），如 $\ce{2Fe^2+ + H2O2 + 2H+ = 2Fe^3+ + 2H2O}$" aria-label={`方程式 ${i + 1}`} />
+              <button className="ghost small" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`删除第 ${i + 1} 张`}>
+                ✕
+              </button>
+              {r.eq?.trim() && (
+                <div className="flow-eq small">
+                  <FigMd text={r.eq} inline />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="row wrap" style={{ marginTop: 8 }}>
+        <button className="small" onClick={() => setRows([...rows, { cond: '', purpose: '', eq: '' }])}>
+          ＋ 一张
+        </button>
+        <button className="primary small" disabled={!dirty} onClick={save}>
+          {m.flowCards?.length ? '保存修改' : '加入背诵复习'}
+        </button>
+        {m.flowCards?.length ? <span className="muted small">已有 {m.flowCards.length} 张在复习</span> : null}
+      </div>
+      {msg && <p className="small">{msg}</p>}
+      {m.flowCards?.some((c) => c.cardId) && (
+        <div className="row wrap small" style={{ marginTop: 6 }}>
+          {m.flowCards.map((c, i) =>
+            c.cardId ? (
+              <button key={c.cardId} className="chip" onClick={() => go(`m/${c.cardId}`)}>
+                卡 {i + 1}
+              </button>
+            ) : null,
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** 有机题：键线式 / 结构简式直接画在草稿板上作答 */
+export function isOrganic(m: Pick<Mistake, 'subject' | 'questionTypeId' | 'nodeIds'>, nodeText = ''): boolean {
+  if (m.subject !== '化学') return false;
+  if (m.questionTypeId === 'qt.ch.fx.yj' || m.questionTypeId === 'qt.ch.xz.yj') return true;
+  return /有机|烃|醇|醛|羧酸|酯|聚合/.test(nodeText);
+}
+export const ORGANIC_FOCUS = '学生在草稿板上手绘键线式 / 结构简式作答：按结构判断（碳骨架、官能团种类和位置、原子连接、H 数、反应类型），不苛求书写美观';

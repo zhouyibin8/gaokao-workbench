@@ -7,7 +7,8 @@
  * 队列交错排序（相邻两题尽量不同科、不同知识点）。离线也能复习（变式题第一次生成、AI 判卷需要联网）。
  */
 import { SketchImg } from '../ui/Sketch';
-import { ExperimentView } from '../ui/SolveExtras';
+import { ExperimentView, isOrganic, ORGANIC_FOCUS } from '../ui/SolveExtras';
+import { nodePath } from '../ui/NodePicker';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
@@ -148,6 +149,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const autoJudge = !!options?.length && !!keyLetters?.length;
   /** 思路抽测：只写破题思路，不算完 */
   const idea = kind === '思路';
+  /** 有机题：键线式 / 结构简式直接画在草稿板上 */
+  const organic = track === '解题' && isOrganic(base, base.nodeIds.map((n) => nodePath(base.subject, n)).join(' '));
   const needPhoto = track === '解题' && !autoJudge && !idea;
   /** 复习聚焦只对原题有效（变式是新题，小问不一定对得上） */
   const focus = kind === '原题' || kind === '抽查' ? m.reviewFocus : undefined;
@@ -277,7 +280,9 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
       {phase === 'redo' && (
         <div className="redo-work">
           <p className="muted small">
-            {idea
+            {organic && !idea
+              ? '有机题直接在草稿板上画键线式或结构简式作答（不用打字），写完点「做完了」，看答案时可以让 AI 按图判。'
+              : idea
               ? '不用算完：在草稿板上写第一步做什么、关键怎么转化（几何条件怎么翻译、设什么、构造什么），30 秒左右。写不出就点「做完了」直接看。'
               : track === '解题'
               ? autoJudge
@@ -452,7 +457,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                   onClick={async () => {
                     setAiBusy('AI 判卷中…');
                     try {
-                      setAi(await checkRedo(m, work.blob, isVariant ? variant! : undefined, undefined, idea ? IDEA_FOCUS : focus));
+                      setAi(await checkRedo(m, work.blob, isVariant ? variant! : undefined, undefined, idea ? IDEA_FOCUS : organic ? [focus, ORGANIC_FOCUS].filter(Boolean).join('；') : focus));
                     } catch (e) {
                       setAi({ correct: false, comment: `判卷失败：${explainError(e)}（自己判断就好）` });
                     } finally {

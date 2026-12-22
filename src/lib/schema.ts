@@ -263,3 +263,14 @@ export function vAltSolution(j: unknown): { normal: string; quick: string; saves
   if (!quick) throw new SchemaError('quick 为空');
   return { normal: str(o, 'normal', false), quick, saves: str(o, 'saves', false), limits: str(o, 'limits', false) };
 }
+
+export function vFlowCards(j: unknown): { cards: { cond: string; purpose: string; eq: string }[] } {
+  const o = obj(j);
+  if (!Array.isArray(o.cards)) throw new SchemaError('cards 应该是数组');
+  const cards = o.cards
+    .map((c) => (c && typeof c === 'object' ? (c as Record<string, unknown>) : {}))
+    .map((c) => ({ cond: str(c, 'cond', false), purpose: str(c, 'purpose', false), eq: str(c, 'eq', false) }))
+    .filter((c) => c.cond && c.purpose);
+  if (!cards.length) throw new SchemaError('没有拆出卡片');
+  return { cards: cards.slice(0, 10) };
+}

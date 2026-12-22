@@ -16,7 +16,7 @@ import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
 import ReviewFocusEditor from '../ui/ReviewFocus';
-import { AltSolutionCard, ExperimentCard, IdeaDrillToggle, McqCard } from '../ui/SolveExtras';
+import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCard } from '../ui/SolveExtras';
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
 import { LookupArea } from '../ui/Lookup';
@@ -285,6 +285,38 @@ function EntryStatus({ m }: { m: Mistake }) {
   return null;
 }
 
+/** 流程题拆出来的微卡片：只看卡片内容和复习记录，改内容回原题改 */
+function MicroCardView({ m, go }: { m: Mistake; go: (r: string) => void }) {
+  return (
+    <div className="page">
+      <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+        <h2>流程微卡片</h2>
+        <button onClick={() => go(`m/${m.microOf}`)}>← 回原题（在那里改卡片）</button>
+      </div>
+      <p className="micro-banner small">这张卡是从一道化学流程题拆出来的，按背诵方式复习（看条件 → 说目的 → 写方程式），不用复盘、不出变式。</p>
+      <Card>
+        <div className="paper">
+          <QuestionView stem={m.stem.markdown} />
+        </div>
+      </Card>
+      <Card title="答案">
+        <AnswerKey m={m} />
+      </Card>
+      <Card title="复习记录" actions={<span className="muted small">下次复习：{new Date(m.srs.nextReviewAt).toLocaleDateString()}</span>}>
+        {m.reviews.length ? (
+          m.reviews.map((r) => (
+            <p key={r.at} className="small">
+              {new Date(r.at).toLocaleDateString()} · {r.correct ? <Badge tone="ok">对</Badge> : <Badge tone="bad">错</Badge>}
+            </p>
+          ))
+        ) : (
+          <p className="muted small">还没复习过。</p>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 export default function MistakePage({ id, go }: { id: string; go: (r: string) => void }) {
   const m = useLive(() => db.mistakes.get(id), [id]);
   const settings = useSettings();
@@ -298,6 +330,8 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         <button onClick={() => go('trash')}>去回收站</button>
       </div>
     );
+
+  if (m.microOf) return <MicroCardView m={m} go={go} />;
 
   const lightSubject = !!settings && isLight(m.subject, settings);
   /** 轻量科目里单独选了「仍加入每日复习」的题，按背诵方式复习，不出变式 */
@@ -458,6 +492,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
 
       {reflected && track === '解题' && <AltSolutionCard m={m} />}
       {reflected && <ExperimentCard m={m} />}
+      {reflected && <FlowCardsCard m={m} go={go} />}
 
       <Card title="📝 笔记 / 关键步骤">
         <MistakeNoteCard m={m} />

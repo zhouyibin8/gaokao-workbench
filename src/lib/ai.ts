@@ -6,7 +6,7 @@ import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
 import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
-  vAltSolution, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+  vAltSolution, vFlowCards, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -26,6 +26,7 @@ import * as PN from '../prompts/notes';
 import * as PE from '../prompts/vision-essay';
 import * as PG from '../prompts/essay-grade';
 import * as PQ from '../prompts/alt-solution';
+import * as PF from '../prompts/flow-cards';
 
 export interface CallOpts {
   role: Role;
@@ -262,6 +263,12 @@ export async function redraftCore(m: Mistake, signal?: AbortSignal): Promise<{ t
     vCoreFull,
   );
   return { text: value.core, keyStep: value.keyStep, sources: mergeSrc(ex, sources) };
+}
+
+/** 化学工艺流程题 → 微卡片 */
+export async function draftFlowCards(m: Mistake, signal?: AbortSignal) {
+  const user = [`【题目】\n${stemText(m)}`, `【答案】\n${answerKeyText(m)}`, m.diagnosis ? `【解析】\n${m.diagnosis.fullSolution}` : ''].filter(Boolean).join('\n');
+  return (await callJSON({ role: 'writing', purpose: '流程题微卡片', system: PF.SYSTEM, user, timeoutMs: 120000, signal }, vFlowCards)).value.cards;
 }
 
 /** 一题多解卡：常规通法 vs 考场快解 */
