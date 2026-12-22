@@ -57,8 +57,14 @@ export function LineChart({
   height = 220,
   title,
   onPick,
+  name1,
+  series2,
 }: {
   points: LinePoint[];
+  /** 有第二条线时：第一条的名称（图例和末端标签用） */
+  name1?: string;
+  /** 第二条线（同单位、同一根 y 轴），和 points 一一对应，没有值填 null */
+  series2?: { name: string; ys: (number | null)[] };
   /** y 轴范围；不填按数据自动 */
   domain?: [number, number];
   /** 名次：小的在上 */
@@ -74,7 +80,8 @@ export function LineChart({
   const M = { l: 44, r: 70, t: 12, b: 34 };
   const W = Math.max(width, 240);
   const H = height;
-  const ys = points.map((p) => p.y).concat(reference ? [reference.y] : []);
+  const ys2 = series2 ? (series2.ys.filter((v) => v != null) as number[]) : [];
+  const ys = points.map((p) => p.y).concat(reference ? [reference.y] : [], ys2);
   const [lo, hi] = useMemo(() => {
     if (domain) return domain;
     const mn = Math.min(...ys);
@@ -89,6 +96,22 @@ export function LineChart({
   const x = (i: number) => M.l + (points.length <= 1 ? iw / 2 : (i * iw) / (points.length - 1));
   const y = (v: number) => (invert ? M.t + ((v - lo) / (hi - lo)) * ih : M.t + ih - ((v - lo) / (hi - lo)) * ih);
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join('');
+  let pen = false;
+  const path2 = series2
+    ? series2.ys
+        .map((v, i) => {
+          if (v == null) return ((pen = false), '');
+          const c = `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+          pen = true;
+          return c;
+        })
+        .join('')
+    : '';
+  const last2 = series2 ? series2.ys.map((v, i) => (v == null ? -1 : i)).reduce((a, b) => Math.max(a, b), -1) : -1;
+  // 两条线末端标签太近就错开
+  const endY1 = points.length ? y(points[points.length - 1].y) : 0;
+  const endY2raw = last2 >= 0 ? y(series2!.ys[last2]!) : 0;
+  const endY2 = last2 === points.length - 1 && Math.abs(endY2raw - endY1) < 14 ? endY1 + (endY2raw >= endY1 ? 14 : -14) : endY2raw;
   const last = points.length - 1;
   // x 轴标签：放得下才全标，否则只标首尾和悬停的（悬停时首尾让位，避免重叠）
   const roomy = points.length <= 1 || iw / (points.length - 1) >= 76;
@@ -121,6 +144,18 @@ export function LineChart({
       }}
       onBlur={() => setHover(null)}
     >
+      {series2 && (
+        <div className="viz-legend small">
+          <span>
+            <i style={{ background: VIZ.s1 }} />
+            {name1}
+          </span>
+          <span>
+            <i style={{ background: VIZ.s2 }} />
+            {series2.name}
+          </span>
+        </div>
+      )}
       {width > 0 && (
         <svg width={W} height={H} aria-hidden>
           {ticks.map((t) => (
@@ -140,14 +175,22 @@ export function LineChart({
             </g>
           )}
           {points.length > 1 && <path d={path} fill="none" stroke={VIZ.s1} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
+          {path2 && <path d={path2} fill="none" stroke={VIZ.s2} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
+          {series2?.ys.map((v, i) => (v == null ? null : <circle key={'b' + i} cx={x(i)} cy={y(v)} r={h === i ? 5.5 : 4} fill={VIZ.s2} stroke={VIZ.surface} strokeWidth={2} />))}
           {h !== null && <line x1={x(h)} x2={x(h)} y1={M.t} y2={M.t + ih} stroke={VIZ.ink2} strokeWidth={1} />}
           {points.map((p, i) => (
             <circle key={p.id} cx={x(i)} cy={y(p.y)} r={h === i ? 5.5 : 4} fill={VIZ.s1} stroke={VIZ.surface} strokeWidth={2} />
           ))}
           {/* 末端值 */}
-          <text x={x(last) + 9} y={y(points[last].y)} dy="0.32em" className="viz-end">
+          <text x={x(last) + 9} y={endY1} dy="0.32em" className="viz-end">
             {format(points[last].y)}
+            {series2 && name1 ? ` ${name1}` : ''}
           </text>
+          {last2 >= 0 && (
+            <text x={x(last2) + 9} y={endY2} dy="0.32em" className="viz-end">
+              {format(series2!.ys[last2]!)} {series2!.name}
+            </text>
+          )}
           {points.map((p, i) =>
             showX(i) || h === i ? (
               <text key={p.id} x={x(i)} y={H - 10} textAnchor={points.length > 1 && i === 0 ? 'start' : i === last && points.length > 1 ? 'end' : 'middle'} className="viz-tick">
@@ -160,7 +203,13 @@ export function LineChart({
       {h !== null && width > 0 && (
         <div className="viz-tip" style={{ left: Math.min(Math.max(x(h) - 70, 0), W - 150), top: Math.max(0, y(points[h].y) - 64) }}>
           <b>{format(points[h].y)}</b>
+          {series2 && name1 ? ` ${name1}` : ''}
           {points[h].raw && <span> · {points[h].raw}</span>}
+          {series2 && series2.ys[h] != null && (
+            <div>
+              <b>{format(series2.ys[h]!)}</b> {series2.name}
+            </div>
+          )}
           <div className="muted">
             {points[h].label}
             {points[h].sub ? ` · ${points[h].sub}` : ''}

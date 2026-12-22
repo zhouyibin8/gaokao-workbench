@@ -12,8 +12,9 @@ export type SourceKind = '网课' | '作业' | '周测' | '月考' | '联考' | 
 export const SOURCE_KINDS: SourceKind[] = ['网课', '作业', '周测', '月考', '联考', '模考', '真题'];
 export type Outcome = '做错' | '不会做' | '蒙对' | '好题';
 export const OUTCOMES: Outcome[] = ['做错', '不会做', '蒙对', '好题'];
-export type ReviewKind = '知识检验' | '原题' | '变式' | '抽查';
+export type ReviewKind = '知识检验' | '原题' | '变式' | '同类题' | '抽查';
 export type SelfRating = '会' | '半会' | '不会';
+export type VariantPlan = 'ai' | 'peer' | 'delay';
 
 /** 网页来源（生物联网搜索返回） */
 export interface WebSource {
@@ -78,8 +79,10 @@ export interface Review {
   seconds?: number;
   /** 复习方式（解题 / 背诵） */
   track?: '解题' | '背诵';
-  /** 重做过程照片（images 表 id） */
+  /** 重做过程（草稿板截图或照片，images 表 id） */
   workImage?: string;
+  /** 「同类题」验证时做的是哪道历史错题 */
+  peerId?: string;
   /** 看答案前回忆的核心一句话 */
   recall?: string;
   /** AI 判卷的意见 */
@@ -123,6 +126,15 @@ export interface Mistake {
   inReview?: boolean;
   /** 学生标记「题目疑有误」的变式题（题干开头） */
   variantFlags?: string[];
+  /** 自己写的笔记 / 关键步骤（Markdown；==高亮==；图片写成 ![图](img:图片id)） */
+  note?: MistakeNote;
+  /**
+   * 掌握前的最后一关怎么验：ai = AI 出变式题；peer = 错题库里同知识点的另一道题；delay = 隔 14 天独立重做原题。
+   * 不填按题目自动选：强依赖配图的题默认 peer（找不到就 delay），其他 ai。
+   */
+  variantPlan?: VariantPlan;
+  /** 复习聚焦：复习时只做这一部分（如「只重做第(3)问」「只列第一步方程」） */
+  reviewFocus?: string;
   /** 回收站：删除时间（30 天后彻底删除） */
   deletedAt?: number;
 }
@@ -314,4 +326,11 @@ export interface ReportRow {
   uploadedAt?: number;
   /** 学生看过 */
   seenAt?: number;
+}
+
+export interface MistakeNote {
+  markdown: string;
+  /** 笔记里引用的图片 id（存在 images 表，mistakeId 是这道题） */
+  images: string[];
+  updatedAt: number;
 }

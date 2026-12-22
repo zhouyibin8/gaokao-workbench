@@ -1,6 +1,6 @@
 /**
  * 今日复习（SPEC 4.4、4.6；第二版见 docs/REVIEW_SCIENCE.md）：
- *  ① 重做：只显示干净题干，不显示核心一句话、错因、解析（防剧透）。解题类必须上传重做过程照片。
+ *  ① 重做：只显示干净题干，不显示核心一句话、错因、解析（防剧透）。解题类必须动笔：内置草稿板直接写（或拍草稿纸）。
  *  ② 看答案之前：选把握度（有把握 / 不太确定 / 不会），回忆核心一句话（选填）。
  *  ③ 揭晓：标准答案（选择题自动判）、核心一句话（和回忆的并排）、当时的错因；解题类可以「AI 判卷」。
  *  ④ 记录：对 + 有把握才升档；对但不确定不升档；错 / 不会回到第一档并当场重学。
@@ -10,19 +10,22 @@ import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { checkRedo, makeVariant } from '../lib/ai';
+import { NoteView } from '../ui/MistakeNote';
 import { causeName } from '../lib/causes';
 import { compressImage } from '../lib/image';
+import ScratchBoard, { type ScratchBoardHandle } from '../ui/ScratchBoard';
+import { focusPart, markFocus } from '../ui/ReviewFocus';
 import { explainError } from '../lib/llm';
-import { patchMistake, putImage, useImageURL } from '../lib/mistakes';
+import { findPeer, patchMistake, putImage, useImageURL } from '../lib/mistakes';
 import { inDailyReview, intervalsFor, loadSettings, useSettings } from '../lib/settings';
-import { applyReview, dueQueue, reviewKindFor, trackOf, type Track } from '../lib/srs';
+import { applyReview, dueQueue, reviewKindFor, trackOf, variantPlanOf, type Track } from '../lib/srs';
 import type { Mistake, Review, ReviewKind, SelfRating, Variant } from '../lib/types';
 import QuestionView, { FigMd, LETTERS, Options } from '../ui/QuestionView';
 import { AnswerKey } from './MistakePage';
 
 /** 变式题在后台预先生成（进入「待变式验证」时），复习时就不用等 */
 export function prefetchVariant(m: Mistake) {
-  if (m.variants.length || m.variantSkipped || !navigator.onLine) return;
+  if (m.variants.length || m.variantSkipped || variantPlanOf(m) !== 'ai' || !navigator.onLine) return;
   makeVariant(m)
     .then((v) => patchMistake(m.id, (x) => (v ? { ...x, variants: [...x.variants, v] } : { ...x, variantSkipped: true })))
     .catch(() => {});
@@ -33,7 +36,7 @@ async function record(m: Mistake, kind: ReviewKind, r: Omit<Review, 'at' | 'kind
   const at = Date.now();
   const track = trackOf(m);
   const next = await patchMistake(m.id, (x) => {
-    const st = applyReview({ status: x.status, srs: x.srs }, kind, { correct: r.correct, rating: r.selfRating }, at, intervalsFor(s, track), track);
+    const st = applyReview({ status: x.status, srs: x.srs }, kind, { correct: r.correct, rating: r.selfRating }, at, intervalsFor(s, track), track, { delayVerify: variantPlanOf(x) !== 'ai' });
     return { ...x, ...st, reviews: [...x.reviews, { at, kind, track, ...r }] };
   });
   if (next?.status === '待变式验证' && track === '解题') prefetchVariant(next);
@@ -58,9 +61,16 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const [variant, setVariant] = useState<Variant | null>(kind === '变式' ? m.variants[m.variants.length - 1] || null : null);
   const [vMsg, setVMsg] = useState('');
   const [vRetry, setVRetry] = useState(0);
+  const [peer, setPeer] = useState<Mistake | null>(null);
+  const [peerTried, setPeerTried] = useState<string[]>([]);
+  const [planNote, setPlanNote] = useState('');
   const [phase, setPhase] = useState<'redo' | 'before' | 'reveal' | 'relearn'>('redo');
   const [picked, setPicked] = useState<string[]>([]);
   const [work, setWork] = useState<{ id: string; blob: Blob } | null>(null);
+  const board = useRef<ScratchBoardHandle>(null);
+  const [ink, setInk] = useState(false);
+  const [boardSide, setBoardSide] = useState(() => localStorage.getItem('boardSide') === '1');
+  const [usePhoto, setUsePhoto] = useState(false);
   const [rating, setRating] = useState<SelfRating>();
   const [recall, setRecall] = useState('');
   const [ai, setAi] = useState<{ correct: boolean; comment: string } | null>(null);
@@ -91,12 +101,46 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
     };
   }, [kind, variant, m, vRetry]);
 
+  // 同类题：从错题库找同知识点的另一道题；找不到就改成独立重做原题（已经隔了 ≥ 14 天）
+  useEffect(() => {
+    if (kind !== '同类题' || peer) return;
+    let alive = true;
+    findPeer(m, peerTried).then((p) => {
+      if (!alive) return;
+      if (p) setPeer(p);
+      else {
+        setPlanNote(peerTried.length ? '没有更多同知识点的题了，这次独立重做原题。' : '错题库里还没有同知识点的其他题，这次独立重做原题（离上次做对已经隔了 14 天以上）。');
+        setKind('原题');
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [kind, peer, m, peerTried]);
+
   const isVariant = kind === '变式';
-  const stem = isVariant && variant ? variant.stem : m.stem.markdown;
-  const options = isVariant ? variant?.options : m.stem.options;
-  const keyLetters = isVariant ? (variant && /^[A-H]+$/.test(variant.answer.replace(/[\s,，、]/g, '')) ? [...variant.answer.replace(/[\s,，、]/g, '')].sort() : undefined) : m.answerKey.choice;
+  /** 「同类题」验证时做的那道历史题；其他情况就是这道题本身 */
+  const base = kind === '同类题' && peer ? peer : m;
+  const stem = isVariant && variant ? variant.stem : base.stem.markdown;
+  const options = isVariant ? variant?.options : base.stem.options;
+  const figures = isVariant ? [] : base.images.figures;
+  const keyLetters = isVariant ? (variant && /^[A-H]+$/.test(variant.answer.replace(/[\s,，、]/g, '')) ? [...variant.answer.replace(/[\s,，、]/g, '')].sort() : undefined) : base.answerKey.choice;
   const autoJudge = !!options?.length && !!keyLetters?.length;
   const needPhoto = track === '解题' && !autoJudge;
+  /** 复习聚焦只对原题有效（变式是新题，小问不一定对得上） */
+  const focus = kind === '原题' || kind === '抽查' ? m.reviewFocus : undefined;
+  const paperRef = useRef<HTMLDivElement>(null);
+  useEffect(() => markFocus(paperRef.current, focusPart(focus)), [focus, stem, phase]);
+  /** 解题类重做时显示草稿板（拍照是备选） */
+  const showBoard = phase === 'redo' && track === '解题' && !usePhoto;
+  const doneRedo = async () => {
+    // 草稿板上写过：把写的内容存成这次的做题过程（AI 判卷用）
+    if (showBoard && ink && board.current) {
+      const blob = await board.current.exportImage();
+      if (blob) setWork({ id: await putImage(m.id, blob), blob });
+    }
+    setPhase('before');
+  };
   const autoOk = autoJudge ? picked.join('') === keyLetters!.join('') : null;
 
   /** 变式题：题目疑有误 / 跳过换一题 */
@@ -105,8 +149,22 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
     setVariant(null);
     setPicked([]);
     setWork(null);
+    setInk(false);
     setPhase('redo');
     setVRetry((n) => n + 1);
+  };
+
+  /** 不出变式 / 不找同类题：以后这道题的最后一关是隔 14 天独立重做原题（现在已经隔够了，直接做原题） */
+  const skipToDelay = async () => {
+    await patchMistake(m.id, (x) => ({ ...x, variantPlan: 'delay' }));
+    setVariant(null);
+    setPeer(null);
+    setPicked([]);
+    setWork(null);
+    setInk(false);
+    setPhase('redo');
+    setPlanNote('以后这道题不出变式：最后一关是隔 14 天独立重做原题。');
+    setKind('原题');
   };
 
   const finish = async (correct: boolean) => {
@@ -116,6 +174,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
       selfRating: rating,
       seconds: Math.round((Date.now() - t0.current) / 1000),
       workImage: work?.id,
+      peerId: kind === '同类题' ? peer?.id : undefined,
       recall: recall.trim() || undefined,
       aiCheck: ai || undefined,
     });
@@ -124,6 +183,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
     else onDone();
   };
 
+  if (kind === '同类题' && !peer) return <Card title="同知识点的另一道题"><p className="muted">正在从错题库里找…</p></Card>;
   if (isVariant && !variant) {
     return (
       <Card title="变式题">
@@ -135,8 +195,9 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
 
   const title = (
     <>
-      {kind === '变式' ? '变式题' : kind === '抽查' ? '长间隔抽查' : '原题重做'} <Badge tone="info">{track}</Badge>{' '}
+      {kind === '变式' ? '变式题' : kind === '同类题' ? '同知识点的另一道题' : kind === '抽查' ? '长间隔抽查' : m.status === '待变式验证' ? '隔 14 天独立重做原题' : '原题重做'} <Badge tone="info">{track}</Badge>{' '}
       {isVariant && <Badge tone="info">AI 生成 · 答案已换路径校验</Badge>}
+      {kind === '同类题' && peer && <Badge tone="info">错题库 · {peer.source.kind} {peer.source.date}</Badge>}
     </>
   );
 
@@ -152,16 +213,35 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             <button className="ghost small" onClick={() => dropVariant('换一题')}>
               跳过换一题
             </button>
+            <button className="ghost small" onClick={() => skipToDelay()} title="这道题以后都不出 AI 变式">
+              不出变式，改成重做原题
+            </button>
+          </>
+        ) : kind === '同类题' && peer && phase === 'redo' ? (
+          <>
+            <button className="ghost small" onClick={() => (setPeerTried((t) => [...t, peer.id]), setPeer(null))}>
+              换一道
+            </button>
+            <button className="ghost small" onClick={() => skipToDelay()}>
+              改成重做原题
+            </button>
           </>
         ) : null
       }
     >
-      <div className="paper">
-        <QuestionView stem={stem} figures={isVariant ? [] : m.images.figures} />
+      <div className={showBoard && boardSide ? 'redo-side' : ''}>
+      {planNote && <p className="small muted">{planNote}</p>}
+      {focus && (
+        <p className="focus-banner">
+          🎯 这次只需要：<b>{focus}</b>
+        </p>
+      )}
+      <div className="paper" ref={paperRef}>
+        <QuestionView stem={stem} figures={figures} />
         {options?.length ? (
           <Options
             options={options}
-            figures={isVariant ? [] : m.images.figures}
+            figures={figures}
             marks={
               phase !== 'redo' && phase !== 'before' && autoJudge
                 ? (Object.fromEntries(options.map((_, i) => [i, keyLetters!.includes(LETTERS[i]) ? 'ok' : picked.includes(LETTERS[i]) ? 'bad' : undefined]).filter((x) => x[1])) as Record<number, 'ok' | 'bad'>)
@@ -172,12 +252,12 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
       </div>
 
       {phase === 'redo' && (
-        <>
+        <div className="redo-work">
           <p className="muted small">
             {track === '解题'
               ? autoJudge
-                ? '在纸上或 Goodnotes 里重做，再点你选的答案。'
-                : '在纸上或 Goodnotes 里完整重做一遍，拍照上传过程（必须全对才算对）。'
+                ? '在草稿板上算（或纸上），再点你选的答案。'
+                : '在下面的草稿板上用笔完整重做一遍（必须全对才算对），也可以改成拍草稿纸。'
               : '先自己答一遍（写下来或说出来），再往下。'}
           </p>
           {autoJudge && (
@@ -190,6 +270,30 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </div>
           )}
           {track === '解题' && (
+            <div className="row wrap" style={{ marginBottom: 8 }}>
+              <div className="seg">
+                <button className={!usePhoto ? 'on' : ''} onClick={() => setUsePhoto(false)}>
+                  ✏️ 草稿板
+                </button>
+                <button className={usePhoto ? 'on' : ''} onClick={() => setUsePhoto(true)}>
+                  📷 拍草稿纸
+                </button>
+              </div>
+              {!usePhoto && (
+                <button
+                  className="ghost small"
+                  onClick={() => {
+                    localStorage.setItem('boardSide', boardSide ? '0' : '1');
+                    setBoardSide(!boardSide);
+                  }}
+                >
+                  {boardSide ? '草稿板放到题目下面' : '草稿板放到题目右边'}
+                </button>
+              )}
+            </div>
+          )}
+          {showBoard && <ScratchBoard key={`b${vRetry}`} ref={board} onInk={setInk} height={boardSide ? 'calc(100dvh - 260px)' : undefined} />}
+          {track === '解题' && usePhoto && (
             <div className="row wrap" style={{ marginBottom: 10 }}>
               <label className="btn">
                 📷 {work ? '换一张' : needPhoto ? '上传重做过程（必填）' : '上传重做过程（选填）'}
@@ -201,7 +305,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                     const f = e.target.files?.[0];
                     e.target.value = '';
                     if (!f) return;
-                    const blob = await compressImage(f, 1800, 0.8);
+                    const blob = await compressImage(f, 1400, 0.72);
                     setWork({ id: await putImage(m.id, blob), blob });
                   }}
                 />
@@ -209,11 +313,15 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               {work && <WorkPhoto id={work.id} />}
             </div>
           )}
-          <button className="primary" disabled={(autoJudge && !picked.length) || (needPhoto && !work)} onClick={() => setPhase('before')}>
-            做完了
-          </button>
-        </>
+          <div className="row">
+            <button className="primary" disabled={(autoJudge && !picked.length) || (needPhoto && !(usePhoto ? work : ink))} onClick={doneRedo}>
+              做完了
+            </button>
+            {needPhoto && !(usePhoto ? work : ink) && <span className="muted small">{usePhoto ? '先拍草稿纸' : '先在草稿板上写'}</span>}
+          </div>
+        </div>
       )}
+      </div>
 
       {phase === 'before' && (
         <>
@@ -257,11 +365,11 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </>
           ) : (
             <>
-              <AnswerKey m={m} />
-              {(m.answerKey.status === '稍后补' || phase === 'relearn') && m.diagnosis && (
+              <AnswerKey m={base} />
+              {(base.answerKey.status === '稍后补' || phase === 'relearn') && base.diagnosis && (
                 <details open={phase === 'relearn'}>
-                  <summary>{m.answerKey.status === '稍后补' ? 'AI 解析（未核对）' : '完整解析'}</summary>
-                  <FigMd text={m.diagnosis.fullSolution} figures={m.images.figures} />
+                  <summary>{base.answerKey.status === '稍后补' ? 'AI 解析（未核对）' : '完整解析'}</summary>
+                  <FigMd text={base.diagnosis.fullSolution} figures={base.images.figures} />
                 </details>
               )}
             </>
@@ -289,6 +397,12 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </div>
           )}
           {!!m.reflection?.causeCodes.length && <p className="small muted">当时的错因：{m.reflection.causeCodes.map(causeName).join('、')}</p>}
+          {m.note?.markdown && (
+            <details className="review-note" open>
+              <summary>我的笔记 / 关键步骤</summary>
+              <NoteView markdown={m.note.markdown} />
+            </details>
+          )}
         </>
       )}
 
@@ -304,7 +418,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                   onClick={async () => {
                     setAiBusy('AI 判卷中…');
                     try {
-                      setAi(await checkRedo(m, work.blob, isVariant ? variant! : undefined));
+                      setAi(await checkRedo(m, work.blob, isVariant ? variant! : undefined, undefined, focus));
                     } catch (e) {
                       setAi({ correct: false, comment: `判卷失败：${explainError(e)}（自己判断就好）` });
                     } finally {
@@ -427,7 +541,7 @@ export default function ReviewPage({ go }: { go: (r: string) => void }) {
           </span>
         )}
       </div>
-      <p className="muted small no-print">相邻的题故意排成不同科目、不同知识点（交错练习记得更牢）。</p>
+      <p className="muted small no-print">同一科连着做几道再换科；科内把容易混的题型交错排，先判断用哪种方法再动笔（交错练习记得更牢）。</p>
       {cur && cur.id === ids[i] && <ReviewItem key={cur.id} m={cur} onDone={() => setI(i + 1)} />}
     </div>
   );

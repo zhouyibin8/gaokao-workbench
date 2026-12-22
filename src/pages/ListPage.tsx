@@ -6,6 +6,7 @@ import { CAUSE_GROUPS, causeName } from '../lib/causes';
 import { alive, useLive } from '../lib/mistakes';
 import { MISTAKE_SUBJECTS, OUTCOMES, SOURCE_KINDS, STATUSES, type Mistake } from '../lib/types';
 import { nodePath } from '../ui/NodePicker';
+import type { Subject } from '../lib/curriculum';
 import { STATUS_TONE } from './MistakePage';
 import CauseClusters from '../ui/CauseClusters';
 import { setPrintIds } from './PrintPage';
@@ -31,6 +32,8 @@ interface Filter {
   q: string;
   from: string;
   to: string;
+  /** 知识点（课程目录节点 id），包含它下面的所有子节点；看板热力图点进来时用 */
+  node?: string;
 }
 const EMPTY: Filter = { subject: '', status: '', outcome: '', source: '', cause: '', q: '', from: '', to: '' };
 
@@ -42,9 +45,10 @@ export function matches(m: Mistake, f: Filter): boolean {
   if (f.cause && !(m.reflection?.causeCodes || []).concat(m.diagnosis?.causeCodes || []).includes(f.cause)) return false;
   if (f.from && m.source.date < f.from) return false;
   if (f.to && m.source.date > f.to) return false;
+  if (f.node && !m.nodeIds.some((id) => id === f.node || id.startsWith(f.node + '.'))) return false;
   if (f.q) {
     const k = f.q.toLowerCase();
-    const hay = [m.stem.markdown, ...(m.stem.options || []), m.myAnswerText, m.core?.text, m.source.note, ...m.nodeIds.map((n) => nodePath(m.subject, n))].join(' ').toLowerCase();
+    const hay = [m.stem.markdown, ...(m.stem.options || []), m.myAnswerText, m.core?.text, m.note?.markdown, m.source.note, ...m.nodeIds.map((n) => nodePath(m.subject, n))].join(' ').toLowerCase();
     if (!hay.includes(k)) return false;
   }
   return true;
@@ -139,7 +143,12 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
         <Sel label="全部错因" value={f.cause} onChange={(v) => set({ cause: v })} items={CAUSE_GROUPS.flatMap((g) => g.items.map((i) => ({ v: i.code, t: `${g.name}·${i.name}` })))} />
         <input type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} aria-label="从" />
         <input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} aria-label="到" />
-        {JSON.stringify(f) !== JSON.stringify(EMPTY) && (
+        {f.node && (
+          <button className="chip on" onClick={() => set({ node: undefined })} title="去掉这个筛选">
+            知识点：{nodePath(f.subject as Subject, f.node).split(' › ').slice(-2).join(' › ')} ×
+          </button>
+        )}
+        {JSON.stringify({ ...f, node: f.node || undefined }) !== JSON.stringify(EMPTY) && (
           <button className="ghost" onClick={() => set(EMPTY)}>
             清除筛选
           </button>

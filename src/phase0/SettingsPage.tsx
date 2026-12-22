@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Card, Badge } from '../components';
-import { extraBodyForPlatform, modelsForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Platform, type Role, type RoleProvider, type Settings } from '../lib/settings';
+import { DEFAULT_GAOKAO_AT, extraBodyForPlatform, modelsForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Platform, type Role, type RoleProvider, type Settings } from '../lib/settings';
 
 export default function SettingsPage() {
   const s = useSettings();
@@ -139,6 +139,14 @@ export default function SettingsPage() {
           <label htmlFor="timeout">超时（秒）</label>
           <input id="timeout" type="number" min={10} max={600} value={draft.timeoutMs / 1000} onChange={(e) => set({ timeoutMs: Math.max(10, Number(e.target.value) || 60) * 1000 })} style={{ width: 120 }} />
         </div>
+      </Card>
+
+      <Card title="高考倒计时">
+        <div className="field">
+          <label htmlFor="gaokao">高考开考时间（北京时间）</label>
+          <input id="gaokao" type="datetime-local" value={draft.gaokaoAt || DEFAULT_GAOKAO_AT} onChange={(e) => e.target.value && set({ gaokaoAt: e.target.value })} style={{ width: 240 }} />
+        </div>
+        <p className="small muted" style={{ marginBottom: 0 }}>默认 2028 年 6 月 7 日 9:00（第一科语文开考）。侧栏顶上的倒计时按这个时间算。</p>
       </Card>
 
       <Card title="复习">

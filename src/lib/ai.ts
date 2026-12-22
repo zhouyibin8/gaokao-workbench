@@ -292,12 +292,12 @@ export async function makeVariant(
 }
 
 /** 复习「AI 判卷」：重做过程照片 + 标准答案 → 是否全对 */
-export async function checkRedo(m: Mistake, work: Blob, variant?: Variant, signal?: AbortSignal) {
+export async function checkRedo(m: Mistake, work: Blob, variant?: Variant, signal?: AbortSignal, focus?: string) {
   const q = variant ? variant.stem + (variant.options?.length ? '\n' + variant.options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join('\n') : '') : stemText(m);
   const key = variant ? `${variant.answer}\n${variant.solution}` : answerKeyText(m);
   return (
     await callJSON(
-      { role: 'vision', purpose: '复习·AI 判卷', system: PR.system(m.subject), user: [await img(work), { type: 'text', text: `【题目】\n${q}\n【标准答案】\n${key}` }], timeoutMs: 120000, signal },
+      { role: 'vision', purpose: '复习·AI 判卷', system: PR.system(m.subject), user: [await img(work), { type: 'text', text: `【题目】\n${q}\n【标准答案】\n${key}${focus ? `\n【这次只要求】${focus}` : ''}` }], timeoutMs: 120000, signal },
       vReviewCheck,
     )
   ).value;

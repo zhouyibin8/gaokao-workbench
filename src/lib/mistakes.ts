@@ -85,7 +85,7 @@ export const alive = <T extends { deletedAt?: number }>(m: T) => !m.deletedAt;
 
 /** 删掉录题草稿里没用上的图片 */
 export async function pruneImages(m: Mistake): Promise<void> {
-  const used = new Set([...m.images.photos, ...(m.images.originals || []), ...m.images.figures, m.images.stem, m.images.mine, m.images.key, ...(m.reviews || []).map((r) => r.workImage)].filter(Boolean) as string[]);
+  const used = new Set([...m.images.photos, ...(m.images.originals || []), ...m.images.figures, m.images.stem, m.images.mine, m.images.key, ...(m.reviews || []).map((r) => r.workImage), ...(m.note?.images || [])].filter(Boolean) as string[]);
   const all = await db.images.where('mistakeId').equals(m.id).primaryKeys();
   const unused = all.filter((k) => !used.has(k));
   if (unused.length) await db.images.bulkDelete(unused);
@@ -116,4 +116,25 @@ export function useImageURL(id: string | undefined): string | undefined {
 
 export async function getImageBlob(id: string): Promise<Blob | undefined> {
   return (await db.images.get(id))?.blob;
+}
+
+/**
+ * 「同类题」验证：错题库里同一知识点的另一道题（同节点优先，其次同一上级节点）。
+ * 要有题干和答案；不要好题以外的空题、不要回收站里的、不要已经试过的。
+ */
+export async function findPeer(m: Mistake, exclude: string[] = []): Promise<Mistake | null> {
+  if (!m.nodeIds.length) return null;
+  const parents = new Set(m.nodeIds.map((id) => id.split('.').slice(0, -1).join('.')).filter((p) => p.split('.').length >= 3));
+  const all = await db.mistakes.where('subject').equals(m.subject).toArray();
+  const scored = all
+    .filter((x) => x.id !== m.id && !x.deletedAt && !exclude.includes(x.id) && x.stem.markdown.trim() && (x.answerKey.status === '已录入' || x.diagnosis))
+    .map((x) => {
+      const exact = x.nodeIds.some((id) => m.nodeIds.includes(id));
+      const near = !exact && x.nodeIds.some((id) => parents.has(id.split('.').slice(0, -1).join('.')) || parents.has(id));
+      const last = x.reviews.length ? x.reviews[x.reviews.length - 1].at : 0;
+      return { x, score: exact ? 2 : near ? 1 : 0, last };
+    })
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score || a.last - b.last);
+  return scored[0]?.x || null;
 }

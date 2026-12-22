@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { countdownParts } from '../src/ui/Countdown';
+import { markHighlights, noteImageIds } from '../src/ui/MistakeNote';
+import { matches } from '../src/pages/ListPage';
+import { DEFAULT_GAOKAO_AT, gaokaoTime } from '../src/lib/settings';
+import type { Mistake } from '../src/lib/types';
+
+describe('高考倒计时', () => {
+  it('默认 2028-06-07 9:00 北京时间', () => {
+    expect(DEFAULT_GAOKAO_AT).toBe('2028-06-07T09:00');
+    expect(new Date(gaokaoTime(null)).toISOString()).toBe('2028-06-07T01:00:00.000Z');
+    expect(new Date(gaokaoTime({ gaokaoAt: '2028-06-08T09:00' })).toISOString()).toBe('2028-06-08T01:00:00.000Z');
+    expect(gaokaoTime({ gaokaoAt: 'bad' })).toBe(gaokaoTime(null));
+  });
+  it('拆成天、时、分、秒；考完返回 null', () => {
+    const target = gaokaoTime(null);
+    const now = target - (3 * 86400 + 4 * 3600 + 5 * 60 + 6) * 1000 - 300;
+    expect(countdownParts(target, now)).toEqual({ d: 3, h: 4, m: 5, s: 6 });
+    expect(countdownParts(target, target)).toBeNull();
+    // 2026-12-22 0:00 北京时间 → 533 天 9 小时
+    expect(countdownParts(target, Date.parse('2026-12-22T00:00:00+08:00'))).toEqual({ d: 533, h: 9, m: 0, s: 0 });
+  });
+});
+
+describe('错题笔记', () => {
+  it('==高亮== 变成可渲染的标记，不跨行', () => {
+    expect(markHighlights('先 ==分解重力== 再列 ==牛二==')).toBe('先 [分解重力](#hl) 再列 [牛二](#hl)');
+    expect(markHighlights('==先代入 x=2== 再算')).toBe('[先代入 x=2](#hl) 再算');
+    expect(markHighlights('a == b\nc == d')).toBe('a == b\nc == d');
+  });
+  it('找出笔记里引用的图片', () => {
+    expect(noteImageIds('看图 ![图](img:ab12)\n\n![图](img:cd-34) 和 ![图](img:ab12)')).toEqual(['ab12', 'cd-34']);
+    expect(noteImageIds('没有图')).toEqual([]);
+  });
+});
+
+describe('错题库按知识点筛选', () => {
+  const m = (nodeIds: string[]) => ({ subject: '数学', status: '巩固中', outcome: '做错', source: { kind: '作业', date: '2026-12-01' }, stem: { markdown: '' }, nodeIds }) as unknown as Mistake;
+  const f = { subject: '', status: '', outcome: '', source: '', cause: '', q: '', from: '', to: '' };
+  it('包含子节点，不误中前缀相同的兄弟节点', () => {
+    expect(matches(m(['ma.core.func.t02.m03']), { ...f, node: 'ma.core.func' })).toBe(true);
+    expect(matches(m(['ma.core.func']), { ...f, node: 'ma.core.func' })).toBe(true);
+    expect(matches(m(['ma.core.func2.t01']), { ...f, node: 'ma.core.func' })).toBe(false);
+    expect(matches(m([]), { ...f, node: 'ma.core.func' })).toBe(false);
+  });
+});
+
+import { applyReview, DAY, dayStart, figureDependent, reviewKindFor, variantPlanOf } from '../src/lib/srs';
+
+describe('变式边界：强依赖配图的题', () => {
+  const plain = { stem: { markdown: '解方程 $x^2=4$' }, images: { photos: [], figures: [] } } as unknown as Mistake;
+  const fig = { stem: { markdown: '如图[图1]所示，求磁场中的半径' }, images: { photos: [], figures: ['f1'] } } as unknown as Mistake;
+  it('配图题默认不出 AI 变式，改用同类题；可以手动改', () => {
+    expect(figureDependent(plain)).toBe(false);
+    expect(figureDependent(fig)).toBe(true);
+    expect(variantPlanOf(plain)).toBe('ai');
+    expect(variantPlanOf(fig)).toBe('peer');
+    expect(variantPlanOf({ ...fig, variantPlan: 'ai' })).toBe('ai');
+    const v = { status: '待变式验证' as const, variants: [] };
+    expect(reviewKindFor({ ...v, ...plain })).toBe('变式');
+    expect(reviewKindFor({ ...v, ...fig })).toBe('同类题');
+    expect(reviewKindFor({ ...v, ...fig, variantPlan: 'delay' })).toBe('原题');
+    expect(reviewKindFor({ ...v, ...fig }, '背诵')).toBe('原题');
+  });
+  it('不出 AI 变式的题：进入最后一关至少隔 14 天；同类题做对 → 已掌握', () => {
+    const T0 = new Date(2026, 11, 1, 20).getTime();
+    const IV = [3, 8, 21, 45, 90];
+    const s = { status: '巩固中' as const, srs: { step: 1, nextReviewAt: 0, consecutiveCorrect: 1, streakStartAt: T0 } };
+    const shortIv = [3, 5, 5, 5];
+    const a = applyReview(s, '原题', { correct: true, rating: '会' }, T0 + 8 * DAY, shortIv, '解题', { delayVerify: true });
+    expect(a.status).toBe('待变式验证');
+    expect(a.srs.nextReviewAt).toBe(dayStart(T0 + 8 * DAY, 14));
+    const b = applyReview(s, '原题', { correct: true, rating: '会' }, T0 + 8 * DAY, shortIv, '解题');
+    expect(b.srs.nextReviewAt).toBe(dayStart(T0 + 8 * DAY, 5));
+    const c = applyReview(a, '同类题', { correct: true, rating: '会' }, T0 + 22 * DAY, IV, '解题');
+    expect(c.status).toBe('已掌握');
+  });
+});

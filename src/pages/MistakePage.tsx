@@ -11,9 +11,11 @@ import { causeName, causesFor, customCause, parseCustomCause, recentCustomCauses
 import { explainError } from '../lib/llm';
 import { patchMistake, softDeleteMistake, useImageURL, useLive } from '../lib/mistakes';
 import { intervalsFor, isLight, loadSettings, useSettings } from '../lib/settings';
-import { afterReflection, defaultTrack, TRACKS, trackOf, type Track } from '../lib/srs';
+import { afterReflection, defaultTrack, figureDependent, TRACKS, trackOf, VARIANT_PLAN_LABEL, variantPlanOf, type Track } from '../lib/srs';
 import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
+import MistakeNoteCard from '../ui/MistakeNote';
+import ReviewFocusEditor from '../ui/ReviewFocus';
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
 import { LookupArea } from '../ui/Lookup';
@@ -444,6 +446,16 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </Card>
       )}
 
+      {track === '解题' && (
+        <Card title="🎯 复习聚焦（可选）">
+          <ReviewFocusEditor m={m} />
+        </Card>
+      )}
+
+      <Card title="📝 笔记 / 关键步骤">
+        <MistakeNoteCard m={m} />
+      </Card>
+
       {m.status === '待复盘' && (
         <div className="sticky-actions row wrap">
           <button className="primary" disabled={!reflected || (!coreOk && !lightSubject)} onClick={() => finish(false)}>
@@ -523,8 +535,23 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       )}
 
       {m.status !== '待复盘' && !light && track === '解题' && (
-        <Card title="变式题" actions={<button onClick={genVariant}>生成一道变式</button>}>
-          <p className="muted small">AI 生成后会另开一次调用独立求解，两个答案一致才保留。</p>
+        <Card title="掌握前的最后一关" actions={variantPlanOf(m) === 'ai' ? <button onClick={genVariant}>生成一道变式</button> : null}>
+          <p className="muted small">原题连续做对后，用什么确认「真的会了」：</p>
+          <div className="seg wrap" style={{ marginBottom: 8 }}>
+            {(['ai', 'peer', 'delay'] as const).map((p) => (
+              <button key={p} className={variantPlanOf(m) === p ? 'on' : ''} onClick={() => patchMistake(m.id, (x) => ({ ...x, variantPlan: p }))}>
+                {VARIANT_PLAN_LABEL[p]}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">
+            {variantPlanOf(m) === 'ai'
+              ? 'AI 改条件出一道新题，再换一种方法独立验算，两个答案一致才保留。'
+              : variantPlanOf(m) === 'peer'
+                ? '从错题库里找同一知识点的另一道题来做；找不到就改成隔 14 天独立重做原题。'
+                : '不出新题：最后一次原题重做至少隔 14 天，独立做对就算掌握。'}
+            {figureDependent(m) && ' 这道题依赖配图，AI 改条件容易和图矛盾，所以默认不出 AI 变式。'}
+          </p>
           {variantMsg && <p className="small">{variantMsg}</p>}
           {m.variantSkipped && !m.variants.length && <p className="small muted">本题暂不生成变式，复习时用原题验证。</p>}
           {m.variants.map((v, i) => (

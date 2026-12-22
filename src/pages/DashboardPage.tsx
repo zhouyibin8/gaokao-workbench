@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Card } from '../components';
 import { causeName } from '../lib/causes';
 import { CURRICULA, pathOf } from '../lib/curriculum';
+import type { CurriculumNode } from '../lib/curriculum/outline';
 import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
@@ -58,47 +59,86 @@ function Funnel({ ms }: { ms: Mistake[] }) {
   );
 }
 
+/** 知识点热力图：先按章，点有下一级的格子进去看更细的知识点，最底层点格子看题 */
 function Heatmap({ ms, subject, go }: { ms: Mistake[]; subject: string; go: (r: string) => void }) {
   const nodes = CURRICULA.find((c) => c.subject === subject)?.nodes;
-  const cells = useMemo(() => {
-    if (!nodes) return [];
-    // 按第二层（章 / 专题）汇总未掌握的错题
-    const byId = new Map(nodes.map((n) => [n.id, n]));
-    const chapterOf = (id: string) => {
-      let n = byId.get(id);
-      const chain: string[] = [];
-      while (n) {
-        chain.unshift(n.id);
-        n = n.parentId ? byId.get(n.parentId) : undefined;
-      }
-      return chain[1] || chain[0];
-    };
+  const [path, setPath] = useState<string[]>([]);
+  useEffect(() => setPath([]), [subject]);
+  const cur = path[path.length - 1];
+  const kids = useMemo(() => {
+    const m = new Map<string | null, CurriculumNode[]>();
+    for (const n of nodes || []) m.set(n.parentId, [...(m.get(n.parentId) || []), n]);
+    return m;
+  }, [nodes]);
+  // 每个节点（含子树）里还没掌握的错题数
+  const count = useMemo(() => {
     const c = new Map<string, number>();
-    for (const m of ms) if (m.subject === subject && m.status !== '已掌握' && !m.deletedAt && m.outcome !== '好题') for (const id of new Set(m.nodeIds.map(chapterOf))) if (id) c.set(id, (c.get(id) || 0) + 1);
-    const chapters = nodes.filter((n) => {
-      const p = n.parentId ? byId.get(n.parentId) : undefined;
-      return p && !p.parentId;
-    });
-    return chapters.map((n) => ({ id: n.id, name: pathOf(nodes, n.id).slice(-1)[0], book: pathOf(nodes, n.id)[0], n: c.get(n.id) || 0 }));
-  }, [ms, nodes, subject]);
+    for (const m of ms) {
+      if (m.subject !== subject || m.status === '已掌握' || m.deletedAt || m.outcome === '好题') continue;
+      const hit = new Set<string>();
+      for (const id of m.nodeIds) {
+        const parts = id.split('.');
+        for (let i = 1; i <= parts.length; i++) hit.add(parts.slice(0, i).join('.'));
+      }
+      for (const id of hit) c.set(id, (c.get(id) || 0) + 1);
+    }
+    return c;
+  }, [ms, subject]);
   if (!nodes) return <p className="muted small">{subject}没有课程目录，看不了热力图。</p>;
-  const max = Math.max(1, ...cells.map((c) => c.n));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  // 顶层：每本册下面的章，按册分组；点进去后：当前节点的下一级
+  const groups: { title: string; cells: CurriculumNode[] }[] = cur ? [{ title: '', cells: kids.get(cur) || [] }] : (kids.get(null) || []).map((book) => ({ title: book.name, cells: kids.get(book.id) || [] }));
+  const all = groups.flatMap((g) => g.cells);
+  const max = Math.max(1, ...all.map((c) => count.get(c.id) || 0));
   const color = (n: number) => (n ? SEQ[Math.min(SEQ.length - 1, Math.floor((n / max) * (SEQ.length - 1)) || 1)] : '#f4f4f4');
   const dark = (n: number) => n > 0 && SEQ.indexOf(color(n)) >= 3;
+  const showList = (id: string) => {
+    sessionStorage.setItem('listFilter', JSON.stringify({ subject, node: id }));
+    go('list');
+  };
+  const open = (n: CurriculumNode) => {
+    if ((kids.get(n.id) || []).length) setPath([...path, n.id]);
+    else if (count.get(n.id)) showList(n.id);
+  };
   return (
     <>
-      {[...new Set(cells.map((c) => c.book))].map((book) => (
-        <div key={book}>
-          <div className="heat-book">{book}</div>
+      {cur && (
+        <nav className="crumbs row wrap" aria-label="热力图层级">
+          <button className="ghost small" onClick={() => setPath([])}>
+            全部章节
+          </button>
+          {path.map((id, i) => (
+            <span key={id} className="row">
+              <span className="muted">›</span>
+              <button className={`ghost small ${i === path.length - 1 ? 'on' : ''}`} onClick={() => setPath(path.slice(0, i + 1))}>
+                {byId.get(id)?.name}
+              </button>
+            </span>
+          ))}
+          {!!count.get(cur) && (
+            <button className="small" style={{ marginLeft: 'auto' }} onClick={() => showList(cur)}>
+              看这部分的 {count.get(cur)} 道题
+            </button>
+          )}
+        </nav>
+      )}
+      {groups.map((g) => (
+        <div key={g.title || 'cur'}>
+          {g.title && <div className="heat-book">{g.title}</div>}
           <div className="heat">
-            {cells
-              .filter((c) => c.book === book)
-              .map((c) => (
-                <button key={c.id} className="heat-cell" style={{ background: color(c.n), color: dark(c.n) ? '#fff' : '#191919' }} title={`${c.book} › ${c.name}：${c.n} 道未掌握`} onClick={() => c.n && (sessionStorage.setItem('listFilter', JSON.stringify({ subject, q: c.name })), go('list'))}>
+            {g.cells.map((c) => {
+              const n = count.get(c.id) || 0;
+              const deeper = (kids.get(c.id) || []).length > 0;
+              return (
+                <button key={c.id} className="heat-cell" style={{ background: color(n), color: dark(n) ? '#fff' : '#191919' }} title={`${pathOf(nodes, c.id).join(' › ')}：${n} 道未掌握${deeper ? '（点开看细分）' : n ? '（点开看题）' : ''}`} onClick={() => open(c)} aria-label={`${c.name}，${n} 道未掌握${deeper ? '，点开看细分' : ''}`}>
                   <span className="heat-name">{c.name}</span>
-                  <b>{c.n || ''}</b>
+                  <span className="heat-foot">
+                    <b>{n || ''}</b>
+                    {deeper && <span className="heat-more">›</span>}
+                  </span>
                 </button>
-              ))}
+              );
+            })}
           </div>
         </div>
       ))}
@@ -107,9 +147,9 @@ function Heatmap({ ms, subject, go }: { ms: Mistake[]; subject: string; go: (r: 
         {SEQ.map((c) => (
           <i key={c} style={{ background: c }} />
         ))}
-        <span>多（未掌握错题数，点格子看题）</span>
+        <span>多（未掌握错题数）。带 › 的格子点开看更细的知识点，最底层点格子看题。</span>
       </div>
-      <TableView head={['章节', '未掌握错题']} rows={cells.filter((c) => c.n).sort((a, b) => b.n - a.n).map((c) => [`${c.book} › ${c.name}`, c.n])} />
+      <TableView head={['知识点', '未掌握错题']} rows={all.filter((c) => count.get(c.id)).sort((a, b) => (count.get(b.id) || 0) - (count.get(a.id) || 0)).map((c) => [pathOf(nodes, c.id).join(' › '), count.get(c.id) || 0])} />
     </>
   );
 }
@@ -194,7 +234,7 @@ function EmailCard() {
   return (
     <Card title="每天发邮件给 Berry" className="no-print">
       <p className="small muted">
-        打开后，日报和周报（只有统计数字，没有题目原文）会上传到私有仓库 <code>reports/</code> 文件夹，仓库里的定时任务每晚 23:00 把当天日报发到 Berry 的邮箱，周日再加发周报；那天没打开工作台，邮件会写"今天没有学习"。
+        打开后，日报和周报（只有统计数字，没有题目原文）会上传到私有仓库 <code>reports/</code> 文件夹，仓库里的定时任务每晚 24:00 把这一天的日报发到 Berry 的邮箱，周日再加发周报；那天没打开工作台，邮件会写"今天没有学习"。
         需要「课本」页里填的 GitHub token 有 <b>Contents：Read and write</b> 权限（README 里有步骤）。
       </p>
       <label className="check">
@@ -263,10 +303,10 @@ export default function DashboardPage({ go }: { go: (r: string) => void }) {
       <div className="row wrap no-print" style={{ justifyContent: 'space-between' }}>
         <h1>看板</h1>
         <div className="seg">
-          <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>
+          <button className={tab === 'board' ? 'on' : ''} onClick={() => (setTab('board'), go('board'))}>
             看板
           </button>
-          <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>
+          <button className={tab === 'reports' ? 'on' : ''} onClick={() => (setTab('reports'), go('reports'))}>
             日报 / 周报
           </button>
         </div>

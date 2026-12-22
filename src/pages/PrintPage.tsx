@@ -8,6 +8,7 @@ import { useLive } from '../lib/mistakes';
 import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import { AnswerKey } from './MistakePage';
+import { NoteView } from '../ui/MistakeNote';
 
 export const PRINT_KEY = 'printIds';
 export function getPrintIds(): string[] {
@@ -92,6 +93,12 @@ export default function PrintPage({ go }: { go: (r: string) => void }) {
                   </>
                 )}
                 {m.core?.status === '已确认' && <p className="small">💡 {m.core.text}</p>}
+                {m.note?.markdown && (
+                  <div className="small">
+                    <b>📝 我的笔记</b>
+                    <NoteView markdown={m.note.markdown} />
+                  </div>
+                )}
               </div>
             );
           })}

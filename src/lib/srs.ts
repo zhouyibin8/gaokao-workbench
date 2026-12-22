@@ -6,13 +6,27 @@
  *  - 背诵：1 → 2 → 4 → 7 → 15 → 30 → 60 天（和单词一样），不出变式；在 ≥15 天的间隔后还答对 → 已掌握
  * 「对但不太确定」不升档；做错或「不会」回到第一档（连续重学）。已掌握的题 60 天后抽查，抽查做错回到巩固中。
  */
-import type { Mistake, MistakeStatus, ReviewKind, SelfRating } from './types';
+import type { Mistake, MistakeStatus, ReviewKind, SelfRating, VariantPlan } from './types';
 
 export const DAY = 24 * 3600 * 1000;
 export const SPOT_CHECK_DAYS = 60;
 export const NEED_CONSECUTIVE = 2;
 /** 触发变式前，两次做对之间至少隔几天（防止靠短时记忆「选 C」过关） */
 export const VARIANT_MIN_GAP_DAYS = 7;
+/** 不出 AI 变式的题（强依赖配图）：最后一关是隔至少 14 天独立重做原题（或同知识点的另一道题） */
+export const DELAY_VERIFY_DAYS = 14;
+
+/**
+ * 强依赖配图的题：AI 改文字条件出变式，容易和原图的几何关系、物理过程矛盾，默认不出。
+ * 判据：题干里引用了 [图N]，或者录题时框了插图。
+ */
+export function figureDependent(m: Pick<Mistake, 'stem' | 'images'>): boolean {
+  return /\[图\s*\d+\]/.test(m.stem.markdown) || (m.images?.figures?.length || 0) > 0;
+}
+export function variantPlanOf(m: Pick<Mistake, 'variantPlan' | 'stem' | 'images'>): VariantPlan {
+  return m.variantPlan ?? (figureDependent(m) ? 'peer' : 'ai');
+}
+export const VARIANT_PLAN_LABEL: Record<VariantPlan, string> = { ai: 'AI 出变式题', peer: '同知识点的另一道题', delay: '隔 14 天独立重做原题' };
 export type Track = '解题' | '背诵';
 export const TRACKS: Track[] = ['解题', '背诵'];
 export const DEFAULT_TRACK_INTERVALS: Record<Track, number[]> = { 解题: [3, 8, 21, 45, 90], 背诵: [1, 2, 4, 7, 15, 30, 60] };
@@ -61,8 +75,13 @@ export function afterReflection(at: number, intervals: number[]): SrsState {
 }
 
 /** 这次复习应该做什么 */
-export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantSkipped'>, track: Track = '解题'): ReviewKind {
-  if (m.status === '待变式验证') return m.variantSkipped || track === '背诵' ? '原题' : '变式';
+export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantSkipped'> & Partial<Pick<Mistake, 'variantPlan' | 'stem' | 'images'>>, track: Track = '解题'): ReviewKind {
+  if (m.status === '待变式验证') {
+    if (track === '背诵') return '原题';
+    const plan = m.stem ? variantPlanOf(m as Pick<Mistake, 'variantPlan' | 'stem' | 'images'>) : (m.variantPlan ?? 'ai');
+    if (plan === 'peer') return '同类题';
+    return plan === 'ai' && !m.variantSkipped ? '变式' : '原题';
+  }
   if (m.status === '已掌握') return '抽查';
   return '原题';
 }
@@ -71,7 +90,7 @@ export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantS
  * 记录一次复习结果后的新状态。「知识检验」不改变状态。
  * outcome 也可以只传 boolean（旧接口：当作「对 + 有把握」/「错」）。
  */
-export function applyReview(cur: SrsState, kind: ReviewKind, outcome: boolean | ReviewOutcome, at: number, intervals: number[], track: Track = '解题'): SrsState {
+export function applyReview(cur: SrsState, kind: ReviewKind, outcome: boolean | ReviewOutcome, at: number, intervals: number[], track: Track = '解题', opts: { delayVerify?: boolean } = {}): SrsState {
   if (kind === '知识检验' || cur.status === '待复盘') return cur;
   const o: ReviewOutcome = typeof outcome === 'boolean' ? { correct: outcome, rating: outcome ? '会' : undefined } : outcome;
   const correct = o.correct && o.rating !== '不会';
@@ -94,9 +113,12 @@ export function applyReview(cur: SrsState, kind: ReviewKind, outcome: boolean | 
       return { status: '巩固中', srs: { step, nextReviewAt: dayStart(at, interval(intervals, step)), consecutiveCorrect: cc, streakStartAt } };
     }
     const gapOk = at - streakStartAt >= VARIANT_MIN_GAP_DAYS * DAY - DAY / 2;
+    const toVerify = cc >= NEED_CONSECUTIVE && gapOk;
+    // 不出 AI 变式的题：最后一关至少隔 14 天
+    const days = toVerify && opts.delayVerify ? Math.max(DELAY_VERIFY_DAYS, interval(intervals, step)) : interval(intervals, step);
     return {
-      status: cc >= NEED_CONSECUTIVE && gapOk ? '待变式验证' : '巩固中',
-      srs: { step, nextReviewAt: dayStart(at, interval(intervals, step)), consecutiveCorrect: cc, streakStartAt },
+      status: toVerify ? '待变式验证' : '巩固中',
+      srs: { step, nextReviewAt: dayStart(at, days), consecutiveCorrect: cc, streakStartAt },
     };
   }
   if (unsure && cur.status === '待变式验证') {
@@ -110,22 +132,47 @@ export function applyReview(cur: SrsState, kind: ReviewKind, outcome: boolean | 
   };
 }
 
+/** 同一科连着做几道再换科 */
+export const SUBJECT_BLOCK = 4;
+
+/** 知识点的「章」：节点 id 前三段（如 ph.mech.newton），用来判断两道题是不是同一块易混内容 */
+const chapterOf = (x: Pick<Mistake, 'nodeIds'>) => (x.nodeIds[0] || '').split('.').slice(0, 3).join('.');
+
 /**
- * 交错排序（Rohrer et al., 2020）：相邻两题尽量不同科目、不同知识点。
- * 贪心：每次从剩下的题里挑第一道和上一题科目不同（其次知识点不同）的。
+ * 复习排序：同科分块 + 科内交错（Rohrer et al., 2020；Brunmair & Richter, 2019 元分析）。
+ * 交错的好处来自「相似、容易混的题型挨着做」，逼自己先判断用哪种方法；跨科轮换没有这个效果，反而来回切换耗神。
+ * - 每科连着做 SUBJECT_BLOCK 道再换科，科目块之间尽量不连着同一科；
+ * - 解题：科内相邻两题尽量不同章（如牛顿定律 / 动能定理 / 动量守恒交错）；
+ * - 背诵（单词、语文默写、生物课本表述）：科内按单元 / 章节归在一起（主题分块更好记）。
  */
-export function interleave<T extends Pick<Mistake, 'subject' | 'nodeIds'>>(items: T[]): T[] {
-  const rest = [...items];
-  const out: T[] = [];
-  while (rest.length) {
-    const prev = out[out.length - 1];
-    let k = 0;
-    if (prev) {
-      const diffSubject = rest.findIndex((x) => x.subject !== prev.subject);
-      const diffNode = rest.findIndex((x) => (x.nodeIds[0] || '') !== (prev.nodeIds[0] || '') || !x.nodeIds.length);
-      k = diffSubject >= 0 ? diffSubject : diffNode >= 0 ? diffNode : 0;
+export function interleave<T extends Pick<Mistake, 'subject' | 'nodeIds'> & Partial<Pick<Mistake, 'reflection' | 'track'>>>(items: T[]): T[] {
+  const bySubject = new Map<string, T[]>();
+  for (const x of items) bySubject.set(x.subject, [...(bySubject.get(x.subject) || []), x]);
+  for (const [subj, xs] of bySubject) {
+    const recite = xs.filter((x) => trackOf(x as Pick<Mistake, 'subject' | 'reflection' | 'track'>) === '背诵');
+    const solve = xs.filter((x) => !recite.includes(x));
+    // 解题：贪心，相邻尽量不同章
+    const rest = [...solve];
+    const mixed: T[] = [];
+    while (rest.length) {
+      const prev = mixed[mixed.length - 1];
+      const k = prev ? Math.max(0, rest.findIndex((x) => chapterOf(x) !== chapterOf(prev) || !x.nodeIds.length)) : 0;
+      mixed.push(rest.splice(k, 1)[0]);
     }
-    out.push(rest.splice(k, 1)[0]);
+    // 背诵：同一单元挨着（稳定排序，保留到期先后）
+    const firstSeen = new Map<string, number>();
+    recite.forEach((x, i) => firstSeen.has(chapterOf(x)) || firstSeen.set(chapterOf(x), i));
+    const grouped = [...recite].sort((p, q) => firstSeen.get(chapterOf(p))! - firstSeen.get(chapterOf(q))!);
+    bySubject.set(subj, [...mixed, ...grouped]);
+  }
+  // 科目块轮换：每次取 SUBJECT_BLOCK 道，下一块换一科（剩得最多的优先）
+  const out: T[] = [];
+  let last = '';
+  while ([...bySubject.values()].some((v) => v.length)) {
+    const left = [...bySubject.entries()].filter(([, v]) => v.length).sort((p, q) => q[1].length - p[1].length);
+    const [subj, v] = left.find(([k]) => k !== last) || left[0];
+    out.push(...v.splice(0, SUBJECT_BLOCK));
+    last = subj;
   }
   return out;
 }

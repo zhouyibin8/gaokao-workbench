@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Card } from '../components';
 import { db } from '../lib/db';
-import { byDate, counted, examTotal, fmt, pct, rankSeries, seriesStats, subjectSeries, subjectSwings, totalSeries, type Point } from '../lib/exams';
+import { byDate, counted, examTotal, fmt, pct, rankSeries, seriesStats, rawRateSeries, subjectSeries, subjectSwings, totalSeries, type Point } from '../lib/exams';
 import { today, uid, useLive } from '../lib/mistakes';
 import { EXAM_KINDS, EXAM_SUBJECTS, type Exam, type ExamKind, type ExamScore, type ExamSubject } from '../lib/types';
 import { HBars, LineChart, StatTile, TableView, VIZ } from '../ui/charts';
@@ -269,6 +269,7 @@ export default function ExamsPage() {
               const ps = subjectSeries(exams, k);
               if (!ps.length) return null;
               const st = seriesStats(ps);
+              const raw2 = ASSIGNED.includes(k) ? rawRateSeries(exams, k) : null;
               return (
                 <Card
                   key={k}
@@ -282,8 +283,18 @@ export default function ExamsPage() {
                     </>
                   }
                 >
-                  <LineChart title={`${k}得分率`} points={toPts(ps)} format={(y) => pct(y)} reference={st.mean != null && ps.length > 1 ? { y: st.mean, label: `均 ${pct(st.mean)}` } : undefined} height={160} onPick={pick} />
-                  <TableView head={['考试', '分数', '得分率']} rows={ps.map((p) => [p.label, p.raw || '', pct(p.y, 1)])} />
+                  {raw2 ? (
+                    <>
+                      <LineChart title={`${k}赋分和原始分得分率`} points={toPts(ps)} name1="赋分" series2={{ name: '原始', ys: raw2 }} format={(y) => pct(y)} height={180} onPick={pick} />
+                      <p className="muted small">两条线一起降：自己知识点滑坡；只有原始分降、赋分没怎么动：多半是这次卷子难。</p>
+                      <TableView head={['考试', '分数', '赋分率', '原始得分率']} rows={ps.map((p, i) => [p.label, p.raw || '', pct(p.y, 1), raw2[i] != null ? pct(raw2[i]!, 1) : '—'])} />
+                    </>
+                  ) : (
+                    <>
+                      <LineChart title={`${k}得分率`} points={toPts(ps)} format={(y) => pct(y)} reference={st.mean != null && ps.length > 1 ? { y: st.mean, label: `均 ${pct(st.mean)}` } : undefined} height={160} onPick={pick} />
+                      <TableView head={['考试', '分数', '得分率']} rows={ps.map((p) => [p.label, p.raw || '', pct(p.y, 1)])} />
+                    </>
+                  )}
                 </Card>
               );
             })}

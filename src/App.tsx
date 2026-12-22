@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { purgeTrash } from './lib/mistakes';
 import { useHashRoute } from './lib/useHashRoute';
 import HomePage from './pages/HomePage';
 import SettingsPage from './phase0/SettingsPage';
+import Countdown from './ui/Countdown';
 
 const AddPage = lazy(() => import('./pages/AddPage'));
 const MistakePage = lazy(() => import('./pages/MistakePage'));
@@ -48,6 +49,22 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'settings', label: '设置', el: () => <SettingsPage /> },
   { id: 'data', label: '用量与备份', el: () => <DataPage /> },
 ];
+/** 侧栏：主目录 + 子目录。只有一项的组直接是一个按钮；有子目录的组点开 / 收起，当前页面所在的组自动展开 */
+const NAV: { label: string; ids: string[] }[] = [
+  { label: '今日', ids: ['home'] },
+  { label: '错题', ids: ['add', 'list', 'knowledge', 'trash'] },
+  { label: '英语单词', ids: ['vocab', 'tbvocab'] },
+  { label: '作文', ids: ['essays'] },
+  { label: 'Notes 笔记', ids: ['notes'] },
+  { label: '考试', ids: ['exams'] },
+  { label: '看板 · 周报', ids: ['board', 'reports'] },
+  { label: '资料', ids: ['textbook', 'curriculum'] },
+  { label: '设置', ids: ['settings', 'data'] },
+];
+const SUB_LABEL: Record<string, string> = { trash: '回收站', board: '看板', reports: '日报 / 周报', settings: '设置' };
+const SIDE_KEY = 'sideHidden';
+const OPEN_KEY = 'navOpen';
+
 const TOOLS: { id: string; label: string; el: ReactNode }[] = [
   { id: 'deploy', label: '部署与设备', el: <DeployPage /> },
   { id: 'conn', label: '连通性', el: <ConnPage /> },
@@ -58,6 +75,20 @@ const TOOLS: { id: string; label: string; el: ReactNode }[] = [
 
 export default function App() {
   const [route, go] = useHashRoute('home');
+  const [hidden, setHidden] = useState(() => localStorage.getItem(SIDE_KEY) === '1');
+  const setHide = (h: boolean) => {
+    setHidden(h);
+    localStorage.setItem(SIDE_KEY, h ? '1' : '0');
+  };
+  // 手动点开的组（当前页面所在的组总是展开）
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || '[]')));
+  const toggleGroup = (label: string, close: boolean) => {
+    const next = new Set(openGroups);
+    if (close || next.has(label)) next.delete(label);
+    else next.add(label);
+    setOpenGroups(next);
+    localStorage.setItem(OPEN_KEY, JSON.stringify([...next]));
+  };
   useEffect(() => {
     // 回收站里超过 30 天的错题彻底删除
     purgeTrash().catch(() => {});
@@ -90,8 +121,8 @@ export default function App() {
     el = <EssayPage key={arg} id={arg} go={go} />;
     navId = 'essays';
   } else if (head === 'reports') {
-    el = <DashboardPage go={go} />;
-    navId = 'board';
+    el = <DashboardPage key="reports" go={go} />;
+    navId = 'reports';
   } else if (head === 'note' && arg) {
     el = <NoteEditor key={arg} id={arg} go={go} />;
     navId = 'notes';
@@ -100,7 +131,7 @@ export default function App() {
     navId = 'notes';
   } else if (head === 'trash') {
     el = <TrashPage go={go} />;
-    navId = 'list';
+    navId = 'trash';
   } else if (head === 'print') {
     el = <PrintPage go={go} />;
     navId = 'list';
@@ -114,26 +145,65 @@ export default function App() {
     if (!main && !tool) navId = 'home';
   }
   return (
-    <div className="shell">
-      <nav className="side no-print">
-        <div className="brand">
-          高考学习工作台
-          <small>错题 · 单词 · 作文 · 考试 · Phase 3</small>
-        </div>
-        {MAIN.map((p) => (
-          <button key={p.id} className={`nav ${p.id === navId ? 'on' : ''}`} onClick={() => go(p.id)}>
-            {p.label}
-          </button>
-        ))}
-        <details className="nav-tools" open={TOOLS.some((t) => t.id === navId)}>
-          <summary className="nav-sep">技术验证（Phase 0）</summary>
-          {TOOLS.map((p) => (
-            <button key={p.id} className={`nav ${p.id === navId ? 'on' : ''}`} onClick={() => go(p.id)}>
-              {p.label}
-            </button>
-          ))}
-        </details>
-      </nav>
+    <div className={`shell ${hidden ? 'side-hidden' : ''}`}>
+      {!hidden && (
+        <nav className="side no-print">
+          <div className="brand">
+            <div className="brand-row">
+              <span>高考学习工作台</span>
+              <button className="ghost side-toggle" onClick={() => setHide(true)} aria-label="收起侧栏" title="收起侧栏，屏幕更大">
+                «
+              </button>
+            </div>
+            <Countdown />
+          </div>
+          {NAV.map((g) => {
+            const single = g.ids.length === 1;
+            const active = g.ids.includes(navId) || (g.label === '设置' && TOOLS.some((t) => t.id === navId));
+            if (single)
+              return (
+                <button key={g.label} className={`nav ${active ? 'on' : ''}`} onClick={() => go(g.ids[0])}>
+                  {g.label}
+                </button>
+              );
+            const open = active || openGroups.has(g.label);
+            return (
+              <div key={g.label} className={`nav-group ${open ? 'open' : ''}`}>
+                <button className={`nav nav-head ${active ? 'in' : ''}`} aria-expanded={open} onClick={() => toggleGroup(g.label, open && !active)}>
+                  <span>{g.label}</span>
+                  <span className="nav-caret" aria-hidden>
+                    {open ? '▾' : '▸'}
+                  </span>
+                </button>
+                {(
+                  <div className={`nav-sub ${open ? '' : 'closed'}`}>
+                    {g.ids.map((id) => (
+                      <button key={id} className={`nav ${id === navId ? 'on' : ''}`} onClick={() => go(id)}>
+                        {SUB_LABEL[id] || MAIN.find((p) => p.id === id)?.label}
+                      </button>
+                    ))}
+                    {g.label === '设置' && (
+                      <details className="nav-tools" open={TOOLS.some((t) => t.id === navId)}>
+                        <summary className="nav-sep">技术验证（Phase 0）</summary>
+                        {TOOLS.map((p) => (
+                          <button key={p.id} className={`nav ${p.id === navId ? 'on' : ''}`} onClick={() => go(p.id)}>
+                            {p.label}
+                          </button>
+                        ))}
+                      </details>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+      )}
+      {hidden && (
+        <button className="side-show no-print" onClick={() => setHide(false)} aria-label="展开侧栏" title="展开侧栏">
+          ☰
+        </button>
+      )}
       <main className="main">
         <Suspense fallback={<p className="muted">加载中…</p>}>{el}</Suspense>
       </main>

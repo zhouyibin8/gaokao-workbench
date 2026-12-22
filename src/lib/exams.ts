@@ -47,6 +47,20 @@ export function subjectSeries(exams: Exam[], subject: ExamSubject): Point[] {
     });
 }
 
+/**
+ * 再选科目（化学、生物）的原始分得分率，和 subjectSeries 一一对应；没填赋分的那次就是 null（两条线重合没意义）。
+ * 全都没填赋分返回 null。
+ */
+export function rawRateSeries(exams: Exam[], subject: ExamSubject): (number | null)[] | null {
+  const ys = [...exams]
+    .sort(byDate)
+    .flatMap((e) => {
+      const s = e.scores[subject];
+      return s && s.full > 0 ? [s.assigned != null ? s.score / s.full : null] : [];
+    });
+  return ys.some((v) => v != null) ? ys : null;
+}
+
 /** 名次序列（班级 / 年级），名次越小越好 */
 export function rankSeries(exams: Exam[], which: 'classRank' | 'gradeRank', subject?: ExamSubject): Point[] {
   return [...exams]

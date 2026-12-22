@@ -87,15 +87,22 @@ describe('复习 v2：两种复习方式', () => {
     expect(s.status).toBe('已掌握');
     expect(reviewKindFor({ status: '待变式验证', variants: [] }, '背诵')).toBe('原题');
   });
-  it('交错排序：相邻两题尽量不同科', () => {
-    const xs = [mk({ subject: '数学' }), mk({ subject: '数学' }), mk({ subject: '数学' }), mk({ subject: '物理' }), mk({ subject: '物理' }), mk({ subject: '化学' })];
+  it('复习排序：同科分块（每块 ≤ 4 道），科内相邻尽量不同章；背诵按单元归在一起', () => {
+    const ph = (n: string) => mk({ subject: '物理', nodeIds: [n] });
+    const xs = [ph('ph.mech.newton.a'), ph('ph.mech.newton.b'), ph('ph.mech.energy.a'), ph('ph.mech.momentum.a'), ph('ph.mech.newton.c'), mk({ subject: '数学' }), mk({ subject: '数学' }), mk({ subject: '化学' })];
     const out = interleave(xs);
-    let same = 0;
-    for (let i = 1; i < out.length; i++) if (out[i].subject === out[i - 1].subject) same++;
-    expect(same).toBe(0);
-    expect(out).toHaveLength(6);
-    const q = dueQueue(xs, T0, 10).queue;
-    expect(q[0].subject).not.toBe(q[1].subject);
+    expect(out).toHaveLength(8);
+    // 第一块：物理 4 道（剩得最多的先来），相邻不同章
+    expect(out.slice(0, 4).every((x) => x.subject === '物理')).toBe(true);
+    for (let i = 1; i < 4; i++) expect(out[i].nodeIds[0].split('.')[2]).not.toBe(out[i - 1].nodeIds[0].split('.')[2]);
+    expect(out[4].subject).not.toBe('物理');
+    // 块之间不连着同一科
+    const blocks = out.map((x) => x.subject).filter((s, i, a) => s !== a[i - 1]);
+    for (let i = 1; i < blocks.length; i++) expect(blocks[i]).not.toBe(blocks[i - 1]);
+    // 背诵：同单元挨着
+    const en = (n: string) => mk({ subject: '英语', track: '背诵', nodeIds: [n] });
+    const r = interleave([en('en.b1.u1.x'), en('en.b1.u2.x'), en('en.b1.u1.y')]);
+    expect(r.map((x) => x.nodeIds[0])).toEqual(['en.b1.u1.x', 'en.b1.u1.y', 'en.b1.u2.x']);
   });
   it('轻量科目单题「仍加入每日复习」；回收站里的不进复习', () => {
     const s = { fullLoop: { 语文: false, 英语: false } };

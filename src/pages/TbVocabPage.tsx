@@ -11,6 +11,47 @@ import type { VocabLevel } from '../lib/types';
 import { DictSheet } from '../ui/Lookup';
 
 type Sort = 'nv' | 'pep' | 'all' | 'az';
+
+/** 单词表里默认隐藏的：虚词、语法术语、初中词、缩写（只隐藏单个词，短语都留着） */
+function isEasyListWord(w: string, lv: Map<string, VocabLevel> | null): boolean {
+  if (w.includes(' ')) return false;
+  const l = w.toLowerCase();
+  return FUNCTION_WORDS.has(l) || l.length < 2 || l.includes("'") || lv?.get(l) === '初中';
+}
+
+function HideButton({ word, restoring, hidden, save }: { word: string; restoring: boolean; hidden: Set<string>; save: (h: Set<string>) => void }) {
+  return (
+    <button
+      className="ghost small"
+      title={restoring ? '恢复' : '我会了，隐藏'}
+      aria-label={restoring ? `恢复 ${word}` : `隐藏 ${word}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        const h = new Set(hidden);
+        if (restoring) h.delete(word);
+        else h.add(word);
+        save(h);
+      }}
+    >
+      {restoring ? '恢复' : '×'}
+    </button>
+  );
+}
+
+function HideControls({ hideEasy, setHideEasy, hidden, showHidden, setShowHidden, back, label }: { label: string; hideEasy: boolean; setHideEasy: (v: boolean) => void; hidden: Set<string>; showHidden: boolean; setShowHidden: (v: boolean) => void; back: string }) {
+  return (
+    <>
+      <label className="check">
+        <input type="checkbox" checked={hideEasy} onChange={(e) => setHideEasy(e.target.checked)} /> {label}
+      </label>
+      {hidden.size > 0 && (
+        <button className={`ghost small ${showHidden ? 'on' : ''}`} onClick={() => setShowHidden(!showHidden)}>
+          {showHidden ? back : `我隐藏的词（${hidden.size}）`}
+        </button>
+      )}
+    </>
+  );
+}
 const PAGE = 150;
 
 function download(name: string, text: string) {
@@ -68,6 +109,9 @@ export default function TbVocabPage() {
     if (!t) return [];
     const qq = q.trim().toLowerCase();
     const xs = t.words.filter((w) => {
+      if (showHidden) return hidden.has(w.w) && (!qq || w.w.toLowerCase().includes(qq));
+      if (hidden.has(w.w)) return false;
+      if (hideEasy && isEasyListWord(w.w, lv)) return false;
       if (w.nv < minV) return false;
       if (kind === 'word' && w.w.includes(' ')) return false;
       if (kind === 'phrase' && !w.w.includes(' ')) return false;
@@ -83,7 +127,7 @@ export default function TbVocabPage() {
       az: (a, b) => a.w.localeCompare(b.w),
     };
     return xs.sort(cmp[sort]);
-  }, [t, ver, book, unit, minV, kind, q, sort]);
+  }, [t, ver, book, unit, minV, kind, q, sort, hideEasy, hidden, showHidden, lv]);
 
   const freq = useMemo(() => {
     if (!t) return [];
@@ -112,16 +156,17 @@ export default function TbVocabPage() {
         {(t.tokens['人教版'] / 10000).toFixed(1)} 万词、全部版本 {(Object.values(t.tokens).reduce((a, b) => a + b, 0) / 10000).toFixed(0)} 万词。点词查词，可以加入单词本。
       </p>
       <div className="seg">
-        <button className={tab === 'lists' ? 'on' : ''} onClick={() => setTab('lists')}>
+        <button className={tab === 'lists' ? 'on' : ''} onClick={() => { setTab('lists'); setShowHidden(false); }}>
           合并单词表
         </button>
-        <button className={tab === 'freq' ? 'on' : ''} onClick={() => setTab('freq')}>
+        <button className={tab === 'freq' ? 'on' : ''} onClick={() => { setTab('freq'); setShowHidden(false); }}>
           课本高频词
         </button>
       </div>
 
       {tab === 'lists' && (
         <Card>
+          <p className="muted small">默认隐藏虚词和初中词（短语都保留）；已经会的点「×」隐藏（只存在这台 iPad 上，和「课本高频词」共用，可以恢复）。</p>
           <div className="row wrap tbv-filters">
             <select value={ver} onChange={(e) => { setVer(Number(e.target.value)); setUnit(''); }} aria-label="版本">
               <option value={-1}>全部版本</option>
@@ -164,8 +209,9 @@ export default function TbVocabPage() {
               <option value="all">按全部版本课本词频</option>
               <option value="az">按字母</option>
             </select>
+            <HideControls hideEasy={hideEasy} setHideEasy={setHideEasy} hidden={hidden} showHidden={showHidden} setShowHidden={setShowHidden} back="回到单词表" label="隐藏 the / a 这类虚词、初中词和语法术语" />
             <span className="muted small">
-              {verName}：{list.length} 个
+              {showHidden ? `我隐藏的词：${list.length} 个` : `${verName}：${list.length} 个`}
             </span>
             <button className="small" onClick={() => download(`课本词表-${verName}.csv`, toCSV(t, list))} disabled={!list.length}>
               导出 CSV
@@ -181,6 +227,7 @@ export default function TbVocabPage() {
                   <th>全部词频</th>
                   <th>人教版位置</th>
                   <th>其他版本</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -198,6 +245,9 @@ export default function TbVocabPage() {
                         .filter((l) => l.v !== 0)
                         .map((l) => locLabel(t, l))
                         .join(' · ')}
+                    </td>
+                    <td>
+                      <HideButton word={w.w} restoring={showHidden} hidden={hidden} save={saveHidden} />
                     </td>
                   </tr>
                 ))}
@@ -218,16 +268,9 @@ export default function TbVocabPage() {
           <div className="row wrap tbv-filters">
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索" style={{ width: 180 }} />
             <label className="check">
-              <input type="checkbox" checked={hideEasy} onChange={(e) => setHideEasy(e.target.checked)} /> 隐藏 the / a 这类虚词、初中词、语法术语和人名
-            </label>
-            <label className="check">
               <input type="checkbox" checked={freqOnlyMissing} onChange={(e) => setFreqOnlyMissing(e.target.checked)} /> 只看不在高中单词表里的
             </label>
-            {hidden.size > 0 && (
-              <button className={`ghost small ${showHidden ? 'on' : ''}`} onClick={() => setShowHidden(!showHidden)}>
-                {showHidden ? '回到高频词' : `我隐藏的词（${hidden.size}）`}
-              </button>
-            )}
+            <HideControls hideEasy={hideEasy} setHideEasy={setHideEasy} hidden={hidden} showHidden={showHidden} setShowHidden={setShowHidden} back="回到高频词" label="隐藏 the / a 这类虚词、初中词、语法术语和人名" />
             <span className="muted small">共 {freq.length} 个</span>
           </div>
           <div className="tbl-wrap">
@@ -251,20 +294,7 @@ export default function TbVocabPage() {
                     <td>{x.all}</td>
                     <td className="small">{x.e ? `${x.e.nv} 个版本${pepLocs(t, x.e).length ? ' · 人教 ' + pepLocs(t, x.e).join(' ') : ''}` : <span className="muted">—</span>}</td>
                     <td>
-                      <button
-                        className="ghost small"
-                        title={showHidden ? '恢复' : '我会了，隐藏'}
-                        aria-label={showHidden ? `恢复 ${x.l}` : `隐藏 ${x.l}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const h = new Set(hidden);
-                          if (showHidden) h.delete(x.l);
-                          else h.add(x.l);
-                          saveHidden(h);
-                        }}
-                      >
-                        {showHidden ? '恢复' : '×'}
-                      </button>
+                      <HideButton word={x.l} restoring={showHidden} hidden={hidden} save={saveHidden} />
                     </td>
                   </tr>
                 ))}

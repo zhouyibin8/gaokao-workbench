@@ -44,6 +44,16 @@ export interface Settings {
   fullLoop: { 语文: boolean; 英语: boolean };
   /** 单词每天最多复习 */
   dailyVocabCap: number;
+  /** 高考开考时间（北京时间，YYYY-MM-DDTHH:mm），侧栏倒计时用 */
+  gaokaoAt: string;
+}
+
+/** 2028 年高考：6 月 7 日上午 9:00 第一科（语文）开考 */
+export const DEFAULT_GAOKAO_AT = '2028-06-07T09:00';
+/** 北京时间的开考时刻（毫秒） */
+export function gaokaoTime(s: Pick<Settings, 'gaokaoAt'> | null): number {
+  const v = s?.gaokaoAt && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s.gaokaoAt) ? s.gaokaoAt : DEFAULT_GAOKAO_AT;
+  return Date.parse(`${v}:00+08:00`);
 }
 
 /** 这道错题走轻量流程（语文、英语默认） */
@@ -147,6 +157,7 @@ export const DEFAULT_SETTINGS: Settings = {
   knowledgeCheck: true,
   fullLoop: { 语文: false, 英语: false },
   dailyVocabCap: 30,
+  gaokaoAt: DEFAULT_GAOKAO_AT,
 };
 
 const KEY = 'settings';
