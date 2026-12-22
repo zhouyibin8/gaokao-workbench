@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { applyVocabReview, cloze, dueVocab, modeFor, rareSenseOf, speak, spellingOk } from '../lib/dict';
+import { applyVocabReview, cloze, dueVocab, modeFor, pickNewContext, rareSenseOf, speak, spellingOk, wantsNewContext } from '../lib/dict';
+import { textbookExamples } from '../lib/textbook';
 import { loadSettings } from '../lib/settings';
 import { VOCAB_MODES, type SelfRating, type VocabEntry, type VocabMode } from '../lib/types';
 
@@ -19,7 +20,20 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   /** 熟词生义：考这句里的意思，不考最常见的意思 */
   const rare = rareSenseOf(e);
   const ctx = (rare?.ctx && cloze(rare.ctx.sentence, rare.ctx.form) ? rare.ctx : undefined) || e.contexts.find((c) => cloze(c.sentence, c.form));
-  const cz = ctx ? cloze(ctx.sentence, ctx.form) : null;
+  // 多语境轮换：收词满 7 天，挖空换成课本里的另一句（熟词生义仍考原句里那个意思）
+  const [fresh, setFresh] = useState<ReturnType<typeof pickNewContext>>(null);
+  useEffect(() => {
+    if (rare || !wantsNewContext(e)) return;
+    let alive = true;
+    const forms = [e.card.lemma, ...Object.values(e.card.forms || {})];
+    textbookExamples(e.card.isPhrase ? [e.card.lemma] : forms, 6)
+      .then((ex) => alive && setFresh(pickNewContext(e, ex.map((x) => x.sentence))))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [e.lemma]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cz = fresh || (ctx ? cloze(ctx.sentence, ctx.form) : null);
   const usable = (m: VocabMode) => m !== '原句挖空' || !!cz;
 
   const record = async (correct: boolean, rating?: SelfRating) => {
@@ -106,6 +120,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
       {mode !== '看词说义' && (
         <div className="vr">
           {mode === '看义拼写' ? zh : <blockquote className="dict-ctx vr-cloze">{cz?.text}</blockquote>}
+          {mode === '原句挖空' && fresh && <p className="muted small">🔄 换了个新句子（课本里的），看看换个语境还认不认得。</p>}
           {mode === '原句挖空' && <p className="muted small">提示：{e.card.senses[ctx?.sense ?? 0]?.zh || e.card.senses[0]?.zh}（首字母已给出，写句子里该用的形式）</p>}
           <form
             className="row wrap"

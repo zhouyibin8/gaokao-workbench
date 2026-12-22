@@ -5,7 +5,7 @@
  */
 import { db } from './db';
 import { transcribeStem, diagnoseAtEntry } from './ai';
-import { applyEntryDiagnosis, diagnosisImages } from './entryJobs';
+import { applyEntryDiagnosis, deliver, diagnosisImages } from './entryJobs';
 import { explainError } from './llm';
 import { getImageBlob, newMistake, putImage, uid } from './mistakes';
 import { loadSettings } from './settings';
@@ -67,9 +67,9 @@ async function processOne(it: InboxItem) {
     }
     await set({ step: 'AI 预诊断' });
     const r = await diagnoseAtEntry(m, await diagnosisImages(m));
-    m = applyEntryDiagnosis(m, r);
-    // 收件箱里可能已经被整理走了
-    if (await db.inbox.get(it.id)) await set({ m, state: '待整理', step: undefined });
+    if (await db.inbox.get(it.id)) await set({ m: applyEntryDiagnosis(m, r), state: '待整理', step: undefined });
+    // 预处理还没完就被拿去整理了：诊断结果交给录题页（或已经保存的错题）
+    else await deliver(m.id, (x) => applyEntryDiagnosis(x.stem.markdown.trim() ? x : { ...x, stem: m.stem }, r));
   } catch (e) {
     if (await db.inbox.get(it.id)) await set({ state: '失败', step: undefined, error: explainError(e) });
   }

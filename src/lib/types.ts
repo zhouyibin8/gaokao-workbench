@@ -34,6 +34,11 @@ export interface ReadingNote {
   /** 同义替换：原文表述 ↔ 选项表述 */
   pairs?: { text: string; option: string }[];
 }
+export interface Triplet {
+  macro: string;
+  micro: string;
+  symbol: string;
+}
 export interface FlowCard {
   cond: string;
   purpose: string;
@@ -209,6 +214,8 @@ export interface Mistake {
   microOf?: string;
   /** 实验题要点（物理、化学实验题） */
   experiment?: ExperimentNote;
+  /** 化学三重表征（Johnstone）：宏观现象 / 微观粒子 / 符号表达 */
+  triplet?: Triplet;
   /** 逆向消退：连续做错两次后，给出解析前面的步骤，只写最后 fade 步；做对一次多写一步，写满整题后恢复完整重做 */
   fade?: number;
   /** 一题多解：常规通法 vs 考场快解（数学、物理） */

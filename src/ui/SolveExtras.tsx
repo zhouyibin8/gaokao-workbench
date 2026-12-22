@@ -6,13 +6,13 @@
  */
 import { useState } from 'react';
 import { Card } from '../components';
-import { draftAltSolution, draftFlowCards } from '../lib/ai';
+import { draftAltSolution, draftFlowCards, draftTriplet } from '../lib/ai';
 import { syncFlowCards } from '../lib/flowCards';
 import { isMultiChoice, mcqKindOf } from '../lib/answer';
 import { explainError } from '../lib/llm';
 import { patchMistake } from '../lib/mistakes';
 import { ideaDrillOn } from '../lib/srs';
-import { ERROR_DIRS, type AltSolution, type ExperimentNote, type FlowCard, type McqKind, type Mistake } from '../lib/types';
+import { ERROR_DIRS, type AltSolution, type ExperimentNote, type FlowCard, type McqKind, type Mistake, type Triplet } from '../lib/types';
 import { SketchField, SketchImg } from './Sketch';
 import { FigMd } from './QuestionView';
 
@@ -370,6 +370,103 @@ export function RefuteView({ r }: { r: { intuition: string; why: string; textboo
           <FigMd text={r.textbook} inline />
         </div>
       )}
+    </div>
+  );
+}
+
+// ---------------- 化学三重表征（Johnstone） ----------------
+export const TRIPLET_COLS: { k: keyof Triplet; label: string; hint: string }[] = [
+  { k: 'macro', label: '宏观', hint: '看得见的现象：颜色、沉淀、气体、温度…' },
+  { k: 'micro', label: '微观', hint: '粒子层面：离子 / 分子 / 电子怎么变' },
+  { k: 'symbol', label: '符号', hint: '方程式、电子式、结构简式，如 \\ce{Fe^3+ + 3OH- -> Fe(OH)3 v}' },
+];
+
+export function TripletCard({ m }: { m: Mistake }) {
+  const [t, setT] = useState<Triplet>(m.triplet || { macro: '', micro: '', symbol: '' });
+  const [open, setOpen] = useState(!!m.triplet);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  if (m.subject !== '化学' || m.microOf) return null;
+  if (!open)
+    return (
+      <p className="small">
+        <button className="ghost small" onClick={() => setOpen(true)}>
+          ＋ 三重表征（宏观 / 微观 / 符号）
+        </button>
+      </p>
+    );
+  const dirty = JSON.stringify(t) !== JSON.stringify(m.triplet || { macro: '', micro: '', symbol: '' });
+  const ask = async () => {
+    setBusy('AI 起草中…');
+    setMsg('');
+    try {
+      setT(await draftTriplet(m));
+    } catch (e) {
+      setMsg(explainError(e));
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <Card
+      title="🔺 三重表征"
+      actions={
+        <button className="ghost small" disabled={!!busy} onClick={ask}>
+          {busy || '✨ AI 起草三栏'}
+        </button>
+      }
+    >
+      <p className="muted small">同一件事用三种方式说：宏观现象、微观粒子、化学符号。复习时会随机遮住一栏让你补出来——三栏能互相换算才算真懂。</p>
+      <div className="triplet">
+        {TRIPLET_COLS.map((c) => (
+          <label className="field" key={c.k}>
+            <span className="small">
+              <b>{c.label}</b>
+            </span>
+            <textarea rows={3} value={t[c.k]} onChange={(e) => setT({ ...t, [c.k]: e.target.value })} placeholder={c.hint} aria-label={c.label} />
+            {t[c.k].includes('$') && <FigMd text={t[c.k]} inline />}
+          </label>
+        ))}
+      </div>
+      <div className="row">
+        <button
+          className="primary small"
+          disabled={!dirty}
+          onClick={async () => {
+            const full = t.macro.trim() && t.micro.trim() && t.symbol.trim();
+            await patchMistake(m.id, (x) => ({ ...x, triplet: full ? t : undefined }));
+            setMsg(full ? '已保存，复习时会随机遮一栏。' : '三栏都写了才会在复习时出现。');
+          }}
+        >
+          保存
+        </button>
+        {msg && <span className="small muted">{msg}</span>}
+      </div>
+    </Card>
+  );
+}
+
+/** 复习时：随机遮住一栏，先想再点开 */
+export function TripletQuiz({ t, seed }: { t: Triplet; seed: number }) {
+  const hide = TRIPLET_COLS[seed % 3].k;
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="triplet-quiz small">
+      <b>🔺 三重表征：补出被遮住的那一栏</b>
+      <div className="triplet">
+        {TRIPLET_COLS.map((c) => (
+          <div key={c.k} className={`tq-col ${c.k === hide && !shown ? 'hidden' : ''}`}>
+            <span className="muted">{c.label}</span>
+            {c.k === hide && !shown ? (
+              <button className="small" onClick={() => setShown(true)}>
+                想好了，点开
+              </button>
+            ) : (
+              <FigMd text={t[c.k]} inline />
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

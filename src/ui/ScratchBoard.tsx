@@ -9,6 +9,8 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 
 type Pt = [number, number, number]; // x, y（纸张坐标）, 压力
 interface Stroke {
+  /** 脚手架模板（方框、箭头）：不算「写过」，学生没写时不导出 */
+  tpl?: boolean;
   pts: Pt[];
   color: string;
   w: number;
@@ -26,6 +28,33 @@ const COLORS = [
   { c: '#1f5fd1', name: '蓝' },
   { c: '#d23a3a', name: '红' },
 ];
+/** 物理受力分析：每种力一个颜色（画受力图时不会混） */
+const FORCE_COLORS = [
+  { c: '#1a1a1a', name: '黑', label: '' },
+  { c: '#d23a3a', name: '重力', label: 'G' },
+  { c: '#1f5fd1', name: '弹力', label: 'N' },
+  { c: '#1e8a4a', name: '摩擦力', label: 'f' },
+  { c: '#d07a12', name: '拉力 / 外力', label: 'F' },
+  { c: '#8a3ccf', name: '电场 / 磁场力', label: 'qE' },
+];
+export type Scaffold = 'force' | 'chain';
+
+/** 生物因果链：顶部三个方框 + 箭头（原因 → 过程 → 结果），在框里写 */
+function chainTemplate(): Stroke[] {
+  const out: Stroke[] = [];
+  const line = (pts: [number, number][]) => out.push({ tpl: true, color: '#b8c0cc', w: 2.2, pts: pts.map(([x, y]) => [x, y, 0.5] as Pt) });
+  const boxW = 250;
+  const boxH = 150;
+  const y = 60;
+  const xs = [40, 375, 710];
+  for (const x of xs) line([[x, y], [x + boxW, y], [x + boxW, y + boxH], [x, y + boxH], [x, y]]);
+  for (const x of [xs[0] + boxW, xs[1] + boxW]) {
+    const ay = y + boxH / 2;
+    line([[x + 10, ay], [x + 75, ay]]);
+    line([[x + 60, ay - 12], [x + 75, ay], [x + 60, ay + 12]]);
+  }
+  return out;
+}
 
 /** 把一组笔画画到 ctx 上（ctx 已经设好纸张坐标→像素的变换） */
 function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
@@ -66,10 +95,11 @@ export function inkBounds(strokes: { pts: Pt[]; w: number }[]): { x: number; y: 
   return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => void; height?: string }>(function ScratchBoard({ onInk, height = 'min(62vh, 680px)' }, ref) {
+const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => void; height?: string; scaffold?: Scaffold }>(function ScratchBoard({ onInk, height = 'min(62vh, 680px)', scaffold }, ref) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [strokes, setStrokes] = useState<Stroke[]>(() => (scaffold === 'chain' ? chainTemplate() : []));
+  const palette = scaffold === 'force' ? FORCE_COLORS : COLORS.map((x) => ({ ...x, label: '' }));
   const history = useRef<Stroke[][]>([]);
   const cur = useRef<Stroke | null>(null);
   const [pages, setPages] = useState(1);
@@ -159,7 +189,8 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
     return () => ro.disconnect();
   }, [draw, fitWidth]);
   useEffect(() => draw(), [strokes, draw]);
-  useEffect(() => onInk?.(strokes.length > 0), [strokes.length, onInk]);
+  const inked = strokes.some((x) => !x.tpl);
+  useEffect(() => onInk?.(inked), [inked, onInk]);
 
   const zoomAt = (factor: number, cx: number, cy: number) => {
     const v = view.current;
@@ -278,7 +309,7 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
   };
 
   useImperativeHandle(ref, () => ({
-    hasInk: () => strokesRef.current.length > 0,
+    hasInk: () => strokesRef.current.some((x) => !x.tpl),
     exportImage: async () => {
       const b = inkBounds(strokesRef.current);
       if (!b) return null;
@@ -312,9 +343,10 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
           </button>
         </div>
         <div className="seg">
-          {COLORS.map((x) => (
-            <button key={x.c} className={color === x.c && tool === 'pen' ? 'on' : ''} onClick={() => (setColor(x.c), setTool('pen'))} aria-label={`${x.name}色`}>
+          {palette.map((x) => (
+            <button key={x.c} className={color === x.c && tool === 'pen' ? 'on' : ''} onClick={() => (setColor(x.c), setTool('pen'))} aria-label={x.label ? x.name : `${x.name}色`} title={x.name}>
               <i className="sb-dot" style={{ background: x.c }} />
+              {x.label && <span className="sb-flabel">{x.label}</span>}
             </button>
           ))}
         </div>

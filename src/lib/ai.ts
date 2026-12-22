@@ -6,7 +6,7 @@ import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
 import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
-  vAltSolution, vFlowCards, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+  vAltSolution, vFlowCards, vTriplet, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -27,6 +27,7 @@ import * as PE from '../prompts/vision-essay';
 import * as PG from '../prompts/essay-grade';
 import * as PQ from '../prompts/alt-solution';
 import * as PF from '../prompts/flow-cards';
+import * as PT3 from '../prompts/triplet';
 import * as PB from '../prompts/bio-chain';
 import * as PK from '../prompts/dictation-check';
 import * as PX from '../prompts/en-extras';
@@ -296,6 +297,12 @@ export async function breakdownSentence(sentence: string, signal?: AbortSignal) 
 export async function draftFlowCards(m: Mistake, signal?: AbortSignal) {
   const user = [`【题目】\n${stemText(m)}`, `【答案】\n${answerKeyText(m)}`, m.diagnosis ? `【解析】\n${m.diagnosis.fullSolution}` : ''].filter(Boolean).join('\n');
   return (await callJSON({ role: 'writing', purpose: '流程题微卡片', system: PF.SYSTEM, user, timeoutMs: 120000, signal }, vFlowCards)).value.cards;
+}
+
+/** 化学三重表征：宏观 / 微观 / 符号 */
+export async function draftTriplet(m: Mistake, signal?: AbortSignal) {
+  const user = [`【题目】\n${stemText(m)}`, `【答案】\n${answerKeyText(m)}`, m.diagnosis ? `【解析】\n${m.diagnosis.fullSolution}` : ''].filter(Boolean).join('\n');
+  return (await callJSON({ role: 'writing', purpose: '三重表征', system: PT3.SYSTEM, user, timeoutMs: 90000, signal }, vTriplet)).value;
 }
 
 /** 一题多解卡：常规通法 vs 考场快解 */

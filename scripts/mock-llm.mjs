@@ -91,6 +91,7 @@ function reply(body) {
   }
   if (sys.includes('这道题的答案')) return JSON.stringify({ answer: 'B', markdown: '$a=g\\sin\\theta=5\\,\\text{m/s}^2$' });
   if (sys.includes('标注。')) return JSON.stringify({ nodes: [3], type: 0, difficulty: 2 });
+  if (sys.includes('三重表征')) return JSON.stringify({ macro: '溶液由黄色变为红褐色沉淀', micro: '$\\ce{Fe^3+}$ 与 $\\ce{OH-}$ 结合成难溶的氢氧化铁', symbol: '$\\ce{Fe^3+ + 3OH- -> Fe(OH)3 v}$' });
   if (sys.includes('诊断学生的题')) {
     const bio = sys.includes('生物硬规则');
     const local = bio && userText.includes('【课本摘录】');

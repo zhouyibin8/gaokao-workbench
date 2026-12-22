@@ -338,3 +338,10 @@ export function vBreakdown(j: unknown): { trunk: string; parts: { text: string; 
     : [];
   return { trunk, parts, translation: str(o, 'translation', false) };
 }
+
+export function vTriplet(j: unknown): { macro: string; micro: string; symbol: string } {
+  const o = obj(j);
+  const t = { macro: str(o, 'macro', false), micro: str(o, 'micro', false), symbol: str(o, 'symbol', false) };
+  if (!t.macro || !t.micro || !t.symbol) throw new SchemaError('三栏没有写全');
+  return t;
+}

@@ -62,7 +62,8 @@ export async function afterSaved(id: string) {
   }
 }
 
-async function deliver(id: string, fn: Apply) {
+/** 把诊断结果交给录题页草稿（打开着的话），或已保存的错题，或先存着等录题页挂上来 */
+export async function deliver(id: string, fn: Apply) {
   const sink = sinks.get(id);
   if (sink) return sink(fn);
   const exists = await db.mistakes.get(id);

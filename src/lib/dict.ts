@@ -189,6 +189,32 @@ export function cloze(sentence: string, form: string): { text: string; answer: s
   return { text: `${sentence.slice(0, start)}${hint}${'_'.repeat(Math.max(3, answer.length - 1))}${sentence.slice(start + answer.length)}`, answer };
 }
 
+/** 多语境轮换：收词满 7 天后，原句挖空改从本机课本里找一句新句子（每次复习轮换），避免只记住一个句子 */
+export const NEW_CONTEXT_AFTER_DAYS = 7;
+export function wantsNewContext(e: Pick<VocabEntry, 'addedAt'>, now = Date.now()): boolean {
+  return now - e.addedAt >= NEW_CONTEXT_AFTER_DAYS * 86400000;
+}
+/** 在候选句子里挑一句：排除收词时的原句，按复习次数轮换；返回挖好的空 */
+export function pickNewContext(
+  e: Pick<VocabEntry, 'contexts' | 'card' | 'reviews'>,
+  sentences: string[],
+): { sentence: string; text: string; answer: string } | null {
+  const own = new Set(e.contexts.map((c) => c.sentence.trim()));
+  const forms = [...new Set([e.card.lemma, ...Object.values(e.card.forms || {}), ...e.contexts.map((c) => c.form)].filter(Boolean))].sort((a, b) => b.length - a.length);
+  const ok = sentences
+    .filter((x) => !own.has(x.trim()))
+    .map((x) => {
+      for (const f of forms) {
+        const c = cloze(x, f);
+        if (c) return { sentence: x, ...c };
+      }
+      return null;
+    })
+    .filter((x): x is { sentence: string; text: string; answer: string } => !!x);
+  if (!ok.length) return null;
+  return ok[(e.reviews?.length || 0) % ok.length];
+}
+
 /** 没归类的词按话题归类（一次最多 60 个） */
 export async function classifyTopics(entries: VocabEntry[]): Promise<number> {
   const todo = entries.filter((e) => !e.topic).slice(0, 60);

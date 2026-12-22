@@ -19,7 +19,7 @@ import ReviewFocusEditor from '../ui/ReviewFocus';
 import { ChineseCard } from '../ui/ChineseExtras';
 import SpotError, { canSpot } from '../ui/SpotError';
 import { GramCardsCard, ReadingCard } from '../ui/EnglishExtras';
-import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCard, RefuteView } from '../ui/SolveExtras';
+import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCard, RefuteView, TripletCard } from '../ui/SolveExtras';
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
 import { LookupArea } from '../ui/Lookup';
@@ -511,6 +511,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       {reflected && track === '解题' && <AltSolutionCard m={m} />}
       {reflected && <ExperimentCard m={m} />}
       {reflected && <FlowCardsCard m={m} go={go} />}
+      {reflected && <TripletCard m={m} />}
 
       <Card title="📝 笔记 / 关键步骤">
         <MistakeNoteCard m={m} />

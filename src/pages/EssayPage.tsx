@@ -550,7 +550,15 @@ function Annotated({ d, lang }: { d: EssayDraft; lang: 'zh' | 'en' }) {
   const [open, setOpen] = useState<number | null>(null);
   const present = ANN_TYPES.filter((t) => anns.some((a) => a.type === t));
   const marked: Marked[] = useMemo(() => anns.map((a, k) => ({ a, no: k + 1 })), [anns]);
-  const shown = marked.filter((m) => !off.has(m.a.type));
+  // 英语聚焦反馈（focused WCF）：默认只标最常错的 2 类，其余收起；一次改一两类错误比满篇红更有效
+  const errKey = (a: Annotation) => a.grammar || a.type;
+  const errCount = new Map<string, number>();
+  for (const a of anns) if (a.type !== '亮点' && a.type !== '表达提升') errCount.set(errKey(a), (errCount.get(errKey(a)) || 0) + 1);
+  const top2 = [...errCount.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k]) => k);
+  const canFocus = lang === 'en' && errCount.size > 2;
+  const [focus, setFocus] = useState(true);
+  const focusing = canFocus && focus;
+  const shown = marked.filter((m) => !off.has(m.a.type) && (!focusing || m.a.type === '亮点' || top2.includes(errKey(m.a))));
   const sentences = d.sentences || [];
   const paras = [...new Set(sentences.map((s) => s.para))];
   const bestI = d.grade?.best?.i;
@@ -628,6 +636,11 @@ function Annotated({ d, lang }: { d: EssayDraft; lang: 'zh' | 'en' }) {
           </button>
         ))}
         {!anns.length && <span className="muted small">AI 没有给出批注。</span>}
+        {canFocus && (
+          <button className={`chip ${focusing ? 'on' : ''}`} onClick={() => setFocus(!focus)} title="一次只改最主要的两类错误">
+            {focusing ? `🎯 聚焦：只看 ${top2.join('、')}（共 ${anns.length - shown.length} 条已收起，点开看全部）` : '🎯 只看最主要的 2 类错误'}
+          </button>
+        )}
         <span className="muted small hint-portrait">点数字看批注</span>
         {lang === 'en' && <span className="muted small">· 点单词可以查词</span>}
       </div>

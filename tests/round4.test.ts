@@ -226,3 +226,28 @@ describe('反驳文本', () => {
     expect(vDiagnosis({ ...base, refute: { intuition: 'i' } }).refute).toBeUndefined();
   });
 });
+
+import { pickNewContext, wantsNewContext } from '../src/lib/dict';
+import { vTriplet } from '../src/lib/schema';
+describe('多语境轮换', () => {
+  const e = { addedAt: 0, reviews: [], card: { lemma: 'abandon', forms: { past: 'abandoned' } }, contexts: [{ sentence: 'They abandon the car.', form: 'abandon' }] } as never;
+  it('满 7 天才换句', () => {
+    expect(wantsNewContext({ addedAt: Date.now() - 3 * 86400000 })).toBe(false);
+    expect(wantsNewContext({ addedAt: Date.now() - 8 * 86400000 })).toBe(true);
+  });
+  it('排除原句、能挖空的才要，按复习次数轮换', () => {
+    const s = ['They abandon the car.', 'The village was abandoned after the flood.', 'Never abandon your dreams.', 'No match here.'];
+    const a = pickNewContext(e, s)!;
+    expect(a.sentence).toBe('The village was abandoned after the flood.');
+    expect(a.answer).toBe('abandoned');
+    expect(a.text).not.toContain('abandoned');
+    expect(pickNewContext({ ...(e as object), reviews: [{}] } as never, s)!.sentence).toBe('Never abandon your dreams.');
+    expect(pickNewContext(e, ['They abandon the car.'])).toBeNull();
+  });
+});
+describe('三重表征', () => {
+  it('三栏都要有', () => {
+    expect(vTriplet({ macro: 'a', micro: 'b', symbol: 'c' })).toEqual({ macro: 'a', micro: 'b', symbol: 'c' });
+    expect(() => vTriplet({ macro: 'a', micro: '', symbol: 'c' })).toThrow();
+  });
+});

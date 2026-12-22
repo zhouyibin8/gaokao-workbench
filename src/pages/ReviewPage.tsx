@@ -9,7 +9,7 @@
 import { SketchImg } from '../ui/Sketch';
 import SpotError, { canSpot } from '../ui/SpotError';
 import type { BioChainOut } from '../lib/schema';
-import { ExperimentView, isOrganic, ORGANIC_FOCUS, RefuteView } from '../ui/SolveExtras';
+import { ExperimentView, isOrganic, ORGANIC_FOCUS, RefuteView, TripletQuiz } from '../ui/SolveExtras';
 import { ReadingView } from '../ui/EnglishExtras';
 import { nodePath } from '../ui/NodePicker';
 import { useEffect, useRef, useState } from 'react';
@@ -183,7 +183,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const paperRef = useRef<HTMLDivElement>(null);
   useEffect(() => markFocus(paperRef.current, focusPart(focus)), [focus, stem, phase]);
   /** 解题类重做时显示草稿板（拍照是备选） */
-  const showBoard = phase === 'redo' && track === '解题' && !usePhoto;
+  const [chainBoard, setChainBoard] = useState(false);
+  const showBoard = phase === 'redo' && ((track === '解题' && !usePhoto) || chainBoard);
   const doneRedo = async () => {
     // 草稿板上写过：把写的内容存成这次的做题过程（AI 判卷用）
     if (showBoard && ink && board.current) {
@@ -362,7 +363,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               )}
             </div>
           )}
-          {showBoard && <ScratchBoard key={`b${vRetry}`} ref={board} onInk={setInk} height={boardSide ? 'calc(100dvh - 260px)' : undefined} />}
+          {showBoard && <ScratchBoard key={`b${vRetry}`} ref={board} onInk={setInk} scaffold={m.subject === '物理' ? 'force' : chainBoard ? 'chain' : undefined} height={boardSide ? 'calc(100dvh - 260px)' : undefined} />}
           {track === '解题' && usePhoto && (
             <div className="row wrap" style={{ marginBottom: 10 }}>
               <label className="btn">
@@ -385,6 +386,11 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
           )}
           {gram && (
             <input className="gram-input" value={gramIn} onChange={(e) => setGramIn(e.target.value)} placeholder="填空" aria-label="填空" lang="en" autoCorrect="off" autoCapitalize="off" spellCheck={false} autoFocus />
+          )}
+          {bioChain && track === '背诵' && !chainBoard && (
+            <button className="small" onClick={() => setChainBoard(true)}>
+              🧬 画因果链框图（框里写原因 → 过程 → 结果）
+            </button>
           )}
           {bioChain && (
             <label className="field">
@@ -484,6 +490,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </div>
           )}
           {!isVariant && kind !== '同类题' && m.diagnosis?.refute && <RefuteView r={m.diagnosis.refute} />}
+          {!isVariant && m.triplet && <TripletQuiz t={m.triplet} seed={m.reviews.length} />}
           {m.experiment && <ExperimentView e={m.experiment} />}
           {m.reading && <ReadingView r={m.reading} />}
           {!!m.dimMissed?.length && <p className="small warn-text">上次漏掉的踩点维度：{m.dimMissed.join('、')}</p>}
