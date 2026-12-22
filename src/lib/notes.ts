@@ -2,7 +2,7 @@
  * Notes 的素材整理（SPEC 8）：按主题从本机数据里挑相关的错题、单词、作文批注，拼成给 AI 的素材。
  * 只发素材的文字（题干、核心句、错因、批注），不发图片。
  */
-import { displayPath } from './curriculum/knowledge';
+import { displayPath, topicKey } from './curriculum/knowledge';
 import { causeName } from './causes';
 import { queryTerms } from './textbook';
 import type { Annotation, Essay, Mistake, NoteSubject, VocabEntry } from './types';
@@ -65,4 +65,54 @@ export function essayMaterial(es: Essay[], subject: '英语' | '语文', types?:
     if (!types && d.grade) out.push(...d.grade.upgrades.map((u) => `[${e.task}·升格] ${u}`));
   }
   return out.slice(0, 120).join('\n');
+}
+
+/** 从一道错题生成 Note：错题页把这些放进 sessionStorage，Notes 页打开时预填 */
+export const NOTE_SEED = 'noteSeed';
+export interface NoteSeed {
+  subject: NoteSubject;
+  topic: string;
+  category: string;
+  mistakeIds: string[];
+}
+
+const cleanName = (s: string) =>
+  s
+    .replace(/^(题型|模型|基本功)[零一二两三四五六七八九十\d]+[：:]\s*/, '')
+    .replace(/^(选必\d(赠课)?|直播)\s*第\d+节\s*/, '')
+    .replace(/^第[零一二两三四五六七八九十\d]+[节章]\s*/, '')
+    .replace(/[（(]直播讲[)）]/, '')
+    .trim();
+
+/** 一道错题适合起什么主题、放哪个分类 */
+export function noteSeedFrom(m: Mistake): NoteSeed {
+  const p = m.nodeIds[0] ? displayPath(m.subject, m.nodeIds[0]) : [];
+  const last = p.at(-1) || '';
+  // 只挂到「某本册」这一级时，用专题名（如「数列」）；否则用最细的那一级（如「数列求和」「分离定律」）
+  const topic = p.length >= 2 && !/册$/.test(last) ? cleanName(last) : cleanName(p[0] || '') || (m.core?.text || '').replace(/\s+/g, ' ').slice(0, 20);
+  const path = p.join(' ');
+  const cat = (() => {
+    switch (m.subject) {
+      case '生物':
+        return '节';
+      case '英语':
+        return /语法/.test(path) ? '语法专题' : /词汇/.test(path) ? '话题词汇' : /写作|续写/.test(path) ? '写作素材' : '高频错误';
+      case '语文':
+        return /默写/.test(path) ? '默写易错字' : /诗/.test(path) ? '古诗鉴赏' : /文言/.test(path) ? '文言文' : /写作/.test(path) ? '作文素材' : '语言文字运用';
+      default:
+        return '方法与模型';
+    }
+  })();
+  return { subject: m.subject, topic, category: cat, mistakeIds: [m.id] };
+}
+
+/** 同一专题（知识结构里的，重点册 + 创新册、不同学期的同一专题都算）的其他错题，新的在前 */
+export function sameTopicMistakes(all: Mistake[], ids: string[], k = 8): Mistake[] {
+  const seeds = all.filter((m) => ids.includes(m.id));
+  const keys = new Set(seeds.flatMap((m) => m.nodeIds.map(topicKey)));
+  if (!keys.size) return [];
+  return all
+    .filter((m) => !m.deletedAt && !ids.includes(m.id) && seeds.some((s) => s.subject === m.subject) && m.nodeIds.some((id) => keys.has(topicKey(id))))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, k);
 }

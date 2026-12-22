@@ -7,7 +7,7 @@ import { Badge, Card } from '../components';
 import { draftNote } from '../lib/ai';
 import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
-import { essayMaterial, mistakeMaterial, nodeName, relatedMistakes, vocabMaterial } from '../lib/notes';
+import { essayMaterial, mistakeMaterial, nodeName, NOTE_SEED, relatedMistakes, sameTopicMistakes, vocabMaterial, type NoteSeed } from '../lib/notes';
 import { uid, useLive } from '../lib/mistakes';
 import { NOTE_CATEGORIES } from '../prompts/notes';
 import type { Mistake, Note, NoteSubject, WebSource } from '../lib/types';
@@ -37,12 +37,18 @@ const PLACEHOLDER: Record<NoteSubject, string> = {
 };
 const NOTES_PRINT = 'notesPrint';
 
-function NewNote({ subject, onCreated, onCancel }: { subject: NoteSubject; onCreated: (id: string) => void; onCancel: () => void }) {
+function NewNote({ subject, seed, onCreated, onCancel }: { subject: NoteSubject; seed?: NoteSeed | null; onCreated: (id: string) => void; onCancel: () => void }) {
   const cats = NOTE_CATEGORIES[subject];
-  const [category, setCategory] = useState(cats[0]);
-  const [topic, setTopic] = useState('');
+  const [category, setCategory] = useState(seed && cats.includes(seed.category) ? seed.category : cats[0]);
+  const [topic, setTopic] = useState(seed?.topic || '');
   const mistakes = useLive(() => db.mistakes.where('subject').equals(subject).toArray(), [subject]);
-  const related = useMemo(() => (mistakes ? relatedMistakes(mistakes, subject, topic) : []), [mistakes, subject, topic]);
+  // 从错题来的：这道题排第一，再加同一专题的错题，最后是按主题词找到的
+  const related = useMemo(() => {
+    if (!mistakes) return [];
+    const pinned = seed ? [...mistakes.filter((m) => seed.mistakeIds.includes(m.id)), ...sameTopicMistakes(mistakes, seed.mistakeIds)] : [];
+    const seen = new Set(pinned.map((m) => m.id));
+    return [...pinned, ...relatedMistakes(mistakes, subject, topic).filter((m) => !seen.has(m.id))].slice(0, Math.max(12, pinned.length));
+  }, [mistakes, subject, topic, seed]);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -255,9 +261,15 @@ export function NotesPrint({ go }: { go: (r: string) => void }) {
 }
 
 export default function NotesPage({ go }: { go: (r: string) => void }) {
-  const [subject, setSubject] = useState<NoteSubject>(() => (sessionStorage.getItem('notesSubject') as NoteSubject) || '生物');
+  // 从错题页「用这道题生成 Note」过来：预填科目、主题、分类和这道题
+  const [seed] = useState<NoteSeed | null>(() => {
+    const s = sessionStorage.getItem(NOTE_SEED);
+    sessionStorage.removeItem(NOTE_SEED);
+    return s ? (JSON.parse(s) as NoteSeed) : null;
+  });
+  const [subject, setSubject] = useState<NoteSubject>(() => seed?.subject || (sessionStorage.getItem('notesSubject') as NoteSubject) || '生物');
   const [cat, setCat] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(!!seed);
   const [pick, setPick] = useState<Set<string>>(new Set());
   const notes = useLive(() => db.notes.where('subject').equals(subject).toArray(), [subject]);
   const list = (notes || []).filter((n) => !cat || n.category === cat).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -309,7 +321,7 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
           </select>
         )}
       </div>
-      {creating && <NewNote key={subject} subject={subject} onCreated={(id) => go(`note/${id}`)} onCancel={() => setCreating(false)} />}
+      {creating && <NewNote key={subject} subject={subject} seed={seed?.subject === subject ? seed : null} onCreated={(id) => go(`note/${id}`)} onCancel={() => setCreating(false)} />}
       {notes && !list.length && !creating && <p className="muted">还没有{subject} Notes。点「＋ 新建」，AI 会用你的错题{subject === '生物' ? '和课本原文' : subject === '英语' ? '、单词本和作文批注' : '和作文批注'}起草一篇，你再改。</p>}
       {list.length > 0 && (
         <div className="row small" style={{ marginTop: 8 }}>

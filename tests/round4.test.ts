@@ -366,3 +366,22 @@ describe('知识结构', () => {
     expect(out.map((x) => x.id)).toEqual(['a', 'c', 'b']);
   });
 });
+
+import { noteSeedFrom, sameTopicMistakes } from '../src/lib/notes';
+import { newMistake } from '../src/lib/mistakes';
+describe('从一道错题生成 Note', () => {
+  const mk = (subject: Parameters<typeof newMistake>[0], nodeIds: string[], id?: string) => ({ ...newMistake(subject), nodeIds, ...(id ? { id } : {}) });
+  it('主题取最细的知识点，去掉「题型二：」这类前缀；只挂到册就用专题名', () => {
+    const a = noteSeedFrom(mk('数学', ['ma.core.seq.t02']));
+    expect(a.topic).toBe('数列求和');
+    expect(a.category).toBe('方法与模型');
+    expect(noteSeedFrom(mk('数学', ['ma.adv.seq'])).topic).toBe('数列');
+    expect(noteSeedFrom(mk('化学', ['ch.lz.autumn.xb1-06'])).topic).toBe('等效平衡');
+    expect(noteSeedFrom(mk('生物', ['bi.course.c05.s01'])).category).toBe('节');
+    expect(noteSeedFrom(mk('英语', ['en.gk.grammar'])).category).toBe('语法专题');
+  });
+  it('同一专题的其他错题：重点册和创新册的数列都算，别的专题不算', () => {
+    const all = [mk('数学', ['ma.core.seq.t02'], 'a'), mk('数学', ['ma.adv.seq.t05'], 'b'), mk('数学', ['ma.core.func.t01'], 'c')];
+    expect(sameTopicMistakes(all, ['a']).map((m) => m.id)).toEqual(['b']);
+  });
+});

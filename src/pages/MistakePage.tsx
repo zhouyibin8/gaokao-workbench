@@ -17,6 +17,7 @@ import { afterReflection, bioChapterTrack, defaultTrack, figureDependent, TRACKS
 import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
+import { NOTE_SEED, noteSeedFrom } from '../lib/notes';
 import ReviewFocusEditor from '../ui/ReviewFocus';
 import { ChineseCard } from '../ui/ChineseExtras';
 import SpotError, { canSpot } from '../ui/SpotError';
@@ -297,6 +298,37 @@ function EntryStatus({ m }: { m: Mistake }) {
 }
 
 /** 流程题拆出来的微卡片：只看卡片内容和复习记录，改内容回原题改 */
+/** 用到这道题的 Notes，以及「用这道题生成 Note」（预填主题、分类，同一专题的错题一起勾上） */
+function NotesFromMistake({ m, go }: { m: Mistake; go: (r: string) => void }) {
+  const notes = useLive(() => db.notes.filter((n) => !!n.fromMistakes?.includes(m.id)).toArray(), [m.id]);
+  const seed = noteSeedFrom(m);
+  return (
+    <Card title="📚 Notes 知识归纳">
+      {notes?.length ? (
+        <ul className="plain">
+          {notes.map((n) => (
+            <li key={n.id}>
+              <button className="ghost krow" onClick={() => go(`note/${n.id}`)}>
+                <b>{n.title}</b> <span className="muted small">{n.category} · {n.status}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">还没有用到这道题的 Note。可以用它（加上同一专题的其他错题）让 AI 起草一篇知识归纳，再自己改。</p>
+      )}
+      <button
+        onClick={() => {
+          sessionStorage.setItem(NOTE_SEED, JSON.stringify(seed));
+          go('notes');
+        }}
+      >
+        ✨ 用这道题生成 Note{seed.topic ? `（${seed.topic}）` : ''}
+      </button>
+    </Card>
+  );
+}
+
 function MicroCardView({ m, go }: { m: Mistake; go: (r: string) => void }) {
   const [tb, setTb] = useState(false);
   return (
@@ -533,6 +565,8 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       <Card title="📝 笔记 / 关键步骤">
         <MistakeNoteCard m={m} />
       </Card>
+
+      <NotesFromMistake m={m} go={go} />
 
       {m.status === '待复盘' && (
         <div className="sticky-actions row wrap">
