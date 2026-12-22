@@ -3,6 +3,7 @@
  * 平时不挡手指（可以照常点选项、滚动）；点「圈画」打开后才接笔。笔迹按题目框的比例存，旋转屏幕也对得上。
  * 只在这一屏有效，不保存。
  */
+import { useFingerInk } from './penGate';
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 type Tool = 'pen' | 'hl' | 'eraser';
@@ -21,7 +22,7 @@ export default function InkOverlay({ children, hint }: { children: ReactNode; hi
   const cv = useRef<HTMLCanvasElement>(null);
   const [on, setOn] = useState(false);
   const [tool, setTool] = useState<Tool>('pen');
-  const [finger, setFinger] = useState(false);
+  const [finger, setFinger] = useFingerInk(); // 全站记住
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const cur = useRef<Stroke | null>(null);
 

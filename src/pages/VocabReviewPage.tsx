@@ -143,6 +143,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
               autoFocus
               disabled={result !== null}
               placeholder={mode === '看义拼写' ? '拼写这个词（可以用 Pencil 直接在框里写）' : '填空（可以用 Pencil 直接写）'}
+              data-scribble
             />
             {result === null && (
               <button type="submit" className="primary" disabled={!input.trim()}>

@@ -71,6 +71,7 @@ export default function KnowledgeTree({
   onPick,
   picked,
   counts,
+  notes,
 }: {
   roots: KNode[];
   match?: Set<string> | null;
@@ -79,7 +80,22 @@ export default function KnowledgeTree({
   onPick?: (k: KNode) => void;
   picked?: string[];
   counts?: Map<string, number>;
+  /** 挂在这里（含下面）的 Notes：显示 📚 数，最细的那一层列出来，点了打开 */
+  notes?: Map<string, { id: string; title: string }[]>;
 }) {
+  const here = (k: KNode) => (notes?.get(k.id) || []).filter((n) => !k.children.some((c) => notes?.get(c.id)?.includes(n)));
+  const noteLinks = (k: KNode) => {
+    const xs = here(k);
+    return xs.length ? (
+      <div className="kt-notes">
+        {xs.map((n) => (
+          <a key={n.id} href={`#/note/${n.id}`} className="kt-note" onClick={(e) => e.stopPropagation()}>
+            📚 {n.title}
+          </a>
+        ))}
+      </div>
+    ) : null;
+  };
   const level = (ks: KNode[], depth: number) => {
     const shown = ks.filter((k) => !match || match.has(k.id));
     if (!shown.length) return null;
@@ -99,7 +115,9 @@ export default function KnowledgeTree({
                 <details open={!!match || depth < (open ?? 1)}>
                   <summary>
                     <Label k={k} count={counts?.get(k.id)} />
+                    {!!notes?.get(k.id)?.length && !here(k).length && <span className="badge kt-nbadge">📚 {notes.get(k.id)!.length}</span>}
                     {pick}
+                    {noteLinks(k)}
                   </summary>
                   {level(k.children, depth + 1)}
                 </details>
@@ -107,6 +125,7 @@ export default function KnowledgeTree({
                 <div className="leaf">
                   <Label k={k} count={counts?.get(k.id)} />
                   {pick}
+                  {noteLinks(k)}
                 </div>
               )}
             </li>

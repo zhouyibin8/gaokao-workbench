@@ -4,6 +4,8 @@
  * - 「只写破题思路」快刷开关
  * - 一题多解：常规通法 vs 考场快解
  */
+import { ClipBtn } from './Clip';
+import { altClip, experimentClip, flowClip, tripletClip } from '../lib/clipBuilders';
 import { useState } from 'react';
 import { Card } from '../components';
 import { draftAltSolution, draftFlowCards, draftTriplet } from '../lib/ai';
@@ -101,6 +103,7 @@ export function AltSolutionCard({ m }: { m: Mistake }) {
       title="一题多解：常规通法 vs 考场快解"
       actions={
         <>
+          {m.altSolution && <ClipBtn make={() => altClip(m)} label="一题多解存进 Note" />}
           {!editing && (
             <button className="ghost small" onClick={() => setEditing(true)}>
               编辑
@@ -184,7 +187,7 @@ export function ExperimentCard({ m }: { m: Mistake }) {
   };
   const phys = m.subject === '物理';
   return (
-    <Card title="🔬 实验题要点">
+    <Card title="🔬 实验题要点" actions={m.experiment ? <ClipBtn make={() => experimentClip(m)} label="实验要点存进 Note" /> : undefined}>
       <p className="muted small">实验题丢分多在「装置是什么模型」和「误差往哪边偏、为什么」。这两样记清楚，复习时看答案会一起显示。</p>
       <div className="split">
         <label className="field">
@@ -291,9 +294,12 @@ export function FlowCardsCard({ m, go }: { m: Mistake; go: (r: string) => void }
     <Card
       title="⚗️ 流程微卡片"
       actions={
-        <button className="ghost small" disabled={!!busy} onClick={ask}>
-          {busy || '✨ AI 从解析里拆'}
-        </button>
+        <>
+          {!!m.flowCards?.length && <ClipBtn make={() => flowClip(m)} label="流程微卡片存进 Note" />}
+          <button className="ghost small" disabled={!!busy} onClick={ask}>
+            {busy || '✨ AI 从解析里拆'}
+          </button>
+        </>
       }
     >
       <p className="muted small">流程题丢分多在「这一步的目的」答不到采分点。拆成小卡片按背诵方式复习：看条件 → 说目的 → 写方程式。</p>
@@ -411,9 +417,12 @@ export function TripletCard({ m }: { m: Mistake }) {
     <Card
       title="🔺 三重表征"
       actions={
-        <button className="ghost small" disabled={!!busy} onClick={ask}>
-          {busy || '✨ AI 起草三栏'}
-        </button>
+        <>
+          {m.triplet && <ClipBtn make={() => tripletClip(m)} label="三重表征存进 Note" />}
+          <button className="ghost small" disabled={!!busy} onClick={ask}>
+            {busy || '✨ AI 起草三栏'}
+          </button>
+        </>
       }
     >
       <p className="muted small">同一件事用三种方式说：宏观现象、微观粒子、化学符号。复习时会随机遮住一栏让你补出来——三栏能互相换算才算真懂。</p>

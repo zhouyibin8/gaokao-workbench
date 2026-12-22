@@ -414,6 +414,8 @@ export interface Note {
   sources?: WebSource[];
   /** 插入的图片、手写、文件页（images 表 id，markdown 里写 ![](img:id)） */
   images?: string[];
+  /** 挂在知识树哪个节点 / 专题下（课表节点 id 或 tp: 专题 id） */
+  nodeId?: string;
   createdAt: number;
   updatedAt: number;
 }

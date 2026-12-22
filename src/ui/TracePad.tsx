@@ -3,6 +3,7 @@
  * 描一遍点「这遍描完了」，清空再描下一遍。
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { FingerToggle, inkAccepts, useFingerInk } from './penGate';
 
 export default function TracePad({ word, times = 3, onDone }: { word: string; times?: number; onDone: () => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
@@ -10,7 +11,7 @@ export default function TracePad({ word, times = 3, onDone }: { word: string; ti
   const cur = useRef<[number, number][] | null>(null);
   const [n, setN] = useState(0);
   const [inked, setInked] = useState(false);
-  const penSeen = useRef(false);
+  const [finger, setFinger] = useFingerInk();
 
   const W = 900;
   const H = 240;
@@ -58,14 +59,13 @@ export default function TracePad({ word, times = 3, onDone }: { word: string; ti
     return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
   };
   const down = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (e.pointerType === 'pen') penSeen.current = true;
-    if (penSeen.current && e.pointerType === 'touch') return; // 用了笔就不理手掌
+    if (!inkAccepts(e, finger)) return; // 默认只认 Pencil，手掌碰到不画
     e.currentTarget.setPointerCapture(e.pointerId);
     cur.current = [at(e)];
     draw();
   };
   const move = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (!cur.current) return;
+    if (!cur.current || !inkAccepts(e, finger)) return;
     cur.current.push(at(e));
     draw();
   };
@@ -95,6 +95,7 @@ export default function TracePad({ word, times = 3, onDone }: { word: string; ti
         <button className="primary small" disabled={!inked} onClick={next}>
           {n + 1 < times ? '这遍描完了' : '描完了'}
         </button>
+        <FingerToggle finger={finger} setFinger={setFinger} />
         <button
           className="ghost small"
           disabled={!inked}

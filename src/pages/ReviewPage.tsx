@@ -29,6 +29,8 @@ import { applyReview, dueQueue, nextFade, reviewKindFor, solutionSteps, trackOf,
 import type { Mistake, Review, ReviewKind, SelfRating, Variant } from '../lib/types';
 import QuestionView, { FigMd, LETTERS, Options } from '../ui/QuestionView';
 import { AnswerKey } from './MistakePage';
+import { CutToNote } from '../ui/Clip';
+import { mistakeSource } from '../lib/clipBuilders';
 
 /** 变式题在后台预先生成（进入「待变式验证」时），复习时就不用等 */
 export function prefetchVariant(m: Mistake) {
@@ -103,6 +105,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const [work, setWork] = useState<{ id: string; blob: Blob } | null>(null);
   const board = useRef<ScratchBoardHandle>(null);
   const [ink, setInk] = useState(false);
+  const [cut, setCut] = useState<Blob | null>(null);
   const [boardSide, setBoardSide] = useState(() => localStorage.getItem('boardSide') === '1');
   const [usePhoto, setUsePhoto] = useState(false);
   const [rating, setRating] = useState<SelfRating>();
@@ -370,6 +373,18 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </div>
           )}
           {showBoard && <ScratchBoard key={`b${vRetry}`} ref={board} onInk={setInk} onDone={doneRedo} doneDisabled={(autoJudge && !picked.length) || (needPhoto && !(usePhoto ? work : ink))} scaffold={m.subject === '物理' ? 'force' : chainBoard ? 'chain' : undefined} height={boardSide ? 'calc(100dvh - 260px)' : undefined} />}
+          {showBoard && ink && (
+            <button
+              className="ghost small no-print"
+              onClick={async () => {
+                const b = await board.current?.exportImage();
+                if (b) setCut(b);
+              }}
+            >
+              ✂️ 草稿截一块进 Note
+            </button>
+          )}
+          {cut && <CutToNote blob={cut} base={{ subject: m.subject, nodeIds: m.nodeIds, mistakeId: m.id, title: '草稿', source: mistakeSource(m) }} onClose={() => setCut(null)} />}
           {track === '解题' && usePhoto && (
             <div className="row wrap" style={{ marginBottom: 10 }}>
               <label className="btn">

@@ -385,3 +385,40 @@ describe('从一道错题生成 Note', () => {
     expect(sameTopicMistakes(all, ['a']).map((m) => m.id)).toEqual(['b']);
   });
 });
+
+import { appendToInbox, clipBlock, inboxCount, INBOX_HEAD, mergeTidy, rankNotes } from '../src/lib/clip';
+import { annotationMarkdown } from '../src/lib/clipBuilders';
+describe('随手摘录', () => {
+  const note = (p: Partial<import('../src/lib/types').Note>) => ({ id: 'n', subject: '数学', category: '方法与模型', title: 't', markdown: '# t\n', status: '已修改', createdAt: 0, updatedAt: 0, ...p }) as import('../src/lib/types').Note;
+  it('摘录带出处链接，追加到「待整理摘录」下面，数得出条数', () => {
+    const b = clipBlock('错位相减', { source: { label: '数学错题 · 12-20', href: '#/m/x1' }, imageIds: ['im1'] });
+    expect(b).toBe('错位相减\n\n![](img:im1)\n\n[📎 数学错题 · 12-20](#/m/x1)');
+    let md = appendToInbox('# 数列\n\n正文', b);
+    expect(md).toContain(`${INBOX_HEAD}\n\n错位相减`);
+    md = appendToInbox(md, clipBlock('第二条', { source: { label: 'b', href: '#/m/x2' } }));
+    expect(md.split(INBOX_HEAD).length).toBe(2);
+    expect(inboxCount(md)).toBe(2);
+  });
+  it('整理后漏掉的图片和出处补回来', () => {
+    const before = '# a\n\n## 📥 待整理摘录\n\nx\n\n![](img:i1)\n\n[📎 s](#/m/1)';
+    const out = mergeTidy(before, '# a\n\n- x');
+    expect(out).toContain('img:i1');
+    expect(out).toContain('[📎 s](#/m/1)');
+    expect(out).not.toContain(INBOX_HEAD);
+  });
+  it('猜放哪篇：同一专题挂的 Note 优先，其次同分类；够不上就用随手摘', () => {
+    const a = note({ id: 'a', nodeId: 'tp:ma.seq', updatedAt: 1 });
+    const b = note({ id: 'b', category: '易错点', updatedAt: 5 });
+    const c = note({ id: 'c', subject: '物理', updatedAt: 9 });
+    const r = rankNotes([a, b, c], { subject: '数学', nodeIds: ['ma.adv.seq.t05'], hint: '方法与模型' });
+    expect(r.best?.id).toBe('a');
+    expect(r.list.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(rankNotes([b], { subject: '数学', nodeIds: ['ma.core.func.t01'] }).best).toBeNull();
+  });
+  it('作文批注：升格做成对比卡，错误标出类型', () => {
+    expect(annotationMarkdown({ i: 0, type: '表达提升', original: 'very good', suggestion: 'remarkable', comment: '更具体' }).md).toContain('升格：**remarkable**');
+    const e = annotationMarkdown({ i: 0, type: '病句', original: 'he go', suggestion: 'he goes', comment: '三单', grammar: '主谓一致' });
+    expect(e.good).toBe(false);
+    expect(e.md).toContain('（主谓一致）');
+  });
+});

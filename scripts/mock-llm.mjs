@@ -47,6 +47,17 @@ function reply(body) {
   if (sys.includes('工艺流程题拆成微卡片')) return JSON.stringify({ cards: [{ cond: '加入 H₂O₂', purpose: '将 Fe²⁺ 氧化为 Fe³⁺，便于调 pH 除去', eq: '$\\ce{2Fe^2+ + H2O2 + 2H+ = 2Fe^3+ + 2H2O}$' }, { cond: '调 pH 至 3.7', purpose: '使 Fe³⁺ 完全沉淀为 Fe(OH)₃ 而 Cu²⁺ 不沉淀', eq: '' }] });
   if (sys.includes('常规通法 vs 考场快解')) return JSON.stringify({ normal: '1. 列方程 2. 联立求解', quick: '取特殊值 $x=0$ 代入排除', saves: '省掉了联立消元', limits: '只适用于选择题' });
   if (sys.includes('图片是学生重做')) return JSON.stringify({ correct: false, comment: '第二步把 sinθ 写成了 cosθ' });
+  if (sys.includes('存进笔记')) {
+    if (sys.includes('压成一句话')) return '遇到等差乘等比，先错位相减，最后一项别漏。';
+    if (sys.includes('转成 Markdown')) return '牛顿第二定律：$F=ma$';
+    return '**错位相减**\n- 乘公比后错一位相减\n- 最后一项单独减';
+  }
+  if (sys.includes('待整理摘录')) {
+    const md = String(user);
+    const keep = [...md.matchAll(/!\[[^\]]*\]\(img:[\w-]+\)|\[📎 [^\]]*\]\(#\/[^)]+\)/g)].map((m) => m[0]);
+    const head = md.split('## 📥 待整理摘录')[0].trim();
+    return `${head}\n\n## 摘录归并\n\n- 已归并的要点\n\n${keep.join('\n\n')}`;
+  }
   if (sys.includes('知识笔记')) {
     if (sys.includes('生物')) return '# 分泌蛋白的合成和运输\n\n## 课本要点\n\n- 分泌蛋白先在内质网加工，再到高尔基体【必修1 第52页】\n\n## 易混概念对比\n\n| 细胞器 | 作用 |\n|---|---|\n| 内质网 | 加工 |\n| 高尔基体 | 再加工、分类 |';
     return '# 定语从句\n\n## 规则要点\n\n- 先行词是物用 which / that\n\n## 我的错句 → 改正\n\n| 我写的 | 改正 |\n|---|---|\n| the book who | the book which |';

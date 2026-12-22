@@ -5,6 +5,7 @@
  * - 橡皮擦整笔擦掉；撤销；清空
  * - 交卷时只截有字的范围，白底 JPEG，最长边 1600，体积小
  */
+import { useFingerInk } from './penGate';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 
 type Pt = [number, number, number]; // x, y（纸张坐标）, 压力
@@ -122,7 +123,7 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
   const [tool, setTool] = useState<'pen' | 'eraser' | 'hl'>('pen');
   const [color, setColor] = useState(COLORS[0].c);
   const [penSeen, setPenSeen] = useState(false);
-  const [fingerDraw, setFingerDraw] = useState(false);
+  const [fingerDraw, setFingerDraw] = useFingerInk(); // 全站记住
   // 视图：scale = 每个纸张单位多少 CSS 像素；ox / oy = 纸张左上角在画布上的位置
   const view = useRef({ scale: 1, ox: 0, oy: 0 });
   const [zoomPct, setZoomPct] = useState(100);

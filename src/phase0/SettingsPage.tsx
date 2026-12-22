@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SCRIBBLE_KEY, scribbleOn } from '../ui/TextInk';
 import { Card, Badge } from '../components';
 import { DEFAULT_GAOKAO_AT, extraBodyForPlatform, modelsForPlatform, PLATFORM_PRESETS, ROLES, saveSettings, useSettings, type Platform, type Role, type RoleProvider, type Settings } from '../lib/settings';
 
@@ -141,6 +142,10 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <Card title="输入方式">
+        <PencilSetting />
+      </Card>
+
       <Card title="高考倒计时">
         <div className="field">
           <label htmlFor="gaokao">高考开考时间（北京时间）</label>
@@ -210,5 +215,27 @@ export default function SettingsPage() {
       </div>
 
     </div>
+  );
+}
+
+function PencilSetting() {
+  const [on, setOn] = useState(scribbleOn);
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            setOn(e.target.checked);
+            localStorage.setItem(SCRIBBLE_KEY, e.target.checked ? '1' : '0');
+          }}
+        />{' '}
+        Apple Pencil 点文字框时直接用 iPad「随手写」写进去
+      </label>
+      <p className="small muted" style={{ marginBottom: 0 }}>
+        默认关：Pencil 点文字框也弹出系统键盘。要手写时点框右上角的 ✍️，写完转成文字。单词拼写框一直可以用 Pencil 直接写。手写板、草稿板默认只认 Pencil，手掌放在屏幕上不会画上去（没有 Pencil 时勾「用手指写」）。
+      </p>
+    </>
   );
 }

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { addTbCloze, clozeFromSelection } from '../lib/tbCloze';
 import { db } from '../lib/db';
 import { useLive } from '../lib/mistakes';
+import { useClipContext } from '../lib/clip';
+import type { NoteSubject } from '../lib/types';
 import { bookLabel, markTerms, pageLabel, queryTerms, type TbPage } from '../lib/textbook';
 
 export default function TbPageSheet({ bookId, pdf, terms = [], onClose }: { bookId: string; pdf: number; terms?: string[]; onClose: () => void }) {
@@ -11,6 +13,8 @@ export default function TbPageSheet({ bookId, pdf, terms = [], onClose }: { book
   const book = useLive(() => db.tbBooks.get(bookId), [bookId]);
   const page = useLive<TbPage | undefined | null>(async () => (await db.tbPages.get([bookId, cur])) || null, [bookId, cur]);
   const max = book?.pages ?? 0;
+  // 划选摘进 Note 时带上「生物必修1 P52」这样的出处，点出处回到这一页
+  useClipContext(book && page ? { subject: book.subject as NoteSubject, source: { label: `${bookLabel(book)} ${pageLabel(page)}`, href: `#/tb/${encodeURIComponent(bookId)}/${page.pdf}` } } : null, [book?.id, page?.pdf]);
   // 划线做挖空卡：选中一个关键词 → 它所在的句子挖空
   const textRef = useRef<HTMLDivElement>(null);
   const [pick, setPick] = useState<{ stem: string; answer: string } | null>(null);
@@ -71,7 +75,7 @@ export default function TbPageSheet({ bookId, pdf, terms = [], onClose }: { book
             ))}
           </div>
         )}
-        {page && !pick && !made && <p className="small muted">🖍 选中一个关键词（长按拖动选），可以把它所在的句子做成挖空卡。</p>}
+        {page && !pick && !made && <p className="small muted">🖍 选中一个关键词（长按拖动选），可以把它所在的句子做成挖空卡；选一段话可以「📝 摘进 Note」（自动带出处）。</p>}
         {pick && (
           <div className="tb-cloze-bar">
             <span className="small">

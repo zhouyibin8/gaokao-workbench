@@ -18,6 +18,9 @@ import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
 import { NOTE_SEED, noteSeedFrom } from '../lib/notes';
+import { useClipContext } from '../lib/clip';
+import { coreClip, mistakeSource } from '../lib/clipBuilders';
+import { ClipBtn, CutButton } from '../ui/Clip';
 import ReviewFocusEditor from '../ui/ReviewFocus';
 import { ChineseCard } from '../ui/ChineseExtras';
 import SpotError, { canSpot } from '../ui/SpotError';
@@ -375,6 +378,8 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
   const m = useLive(() => db.mistakes.get(id), [id]);
   const settings = useSettings();
   const [variantMsg, setVariantMsg] = useState('');
+  // 在这一页划选、截图、📌 摘进 Note 时，带上这道题的出处和知识点
+  useClipContext(m && !m.deletedAt ? { subject: m.subject, nodeIds: m.nodeIds, mistakeId: m.id, hint: noteSeedFrom(m).category, source: mistakeSource(m) } : null, [m?.id, m?.nodeIds?.join(), m?.deletedAt]);
   if (m === undefined) return <p className="muted">加载中…</p>;
   if (!m) return <p>这道题不存在或已删除。</p>;
   if (m.deletedAt)
@@ -479,6 +484,11 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
               <Img key={p} id={p} alt="照片" />
             ))}
           </div>
+          <div className="row wrap">
+            {m.images.photos.map((p, i) => (
+              <CutButton key={p} imageId={p} base={{}} label={m.images.photos.length > 1 ? `✂️ 从第 ${i + 1} 张截一块进 Note` : '✂️ 截一块进 Note'} />
+            ))}
+          </div>
         </details>
       </Card>
 
@@ -494,6 +504,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
             <details>
               <summary>解答原图</summary>
               <Img id={m.images.mine} alt="我的解答" />
+              <CutButton imageId={m.images.mine} base={{ title: '我的解答' }} />
             </details>
           )}
         </Card>
@@ -545,7 +556,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       )}
 
       {reflected && (
-        <Card title="③ 核心一句话">
+        <Card title="③ 核心一句话" actions={m.core?.text ? <ClipBtn make={() => coreClip(m)} label="核心一句话存进 Note" /> : undefined}>
           <CoreSentenceCard key={`${m.core?.aiText ?? ''}|${m.core?.status ?? ''}`} m={m} />
         </Card>
       )}

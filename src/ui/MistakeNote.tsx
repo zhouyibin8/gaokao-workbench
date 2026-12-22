@@ -41,6 +41,11 @@ export function NoteView({ markdown }: { markdown: string }) {
           a: ({ href, children }) =>
             href === '#hl' ? (
               <mark>{children}</mark>
+            ) : href?.startsWith('#/') ? (
+              // 摘录的出处：本站页面，当前页打开
+              <a href={href} className="clip-src">
+                {children}
+              </a>
             ) : (
               <a href={href} target="_blank" rel="noreferrer">
                 {children}

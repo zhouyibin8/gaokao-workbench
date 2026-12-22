@@ -26,7 +26,8 @@ function snippet(h: Hit, len = 150): string {
   return (best > 0 ? '…' : '') + t.slice(best, best + len) + (best + len < t.length ? '…' : '');
 }
 
-export default function TextbookPage() {
+/** initial：从 Note 里的出处链接（#/tb/书/页）点进来，直接打开那一页 */
+export default function TextbookPage({ initial }: { initial?: { bookId: string; pdf: number } } = {}) {
   const books = useLive(() => db.tbBooks.toArray(), []);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
@@ -35,6 +36,7 @@ export default function TextbookPage() {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [open, setOpen] = useState<Hit | null>(null);
+  const [direct, setDirect] = useState(initial || null);
   if (!books) return <p className="muted">加载中…</p>;
 
   const grouped = new Map<string, TbBook[]>();
@@ -186,6 +188,7 @@ export default function TextbookPage() {
           )}
         </Card>
       )}
+      {direct && !open && <TbPageSheet bookId={direct.bookId} pdf={direct.pdf} onClose={() => setDirect(null)} />}
       {open && <TbPageSheet bookId={open.chunk.bookId} pdf={open.chunk.pdf} terms={open.terms} onClose={() => setOpen(null)} />}
     </div>
   );

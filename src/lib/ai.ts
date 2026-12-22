@@ -34,6 +34,7 @@ import * as PSH from '../prompts/vision-sheet';
 import * as PB from '../prompts/bio-chain';
 import * as PK from '../prompts/dictation-check';
 import * as PX from '../prompts/en-extras';
+import * as PCL from '../prompts/clip';
 
 export interface CallOpts {
   role: Role;
@@ -402,4 +403,19 @@ export async function gradeEssay(task: '语文作文' | '应用文' | '读后续
       (j) => vEssayGrade(j, task !== '语文作文'),
     )
   ).value;
+}
+
+// ---------------- 随手摘录 ----------------
+/** 把选的内容按要的方式压成笔记（一句话 / 知识点 / 截图转文字），有截图走视觉模型 */
+export async function condenseClip(mode: Exclude<PCL.ClipMode, '原样'>, subject: string, text: string, req: string, image?: Blob, signal?: AbortSignal): Promise<string> {
+  const u = PCL.user(text, req, !!image);
+  const user: ContentPart[] | string = image ? [await img(image), { type: 'text', text: u }] : u;
+  const { value } = await callText({ role: image ? 'vision' : 'writing', purpose: `随手摘·${mode}`, system: PCL.system(mode, subject), user, timeoutMs: 90000, signal });
+  return tidyMarkdown(value.trim());
+}
+
+/** 整理摘录：把「待整理摘录」并进正文 */
+export async function tidyClips(markdown: string, signal?: AbortSignal): Promise<string> {
+  const { value } = await callText({ role: 'writing', purpose: 'Notes·整理摘录', system: PCL.TIDY, user: markdown, timeoutMs: 180000, signal });
+  return value.trim();
 }

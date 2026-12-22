@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Card } from '../components';
 import { childrenOf, CURRICULA, type CurriculumNode } from '../lib/curriculum';
-import { inKNode, knowledgeTree, type KNode } from '../lib/curriculum/knowledge';
+import { coversOf, inKNode, knowledgeTree, type KNode } from '../lib/curriculum/knowledge';
 import { db } from '../lib/db';
 import { alive, useLive } from '../lib/mistakes';
 import KnowledgeTree, { filterTree, NodeMeta as Meta } from '../ui/KnowledgeTree';
@@ -53,6 +53,20 @@ export default function CurriculumPage() {
     roots.forEach(walk);
     return c;
   }, [ms, roots]);
+  // 挂在知识树上的 Notes
+  const notes = useLive(() => db.notes.where('subject').equals(subject).filter((n) => !!n.nodeId).toArray(), [subject]);
+  const noteIn = useMemo(() => {
+    const c = new Map<string, { id: string; title: string }[]>();
+    const walk = (k: KNode) => {
+      // 整篇 Note 挂的范围都在这个节点里才算（挂在「数列」专题的不会出现在下面的某一册里）
+      const xs = (notes || []).filter((n) => n.nodeId === k.id || (coversOf(n.nodeId!).length > 0 && coversOf(n.nodeId!).every((id) => inKNode([id], k.covers))));
+      if (!xs.length) return;
+      c.set(k.id, xs);
+      k.children.forEach(walk);
+    };
+    roots.forEach(walk);
+    return c;
+  }, [notes, roots]);
   const topicMatch = useMemo(() => filterTree(roots, q), [roots, q]);
   const match = useMemo(() => {
     const t = q.trim();
@@ -111,8 +125,8 @@ export default function CurriculumPage() {
             </div>
             {view === 'topic' ? (
               <div className="ktree">
-                <KnowledgeTree roots={roots} match={topicMatch} counts={counts} />
-                {counts.size > 0 && <p className="small muted">红色数字：这部分还没掌握的错题数。</p>}
+                <KnowledgeTree roots={roots} match={topicMatch} counts={counts} notes={noteIn} />
+                {(counts.size > 0 || noteIn.size > 0) && <p className="small muted">红色数字：这部分还没掌握的错题数；📚：挂在这里的 Notes（在 Note 里「挂到知识点」）。</p>}
               </div>
             ) : (
               childrenOf(nodes, null).map((c) => (

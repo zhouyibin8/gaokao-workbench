@@ -13,6 +13,7 @@ import TbPageSheet from './TbPageSheet';
 import { addToVocab, FORM_LABELS, isRareSense, lookup, normWord, speak, type LookupResult } from '../lib/dict';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
+import { useClipContext } from '../lib/clip';
 import type { VocabEntry, VocabLevel } from '../lib/types';
 
 const WORD = /[A-Za-z'’-]/;
@@ -137,6 +138,8 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
   const [err, setErr] = useState('');
   const [ms, setMs] = useState(0);
   const lemma = r?.card.lemma.toLowerCase();
+  // 在查词卡里划选（搭配、例句）摘进 Note：默认英语「话题词汇」
+  useClipContext({ subject: '英语', hint: '话题词汇', source: { label: `查词 · ${word}` } }, [word]);
   const inBook = useLive<VocabEntry | undefined>(() => (lemma ? db.vocab.get(lemma) : undefined), [lemma]);
   const [added, setAdded] = useState(false);
 

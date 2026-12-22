@@ -4,7 +4,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
-import { draftNote } from '../lib/ai';
+import { draftNote, tidyClips } from '../lib/ai';
+import { INBOX_CAT, inboxCount, mergeTidy } from '../lib/clip';
+import NodePicker, { nodePath } from '../ui/NodePicker';
 import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
 import { essayMaterial, mistakeMaterial, nodeName, NOTE_SEED, relatedMistakes, sameTopicMistakes, vocabMaterial, type NoteSeed } from '../lib/notes';
@@ -86,7 +88,7 @@ function NewNote({ subject, seed, onCreated, onCancel }: { subject: NoteSubject;
       }
     }
     const now = Date.now();
-    const note: Note = { id: uid(), subject, category, title, markdown, status: useAI ? 'AI 草稿' : '已修改', aiMarkdown: useAI ? markdown : undefined, fromMistakes: chosen.map((m) => m.id), createdAt: now, updatedAt: now, sources };
+    const note: Note = { id: uid(), subject, category, title, markdown, status: useAI ? 'AI 草稿' : '已修改', aiMarkdown: useAI ? markdown : undefined, fromMistakes: chosen.map((m) => m.id), nodeId: seed?.nodeId, createdAt: now, updatedAt: now, sources };
     await db.notes.put(note);
     setBusy('');
     onCreated(note.id);
@@ -150,6 +152,9 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   const note = useLive(() => db.notes.get(id).then((n) => n ?? null), [id]);
   const [text, setText] = useState<string | null>(null);
   const [view, setView] = useState<'split' | 'edit' | 'preview'>('split');
+  const [tidying, setTidying] = useState('');
+  const [undo, setUndo] = useState<string | null>(null);
+  const [nodeOpen, setNodeOpen] = useState(false);
   const saveT = useRef<ReturnType<typeof setTimeout>>();
   const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -200,6 +205,56 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
           </button>
         </div>
       </div>
+      <div className="row wrap no-print note-node">
+        <span className="small">🌳 {note.nodeId ? nodePath(note.subject, note.nodeId) : <span className="muted">没挂到知识点</span>}</span>
+        <button className="ghost small" onClick={() => setNodeOpen(!nodeOpen)}>
+          {note.nodeId ? '改挂' : '挂到知识点'}
+        </button>
+        {note.nodeId && (
+          <button className="ghost small" onClick={() => db.notes.update(note.id, { nodeId: undefined })}>
+            取消挂
+          </button>
+        )}
+        {inboxCount(md) > 0 && (
+          <button
+            className="small"
+            disabled={!!tidying}
+            title="AI 把「待整理摘录」去重、归到小标题下；图片和出处一个不丢"
+            onClick={async () => {
+              setTidying('整理中…');
+              try {
+                const before = md;
+                const out = mergeTidy(before, await tidyClips(before));
+                setUndo(before);
+                onChange(out);
+              } catch (e) {
+                alert(explainError(e));
+              } finally {
+                setTidying('');
+              }
+            }}
+          >
+            {tidying || `✨ 整理摘录（${inboxCount(md)} 条）`}
+          </button>
+        )}
+        {undo !== null && !tidying && (
+          <button className="ghost small" onClick={() => (onChange(undo), setUndo(null))}>
+            撤销整理
+          </button>
+        )}
+      </div>
+      {nodeOpen && (
+        <div className="no-print">
+          <NodePicker
+            subject={note.subject}
+            value={note.nodeId ? [note.nodeId] : []}
+            onChange={(ids) => {
+              db.notes.update(note.id, { nodeId: ids.filter((x) => x !== note.nodeId).at(-1) ?? ids.at(-1) });
+              setNodeOpen(false);
+            }}
+          />
+        </div>
+      )}
       <p className="muted small no-print">
         {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，==高亮==，| 表格 |，$公式$。可以插图片、上传 PDF、手写（笔迹直接保留，也可以转成文字）。AI 草稿改过以后标「已修改」。
       </p>
@@ -273,7 +328,7 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
   const [pick, setPick] = useState<Set<string>>(new Set());
   const notes = useLive(() => db.notes.where('subject').equals(subject).toArray(), [subject]);
   const list = (notes || []).filter((n) => !cat || n.category === cat).sort((a, b) => b.updatedAt - a.updatedAt);
-  const cats = NOTE_CATEGORIES[subject];
+  const cats = (notes || []).some((n) => n.category === INBOX_CAT) ? [...NOTE_CATEGORIES[subject], INBOX_CAT] : NOTE_CATEGORIES[subject];
   return (
     <div className="page">
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
@@ -340,6 +395,8 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
                 <Badge tone={n.status === 'AI 草稿' ? 'warn' : 'ok'}>{n.status}</Badge>
                 <span className="muted">
                   {CAT_LABEL[n.category] || n.category} · {new Date(n.updatedAt).toLocaleDateString()}
+                  {n.nodeId ? ` · 🌳 ${nodePath(n.subject, n.nodeId).split(' › ').at(-1)}` : ''}
+                  {inboxCount(n.markdown) ? ` · 📥 ${inboxCount(n.markdown)} 条待整理` : ''}
                 </span>
               </div>
               <div className="mrow-stem">{n.markdown.replace(/^#.*$/m, '').replace(/[#*|>`$-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}</div>

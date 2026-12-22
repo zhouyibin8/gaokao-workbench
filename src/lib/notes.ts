@@ -74,6 +74,8 @@ export interface NoteSeed {
   topic: string;
   category: string;
   mistakeIds: string[];
+  /** 新 Note 挂到这道题的知识点上 */
+  nodeId?: string;
 }
 
 const cleanName = (s: string) =>
@@ -103,7 +105,7 @@ export function noteSeedFrom(m: Mistake): NoteSeed {
         return '方法与模型';
     }
   })();
-  return { subject: m.subject, topic, category: cat, mistakeIds: [m.id] };
+  return { subject: m.subject, topic, category: cat, mistakeIds: [m.id], nodeId: m.nodeIds[0] };
 }
 
 /** 同一专题（知识结构里的，重点册 + 创新册、不同学期的同一专题都算）的其他错题，新的在前 */

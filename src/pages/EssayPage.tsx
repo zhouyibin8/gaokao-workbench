@@ -24,6 +24,9 @@ import { explainError } from '../lib/llm';
 import { getImageBlob, putImage, useImageURL, useLive } from '../lib/mistakes';
 import { ANN_TYPES, type Annotation, type AnnType, type Essay, type EssayDraft, type EssayPrompt } from '../lib/types';
 import { LookupArea } from '../ui/Lookup';
+import { ClipBtn } from '../ui/Clip';
+import { openClip, useClipContext } from '../lib/clip';
+import { annotationsClip, essaySource, essayTextClip } from '../lib/clipBuilders';
 import PhotoCropper from '../ui/PhotoCropper';
 import { CONT_DIMS } from '../prompts/essay-grade';
 
@@ -38,6 +41,9 @@ export default function EssayPage({ id, go }: { id: string; go: (r: string) => v
   const essay = useLive(() => db.essays.get(id), [id]);
   const prompt = useLive(() => (essay ? db.essayPrompts.get(essay.promptId) : undefined), [essay?.promptId]);
   const [idx, setIdx] = useState<number | null>(null);
+  const ver = essay ? (idx === null || idx >= essay.drafts.length ? essay.drafts.length : idx + 1) : 0;
+  // 在作文页划选摘录时带上出处
+  useClipContext(essay ? { subject: essay.task === '语文作文' ? '语文' : '英语', hint: essay.task === '语文作文' ? '作文素材' : '写作素材', source: essaySource(essay, ver) } : null, [essay?.id, ver]);
   if (essay === undefined) return <p className="muted">加载中…</p>;
   if (!essay) return <p className="muted">这篇作文不存在。</p>;
   const cur = idx === null || idx >= essay.drafts.length ? essay.drafts.length - 1 : idx;
@@ -494,7 +500,9 @@ function ScoreCard({ essay, d }: { essay: Essay; d: EssayDraft }) {
       <p>{g.overall}</p>
       {g.upgrades.length > 0 && (
         <>
-          <h3>最该改的 {g.upgrades.length} 条</h3>
+          <h3>
+            最该改的 {g.upgrades.length} 条 <ClipBtn make={() => essayTextClip(essay, d.version, '建议', g.upgrades.map((u) => `- ${u}`).join('\n'), false)} label="建议存进 Note" />
+          </h3>
           <ol className="upgrades">
             {g.upgrades.map((u, i) => (
               <li key={i}>{u}</li>
@@ -504,7 +512,7 @@ function ScoreCard({ essay, d }: { essay: Essay; d: EssayDraft }) {
       )}
       {best && (
         <div className="best">
-          <b>⭐ 最佳句子</b>
+          <b>⭐ 最佳句子</b> <ClipBtn make={() => essayTextClip(essay, d.version, '最佳句子', `> ${best.text}\n\n${g.best!.why}`)} label="最佳句子存进 Note" />
           <blockquote>{best.text}</blockquote>
           <span className="muted small">{g.best!.why}</span>
         </div>
@@ -548,6 +556,10 @@ function Annotated({ d, lang, essay }: { d: EssayDraft; lang: 'zh' | 'en'; essay
   const anns = d.annotations || [];
   const [off, setOff] = useState<Set<AnnType>>(new Set());
   const [open, setOpen] = useState<number | null>(null);
+  // 批量摘录：勾几条，一次存进同一篇 Note
+  const [batch, setBatch] = useState(false);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const clipAnns = (nos: number[]) => annotationsClip(essay, d.version, nos.map((no) => ({ a: anns[no - 1], no })));
   const present = ANN_TYPES.filter((t) => anns.some((a) => a.type === t));
   const marked: Marked[] = useMemo(() => anns.map((a, k) => ({ a, no: k + 1 })), [anns]);
   // 英语聚焦反馈（focused WCF）：默认只标最常错的 2 类，其余收起；一次改一两类错误比满篇红更有效
@@ -571,8 +583,23 @@ function Annotated({ d, lang, essay }: { d: EssayDraft; lang: 'zh' | 'en'; essay
   const note = (m: Marked) => (
     <div key={m.no} className={`ann-note ${TYPE_CLASS[m.a.type]}`}>
       <span className="ann-tag">
+        {batch && (
+          <input
+            type="checkbox"
+            className="ann-pick no-print"
+            aria-label={`摘录批注 ${m.no}`}
+            checked={picked.has(m.no)}
+            onChange={(e) => {
+              const x = new Set(picked);
+              if (e.target.checked) x.add(m.no);
+              else x.delete(m.no);
+              setPicked(x);
+            }}
+          />
+        )}
         {m.no} {annLabel(m.a.type, lang)}
         {m.a.grammar ? ` · ${m.a.grammar}` : ''}
+        {!batch && <ClipBtn make={() => clipAnns([m.no])} label={`批注 ${m.no} 存进 Note`} />}
       </span>
       {m.a.suggestion && m.a.type !== '亮点' && (
         <span className="ann-fix">
@@ -640,6 +667,16 @@ function Annotated({ d, lang, essay }: { d: EssayDraft; lang: 'zh' | 'en'; essay
         {canFocus && (
           <button className={`chip ${focusing ? 'on' : ''}`} onClick={() => setFocus(!focus)} title="一次只改最主要的两类错误">
             {focusing ? `🎯 聚焦：只看 ${top2.join('、')}（共 ${anns.length - shown.length} 条已收起，点开看全部）` : '🎯 只看最主要的 2 类错误'}
+          </button>
+        )}
+        {anns.length > 0 && (
+          <button className={`chip ${batch ? 'on' : ''}`} onClick={() => (setBatch(!batch), setPicked(new Set()))} title="勾几条批注，一次存进同一篇 Note">
+            📌 批量摘录
+          </button>
+        )}
+        {batch && (
+          <button className="primary small" disabled={!picked.size} onClick={() => { const c = clipAnns([...picked].sort((a, b) => a - b)); if (c) openClip(c); setBatch(false); setPicked(new Set()); }}>
+            存进 Note（{picked.size} 条）
           </button>
         )}
         <span className="muted small hint-portrait">点数字看批注</span>
@@ -791,7 +828,7 @@ function TeacherCard({ essay }: { essay: Essay }) {
   const n = Number(v);
   const valid = v.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= max;
   return (
-    <Card title="老师打分" className="no-print">
+    <Card title="老师打分" className="no-print" actions={essay.teacherNote ? <ClipBtn make={() => essayTextClip(essay, essay.drafts.length, '老师评语', essay.teacherNote!, false)} label="老师评语存进 Note" /> : undefined}>
       <div className="row wrap">
         <input type="number" inputMode="decimal" min={0} max={max} value={v} onChange={(e) => setV(e.target.value)} style={{ width: 100 }} aria-label="老师分数" />
         <span className="muted">/ {max}</span>

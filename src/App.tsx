@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import TextInk from './ui/TextInk';
+import ClipHost, { PasteToNote } from './ui/Clip';
 import { purgeTrash } from './lib/mistakes';
 import { useHashRoute } from './lib/useHashRoute';
 import HomePage from './pages/HomePage';
@@ -141,6 +143,10 @@ export default function App() {
   } else if (head === 'notes-print') {
     el = <NotesPrint go={go} />;
     navId = 'notes';
+  } else if (head === 'tb' && arg) {
+    const [bookId, pdf] = arg.split('/');
+    el = <TextbookPage key={arg} initial={{ bookId: decodeURIComponent(bookId), pdf: Number(pdf) || 1 }} />;
+    navId = 'textbook';
   } else if (head === 'trash') {
     el = <TrashPage go={go} />;
     navId = 'trash';
@@ -169,6 +175,7 @@ export default function App() {
             </div>
             <Countdown />
           </div>
+          <PasteToNote />
           {NAV.map((g) => {
             const single = g.ids.length === 1;
             const active = g.ids.includes(navId) || (g.label === '设置' && TOOLS.some((t) => t.id === navId));
@@ -212,13 +219,18 @@ export default function App() {
         </nav>
       )}
       {hidden && (
-        <button className="side-show no-print" onClick={() => setHide(false)} aria-label="展开侧栏" title="展开侧栏">
-          ☰
-        </button>
+        <>
+          <button className="side-show no-print" onClick={() => setHide(false)} aria-label="展开侧栏" title="展开侧栏">
+            ☰
+          </button>
+          <PasteToNote compact />
+        </>
       )}
       <main className="main">
         <Suspense fallback={<p className="muted">加载中…</p>}>{el}</Suspense>
       </main>
+      <TextInk />
+      <ClipHost go={go} />
     </div>
   );
 }

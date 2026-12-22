@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Box } from '../lib/imageproc';
+import { FingerToggle, inkAccepts, useFingerInk } from './penGate';
 
 type Op = { kind: 'stroke'; w: number; pts: [number, number][] } | { kind: 'crop'; x: number; y: number; w: number; h: number };
 const MAX_EDGE = 2000;
@@ -32,19 +33,19 @@ function drawStroke(ctx: CanvasRenderingContext2D, op: Extract<Op, { kind: 'stro
   ctx.stroke();
 }
 
-export default function ImageEditor({ src, title = '编辑图片', onDone, onCancel }: { src: Blob; title?: string; onDone: (b: Blob) => void; onCancel: () => void }) {
+export default function ImageEditor({ src, title = '编辑图片', startCrop, onDone, onCancel }: { src: Blob; title?: string; startCrop?: boolean; onDone: (b: Blob) => void; onCancel: () => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const base = useRef<HTMLImageElement | null>(null);
   const scale = useRef(1);
   const [ops, setOps] = useState<Op[]>([]);
-  const [mode, setMode] = useState<'erase' | 'crop'>('erase');
+  const [mode, setMode] = useState<'erase' | 'crop'>(startCrop ? 'crop' : 'erase');
   const [size, setSize] = useState(1);
   const [box, setBox] = useState<Box | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const cur = useRef<Extract<Op, { kind: 'stroke' }> | null>(null);
   const start = useRef<[number, number] | null>(null);
-  const penOnly = useRef(false);
+  const [finger, setFinger] = useFingerInk();
 
   useEffect(() => {
     const url = URL.createObjectURL(src);
@@ -98,8 +99,8 @@ export default function ImageEditor({ src, title = '编辑图片', onDone, onCan
   ];
 
   const down = (e: PointerEvent) => {
-    if (e.pointerType === 'pen') penOnly.current = true; // 用了笔就忽略手掌
-    if (penOnly.current && e.pointerType === 'touch') return;
+    // 裁剪框手指拖也行；画笔默认只认 Pencil，手掌碰到不画
+    if (mode !== 'crop' && !inkAccepts(e, finger)) return;
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
     const p = pt(e);
     if (mode === 'crop') {
@@ -112,7 +113,7 @@ export default function ImageEditor({ src, title = '编辑图片', onDone, onCan
     drawStroke(c.getContext('2d')!, cur.current);
   };
   const move = (e: PointerEvent) => {
-    if (penOnly.current && e.pointerType === 'touch') return;
+    if (mode !== 'crop' && !inkAccepts(e, finger)) return;
     if (mode === 'crop') {
       if (!start.current) return;
       const [x, y] = norm(pt(e));
@@ -179,6 +180,7 @@ export default function ImageEditor({ src, title = '编辑图片', onDone, onCan
               ✂️ 裁剪
             </button>
           </div>
+          {mode !== 'crop' && <FingerToggle finger={finger} setFinger={setFinger} />}
           {mode === 'erase' && (
             <div className="seg">
               {SIZES.map((s, i) => (

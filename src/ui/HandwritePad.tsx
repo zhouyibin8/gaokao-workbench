@@ -1,5 +1,6 @@
 /** 手写板：用 Apple Pencil 或手指写，写完交给 AI 识别成文字和公式。 */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { FingerToggle, inkAccepts, useFingerInk } from './penGate';
 
 type Pt = [number, number];
 
@@ -8,7 +9,7 @@ export default function HandwritePad({ title = '手写', doneLabel = '识别', o
   const strokes = useRef<Pt[][]>([]);
   const cur = useRef<Pt[] | null>(null);
   const [count, setCount] = useState(0);
-  const [penOnly, setPenOnly] = useState(false);
+  const [finger, setFinger] = useFingerInk();
 
   const redraw = () => {
     const c = cv.current!;
@@ -42,14 +43,13 @@ export default function HandwritePad({ title = '手写', doneLabel = '识别', o
     return [e.clientX - r.left, e.clientY - r.top];
   };
   const down = (e: PointerEvent) => {
-    if (e.pointerType === 'pen' && !penOnly) setPenOnly(true); // 用了笔就忽略手掌
-    if (penOnly && e.pointerType === 'touch') return;
+    if (!inkAccepts(e, finger)) return; // 默认只认 Pencil，手掌碰到不画
     cv.current!.setPointerCapture(e.pointerId);
     cur.current = [pos(e)];
     redraw();
   };
   const move = (e: PointerEvent) => {
-    if (!cur.current) return;
+    if (!cur.current || !inkAccepts(e, finger)) return;
     cur.current.push(pos(e));
     redraw();
   };
@@ -82,7 +82,10 @@ export default function HandwritePad({ title = '手写', doneLabel = '识别', o
       <div className="sheet sheet-wide">
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <b>{title}</b>
-          <span className="muted small">写清楚一点，公式、化学式都可以；写完点「{doneLabel}」</span>
+          <span className="row small">
+            <span className="muted">{finger ? '手指写字' : '只认 Apple Pencil，手掌可以放在屏幕上'}；写完点「{doneLabel}」</span>
+            <FingerToggle finger={finger} setFinger={setFinger} />
+          </span>
         </div>
         <canvas ref={cv} className="hwpad" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
         <div className="row wrap">
