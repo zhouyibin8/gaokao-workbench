@@ -10,6 +10,7 @@ import { diagnose, makeVariant } from '../lib/ai';
 import { causeName, causesFor, customCause, parseCustomCause, recentCustomCauses, rememberCustomCauses } from '../lib/causes';
 import { explainError } from '../lib/llm';
 import { patchMistake, softDeleteMistake, useImageURL, useLive } from '../lib/mistakes';
+import TbPageSheet from '../ui/TbPageSheet';
 import { intervalsFor, isLight, loadSettings, useSettings } from '../lib/settings';
 import { afterReflection, bioChapterTrack, defaultTrack, figureDependent, TRACKS, trackOf, VARIANT_PLAN_LABEL, variantPlanOf, type Track } from '../lib/srs';
 import type { Mistake } from '../lib/types';
@@ -296,13 +297,24 @@ function EntryStatus({ m }: { m: Mistake }) {
 
 /** 流程题拆出来的微卡片：只看卡片内容和复习记录，改内容回原题改 */
 function MicroCardView({ m, go }: { m: Mistake; go: (r: string) => void }) {
+  const [tb, setTb] = useState(false);
   return (
     <div className="page">
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-        <h2>{m.subject === '英语' ? '语法填空卡' : '流程微卡片'}</h2>
-        <button onClick={() => go(`m/${m.microOf}`)}>← 回原题（在那里改卡片）</button>
+        <h2>{m.tbCloze ? '课本挖空卡' : m.subject === '英语' ? '语法填空卡' : '流程微卡片'}</h2>
+        {m.tbCloze ? (
+          <div className="row">
+            <button onClick={() => setTb(true)}>📖 看课本原页</button>
+            <button className="ghost danger" onClick={async () => confirm('删除这张挖空卡？') && (await softDeleteMistake(m.id), go('list'))}>
+              删除
+            </button>
+          </div>
+        ) : (
+          <button onClick={() => go(`m/${m.microOf}`)}>← 回原题（在那里改卡片）</button>
+        )}
       </div>
-      <p className="micro-banner small">{m.subject === '英语' ? '这张卡是从一道语法填空题拆出来的，每日复习时打字填空、自动判对错，不用复盘、不出变式。' : '这张卡是从一道化学流程题拆出来的，按背诵方式复习（看条件 → 说目的 → 写方程式），不用复盘、不出变式。'}</p>
+      {tb && m.tbCloze && <TbPageSheet bookId={m.tbCloze.bookId} pdf={m.tbCloze.pdf} onClose={() => setTb(false)} />}
+      <p className="micro-banner small">{m.tbCloze ? `这张卡是在课本（${m.tbCloze.label}）里划线做的，每日复习时打字填空、自动判对错。` : m.subject === '英语' ? '这张卡是从一道语法填空题拆出来的，每日复习时打字填空、自动判对错，不用复盘、不出变式。' : '这张卡是从一道化学流程题拆出来的，按背诵方式复习（看条件 → 说目的 → 写方程式），不用复盘、不出变式。'}</p>
       <Card>
         <div className="paper">
           <QuestionView stem={m.stem.markdown} />
@@ -340,7 +352,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       </div>
     );
 
-  if (m.microOf) return <MicroCardView m={m} go={go} />;
+  if (m.microOf || m.tbCloze) return <MicroCardView m={m} go={go} />;
 
   const lightSubject = !!settings && isLight(m.subject, settings);
   /** 轻量科目里单独选了「仍加入每日复习」的题，按背诵方式复习，不出变式 */

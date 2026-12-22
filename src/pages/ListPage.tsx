@@ -179,6 +179,7 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
                 <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>
                 {m.outcome !== '做错' && <Badge tone={m.outcome === '蒙对' ? 'warn' : 'neutral'}>{m.outcome}</Badge>}
                 {m.microOf && <Badge tone="info">微卡片</Badge>}
+                {m.tbCloze && <Badge tone="info">课本挖空</Badge>}
                 {mcqKindOf(m) && <Badge tone={mcqKindOf(m) === '错选' ? 'bad' : 'warn'}>{mcqKindOf(m)}</Badge>}
                 <span className="muted">
                   {m.source.kind} {m.source.date}

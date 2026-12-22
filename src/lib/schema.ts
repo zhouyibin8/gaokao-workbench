@@ -345,3 +345,15 @@ export function vTriplet(j: unknown): { macro: string; micro: string; symbol: st
   if (!t.macro || !t.micro || !t.symbol) throw new SchemaError('三栏没有写全');
   return t;
 }
+
+export interface RewriteCheck {
+  fixed: boolean;
+  newIssue: string;
+  comment: string;
+  better: string;
+}
+export function vRewriteCheck(j: unknown): RewriteCheck {
+  const o = obj(j);
+  const comment = str(o, 'comment');
+  return { fixed: o.fixed === true || o.fixed === 'true', newIssue: str(o, 'new_issue', false), comment, better: str(o, 'better', false) };
+}

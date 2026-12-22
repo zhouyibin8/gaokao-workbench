@@ -3,7 +3,7 @@
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Badge, Card } from '../components';
-import { gradeEssay, transcribeEssay } from '../lib/ai';
+import { checkRewrite, gradeEssay, transcribeEssay } from '../lib/ai';
 import { db } from '../lib/db';
 import {
   anchorAnnotations,
@@ -429,7 +429,7 @@ function GradedStage({ essay, prompt, idx, onEdit }: { essay: Essay; prompt?: Es
             {essay.task} · 第 {d.version} 稿 · {new Date(d.grade.at).toLocaleDateString()}
           </div>
           <ScoreCard essay={essay} d={d} />
-          <Annotated d={d} lang={lang} />
+          <Annotated d={d} lang={lang} essay={essay} />
           {prev?.grade && prev.confirmed && <CompareCard prev={prev} cur={d} lang={lang} />}
           <TeacherCard essay={essay} />
         </>
@@ -544,7 +544,7 @@ function layoutSentence(text: string, list: Marked[]) {
   return { spans, whole };
 }
 
-function Annotated({ d, lang }: { d: EssayDraft; lang: 'zh' | 'en' }) {
+function Annotated({ d, lang, essay }: { d: EssayDraft; lang: 'zh' | 'en'; essay: Essay }) {
   const anns = d.annotations || [];
   const [off, setOff] = useState<Set<AnnType>>(new Set());
   const [open, setOpen] = useState<number | null>(null);
@@ -580,6 +580,7 @@ function Annotated({ d, lang }: { d: EssayDraft; lang: 'zh' | 'en' }) {
         </span>
       )}
       <span className="ann-c">{m.a.comment}</span>
+      {m.a.type !== '亮点' && (open === m.no || m.a.rewrite) && <RewriteBox essay={essay} d={d} k={m.no - 1} lang={lang} />}
     </div>
   );
 
@@ -662,6 +663,70 @@ function Annotated({ d, lang }: { d: EssayDraft; lang: 'zh' | 'en' }) {
         })}
       </LookupArea>
     </Card>
+  );
+}
+
+/** 针对一条批注改写那一句，AI 只重批这一句 */
+function RewriteBox({ essay, d, k, lang }: { essay: Essay; d: EssayDraft; k: number; lang: 'zh' | 'en' }) {
+  const a = d.annotations![k];
+  const sents = d.sentences || [];
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(a.rewrite?.text || sents[a.i]?.text || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const r = a.rewrite;
+  const submit = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      const context = sents.slice(Math.max(0, a.i - 1), a.i + 2).map((x) => x.text).join(lang === 'en' ? ' ' : '');
+      const out = await checkRewrite(essay.task, { context, original: sents[a.i]?.text || a.original, type: a.grammar || a.type, comment: a.comment, suggestion: a.suggestion, rewrite: text.trim() });
+      await db.essays.update(essay.id, (e) => {
+        const dr = e.drafts.find((x) => x.version === d.version);
+        const an = dr?.annotations?.[k];
+        if (an) an.rewrite = { text: text.trim(), fixed: out.fixed, newIssue: out.newIssue || undefined, comment: out.comment, better: out.better || undefined, at: Date.now() };
+        e.updatedAt = Date.now();
+      });
+      setOpen(false);
+    } catch (e) {
+      setErr(explainError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="rw no-print">
+      {r && !open && (
+        <div className={`rw-result ${r.fixed && !r.newIssue ? 'ok' : 'bad'}`}>
+          <span>
+            {r.fixed && !r.newIssue ? '✅ 改好了' : r.fixed ? '⚠️ 问题改掉了，但有新问题' : '❌ 还没改好'}：<i>{r.text}</i>
+          </span>
+          <span className="small">
+            {r.comment}
+            {r.newIssue ? `（${r.newIssue}）` : ''}
+          </span>
+          {r.better && <span className="small muted">还可以：{r.better}</span>}
+        </div>
+      )}
+      {open ? (
+        <div className="rw-edit">
+          <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="改写这句" lang={lang} autoCorrect="off" spellCheck={false} />
+          <div className="row">
+            <button className="primary small" disabled={busy || !text.trim() || text.trim() === sents[a.i]?.text} onClick={submit}>
+              {busy ? '批改中…' : '只重批这一句'}
+            </button>
+            <button className="ghost small" onClick={() => setOpen(false)}>
+              取消
+            </button>
+            {err && <span className="small err">{err}</span>}
+          </div>
+        </div>
+      ) : (
+        <button className="small ghost" onClick={() => setOpen(true)}>
+          ✍️ {r ? '再改一次' : '改写这句'}
+        </button>
+      )}
+    </div>
   );
 }
 

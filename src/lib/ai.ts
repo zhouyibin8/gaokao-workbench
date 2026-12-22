@@ -6,7 +6,7 @@ import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
 import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
-  vAltSolution, vFlowCards, vTriplet, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+  vAltSolution, vFlowCards, vTriplet, vRewriteCheck, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -28,6 +28,7 @@ import * as PG from '../prompts/essay-grade';
 import * as PQ from '../prompts/alt-solution';
 import * as PF from '../prompts/flow-cards';
 import * as PT3 from '../prompts/triplet';
+import * as PRW from '../prompts/essay-rewrite';
 import * as PB from '../prompts/bio-chain';
 import * as PK from '../prompts/dictation-check';
 import * as PX from '../prompts/en-extras';
@@ -377,6 +378,11 @@ export async function transcribeEssay(pages: Blob[], subject: '语文' | '英语
       vEssayText,
     )
   ).value;
+}
+
+/** 作文单句重批：只判改写的这一句 */
+export async function checkRewrite(task: '语文作文' | '应用文' | '读后续写', p: Parameters<typeof PRW.user>[0], signal?: AbortSignal) {
+  return (await callJSON({ role: 'writing', purpose: '作文·单句重批', system: PRW.system(task), user: PRW.user(p), timeoutMs: 90000, signal }, vRewriteCheck)).value;
 }
 
 export async function gradeEssay(task: '语文作文' | '应用文' | '读后续写', promptText: string, title: string, numberedText: string, opts: { signal?: AbortSignal; onProgress?: (n: number) => void; teacher?: string; passage?: string; openers?: string[] } = {}) {

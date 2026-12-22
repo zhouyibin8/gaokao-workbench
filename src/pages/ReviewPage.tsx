@@ -171,7 +171,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const given = steps.slice(0, Math.max(0, steps.length - fadeK));
   const fadeFocus = fadeK ? `前面的步骤已经给出，学生只需写最后 ${fadeK} 步（从「${steps[given.length]?.slice(0, 30) || ''}」开始）：只判这几步` : '';
   /** 英语语法填空卡：打字填空，自动判 */
-  const gram = !!m.microOf && m.subject === '英语';
+  /** 打字填空、自动判：英语语法填空卡、课本挖空卡 */
+  const gram = (!!m.microOf && m.subject === '英语') || !!m.tbCloze;
   const gramKey = gram ? (m.answerKey.markdown || '').split('\n')[0].trim() : '';
   const gramOk = gram && gramMatch(gramIn, gramKey);
   /** 生物非选择题：可以写下答案，看答案时按因果链采分点批改 */
@@ -327,6 +328,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               ? autoJudge
                 ? '在草稿板上算（或纸上），再点你选的答案。'
                 : '在下面的草稿板上用笔完整重做一遍（必须全对才算对），也可以改成拍草稿纸。'
+              : gram && m.tbCloze
+              ? '在框里填出空里课本原文的词，再往下。'
               : gram
               ? '在框里填出空里该写的词（注意括号里提示词要变的形式），再往下。'
               : '先自己答一遍（写下来或说出来），再往下。'}
@@ -385,7 +388,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             </div>
           )}
           {gram && (
-            <input className="gram-input" value={gramIn} onChange={(e) => setGramIn(e.target.value)} placeholder="填空" aria-label="填空" lang="en" autoCorrect="off" autoCapitalize="off" spellCheck={false} autoFocus />
+            <input className="gram-input" value={gramIn} onChange={(e) => setGramIn(e.target.value)} placeholder="填空" aria-label="填空" lang={m.subject === '英语' ? 'en' : 'zh'} autoCorrect="off" autoCapitalize="off" spellCheck={false} autoFocus />
           )}
           {bioChain && track === '背诵' && !chainBoard && (
             <button className="small" onClick={() => setChainBoard(true)}>

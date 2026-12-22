@@ -212,6 +212,8 @@ export interface Mistake {
   reading?: ReadingNote;
   /** 这道题是哪道流程题拆出来的微卡片（背诵复习，不复盘、不出变式） */
   microOf?: string;
+  /** 课本划线做的挖空卡：出自哪本书哪一页（复习时打字填空） */
+  tbCloze?: { bookId: string; pdf: number; label: string };
   /** 实验题要点（物理、化学实验题） */
   experiment?: ExperimentNote;
   /** 化学三重表征（Johnstone）：宏观现象 / 微观粒子 / 符号表达 */
@@ -319,6 +321,8 @@ export interface Annotation {
   comment: string;
   /** 英语：语法错误类型（时态、主谓一致、冠词、介词…） */
   grammar?: string;
+  /** 学生针对这条批注改写了这句，AI 单句重批的结果 */
+  rewrite?: { text: string; fixed: boolean; newIssue?: string; comment: string; better?: string; at: number };
 }
 export interface EssayGrade {
   /** 各维度分（语文：内容 / 表达 / 发展；英语：总分档次） */

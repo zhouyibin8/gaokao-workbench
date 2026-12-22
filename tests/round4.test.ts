@@ -251,3 +251,19 @@ describe('三重表征', () => {
     expect(() => vTriplet({ macro: 'a', micro: '', symbol: 'c' })).toThrow();
   });
 });
+
+import { clozeFromSelection } from '../src/lib/tbCloze';
+describe('课本划线挖空卡', () => {
+  it('选中的词挖空，取它所在的那句', () => {
+    const p = '细胞是基本单位。分泌蛋白先在核糖体上合成，再到内质网加工。线粒体供能。';
+    const st = p.indexOf('内质网');
+    const c = clozeFromSelection(p, st, st + 3)!;
+    expect(c.answer).toBe('内质网');
+    expect(c.sentence).toBe('分泌蛋白先在核糖体上合成，再到内质网加工。');
+    expect(c.stem).toBe('分泌蛋白先在核糖体上合成，再到\\_\\_\\_\\_\\_\\_加工。');
+    const e = 'The cell is small. Proteins are made by ribosomes. Done.';
+    const i = e.indexOf('ribosomes');
+    expect(clozeFromSelection(e, i, i + 9)!.sentence).toBe('Proteins are made by ribosomes.');
+    expect(clozeFromSelection(p, 0, 0)).toBeNull();
+  });
+});
