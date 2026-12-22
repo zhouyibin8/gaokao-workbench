@@ -11,6 +11,7 @@ import { explainError } from '../lib/llm';
 import { patchMistake } from '../lib/mistakes';
 import type { Mistake, WebSource } from '../lib/types';
 import { FigMd } from './QuestionView';
+import { SketchField, SketchImg } from './Sketch';
 import { SCIENCE } from '../prompts/common';
 
 export function Sources({ sources }: { sources?: WebSource[] }) {
@@ -170,7 +171,7 @@ export default function CoreSentenceCard({ m, compact }: { m: Mistake; compact?:
       const r = await redraftCore(m);
       setText(r.text);
       setKeyStep(r.keyStep || '');
-      await patchMistake(m.id, (x) => ({ ...x, core: { text: r.text, aiText: r.text, keyStep: r.keyStep, sources: r.sources, status: '待确认' } }));
+      await patchMistake(m.id, (x) => ({ ...x, core: { sketch: x.core?.sketch, text: r.text, aiText: r.text, keyStep: r.keyStep, sources: r.sources, status: '待确认' } }));
       setEditing(true);
     } catch (e) {
       setErr(explainError(e));
@@ -200,6 +201,17 @@ export default function CoreSentenceCard({ m, compact }: { m: Mistake; compact?:
             <b>关键第一步：</b>
             <FigMd text={core.keyStep} inline />
           </div>
+        )}
+        {science && !compact ? (
+          <SketchField
+            owner={m.id}
+            id={core.sketch}
+            label="草图"
+            hint={m.subject === '物理' ? '受力图、运动过程、电路：一张图 + 一句话，比长篇文字好记' : '示意图、结构式、数轴：一张图 + 一句话'}
+            onChange={(id) => patchMistake(m.id, (x) => (x.core ? { ...x, core: { ...x.core, sketch: id } } : x))}
+          />
+        ) : (
+          core.sketch && <SketchImg id={core.sketch} />
         )}
         <div className="row wrap small">
           <Badge tone={core.status === '已确认' ? 'ok' : 'warn'}>{core.status === '已确认' ? (bio ? '已对照课本确认' : '已确认') : '待确认'}</Badge>

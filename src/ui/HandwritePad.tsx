@@ -82,7 +82,7 @@ export default function HandwritePad({ title = '手写', doneLabel = '识别', o
       <div className="sheet sheet-wide">
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <b>{title}</b>
-          <span className="muted small">写清楚一点，公式、化学式都可以；写完点「识别」</span>
+          <span className="muted small">写清楚一点，公式、化学式都可以；写完点「{doneLabel}」</span>
         </div>
         <canvas ref={cv} className="hwpad" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
         <div className="row wrap">

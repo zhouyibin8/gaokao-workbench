@@ -6,6 +6,8 @@
  *  ④ 记录：对 + 有把握才升档；对但不确定不升档；错 / 不会回到第一档并当场重学。
  * 队列交错排序（相邻两题尽量不同科、不同知识点）。离线也能复习（变式题第一次生成、AI 判卷需要联网）。
  */
+import { SketchImg } from '../ui/Sketch';
+import { ExperimentView } from '../ui/SolveExtras';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
@@ -423,9 +425,11 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                     <FigMd text={m.core.keyStep} inline />
                   </div>
                 )}
+                {m.core.sketch && <SketchImg id={m.core.sketch} />}
               </div>
             </div>
           )}
+          {m.experiment && <ExperimentView e={m.experiment} />}
           {!!m.reflection?.causeCodes.length && <p className="small muted">当时的错因：{m.reflection.causeCodes.map(causeName).join('、')}</p>}
           {m.note?.markdown && (
             <details className="review-note" open>

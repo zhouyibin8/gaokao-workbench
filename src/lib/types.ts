@@ -16,6 +16,19 @@ export type ReviewKind = '知识检验' | '原题' | '变式' | '同类题' | '�
 export type SelfRating = '会' | '半会' | '不会';
 export type VariantPlan = 'ai' | 'peer' | 'delay';
 export type McqKind = '错选' | '漏选';
+export const ERROR_DIRS = ['偏大', '偏小', '无影响'] as const;
+export interface ExperimentNote {
+  /** 装置 / 电路模型（文字） */
+  model?: string;
+  /** 装置 / 电路草图（图片 id） */
+  modelSketch?: string;
+  /** 原理：依据的公式或规律 */
+  principle?: string;
+  /** 误差方向 */
+  errorDir?: (typeof ERROR_DIRS)[number];
+  /** 推导链：误差从哪来、怎么传到结果（一步一行） */
+  chain?: string;
+}
 export interface AltSolution {
   /** 常规通法 / 我的解法要点 */
   normal: string;
@@ -47,6 +60,8 @@ export interface CoreSentence {
   sources?: WebSource[];
   /** 计算大题：可选的「关键第一步」 */
   keyStep?: string;
+  /** 草图（受力图、电路、过程示意，手写笔迹存成图片 id）：「草图 + 一句话」 */
+  sketch?: string;
   status: '待确认' | '已确认';
   confirmedAt?: number;
 }
@@ -151,6 +166,8 @@ export interface Mistake {
   counterexample?: string;
   /** 「只写破题思路」快刷：解题类大题复习时，思路抽测和完整重做交替。不填按题目自动判断 */
   ideaDrill?: boolean;
+  /** 实验题要点（物理、化学实验题） */
+  experiment?: ExperimentNote;
   /** 一题多解：常规通法 vs 考场快解（数学、物理） */
   altSolution?: AltSolution;
   /** 复习聚焦：复习时只做这一部分（如「只重做第(3)问」「只列第一步方程」） */

@@ -102,7 +102,7 @@ export function toDiagnosis(x: Mistake, out: DiagnosisOut, sources: WebSource[],
 
 export function withCore(x: Mistake, core: string, sources: WebSource[], keyStep?: string): Mistake['core'] {
   if (x.core?.status === '已确认' || !core) return x.core;
-  return { text: core, aiText: core, keyStep, sources: x.subject === '生物' ? sources : undefined, status: '待确认' };
+  return { sketch: x.core?.sketch, text: core, aiText: core, keyStep, sources: x.subject === '生物' ? sources : undefined, status: '待确认' };
 }
 
 type EntryResult = Awaited<ReturnType<typeof diagnoseAtEntry>>;

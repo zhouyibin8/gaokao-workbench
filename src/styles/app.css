@@ -683,3 +683,8 @@ input.pick { width: 24px; height: 24px; min-height: 0; flex: none; }
 .alt-cols h4 { margin: 0 0 6px; font-size: 14px; }
 @media (max-width: 700px) { .alt-cols { grid-template-columns: 1fr; } }
 .idea-banner { background: var(--brand-soft); border-radius: 10px; padding: 8px 12px; }
+
+.sketch-img { display: block; max-width: min(100%, 520px); max-height: 320px; border: 1px solid var(--line); border-radius: 10px; background: #fff; margin: 8px 0; }
+.sketch-field { margin-top: 8px; }
+.exp-view { border-left: 3px solid var(--info); padding: 6px 10px; margin: 10px 0; display: grid; gap: 4px; }
+.exp-chain { white-space: pre-line; background: var(--info-bg); border-radius: 8px; padding: 6px 10px; }

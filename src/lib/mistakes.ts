@@ -85,7 +85,7 @@ export const alive = <T extends { deletedAt?: number }>(m: T) => !m.deletedAt;
 
 /** 删掉录题草稿里没用上的图片 */
 export async function pruneImages(m: Mistake): Promise<void> {
-  const used = new Set([...m.images.photos, ...(m.images.originals || []), ...m.images.figures, m.images.stem, m.images.mine, m.images.key, ...(m.reviews || []).map((r) => r.workImage), ...(m.note?.images || [])].filter(Boolean) as string[]);
+  const used = new Set([...m.images.photos, ...(m.images.originals || []), ...m.images.figures, m.images.stem, m.images.mine, m.images.key, ...(m.reviews || []).map((r) => r.workImage), ...(m.note?.images || []), m.core?.sketch, m.experiment?.modelSketch].filter(Boolean) as string[]);
   const all = await db.images.where('mistakeId').equals(m.id).primaryKeys();
   const unused = all.filter((k) => !used.has(k));
   if (unused.length) await db.images.bulkDelete(unused);

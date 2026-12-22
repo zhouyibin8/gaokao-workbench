@@ -11,7 +11,8 @@ import { isMultiChoice, mcqKindOf } from '../lib/answer';
 import { explainError } from '../lib/llm';
 import { patchMistake } from '../lib/mistakes';
 import { ideaDrillOn } from '../lib/srs';
-import type { AltSolution, McqKind, Mistake } from '../lib/types';
+import { ERROR_DIRS, type AltSolution, type ExperimentNote, type McqKind, type Mistake } from '../lib/types';
+import { SketchField, SketchImg } from './Sketch';
 import { FigMd } from './QuestionView';
 
 const MCQ_HINT: Record<McqKind, string> = {
@@ -153,5 +154,98 @@ export function AltSolutionCard({ m }: { m: Mistake }) {
         </>
       )}
     </Card>
+  );
+}
+
+/** 实验题吗：物理实验题、化学实验题型，或者已经记过实验要点 */
+export function isExperiment(m: Pick<Mistake, 'questionTypeId' | 'experiment' | 'subject'>): boolean {
+  if (m.experiment) return true;
+  const t = m.questionTypeId || '';
+  return t.startsWith('qt.ph.sy') || t === 'qt.ch.xz.sy' || t === 'qt.ch.fx.sy';
+}
+
+export function ExperimentCard({ m }: { m: Mistake }) {
+  const [e, setE] = useState<ExperimentNote>(m.experiment || {});
+  const [open, setOpen] = useState(isExperiment(m));
+  if (m.subject !== '物理' && m.subject !== '化学') return null;
+  if (!open)
+    return (
+      <p className="small">
+        <button className="ghost small" onClick={() => setOpen(true)}>
+          ＋ 按实验题记录（装置模型、误差方向）
+        </button>
+      </p>
+    );
+  const save = (v: ExperimentNote) => {
+    setE(v);
+    const empty = !v.model?.trim() && !v.modelSketch && !v.principle?.trim() && !v.errorDir && !v.chain?.trim();
+    return patchMistake(m.id, (x) => ({ ...x, experiment: empty ? undefined : v }));
+  };
+  const phys = m.subject === '物理';
+  return (
+    <Card title="🔬 实验题要点">
+      <p className="muted small">实验题丢分多在「装置是什么模型」和「误差往哪边偏、为什么」。这两样记清楚，复习时看答案会一起显示。</p>
+      <div className="split">
+        <label className="field">
+          <span className="small">{phys ? '装置 / 电路模型' : '装置 / 流程模型'}</span>
+          <textarea rows={3} value={e.model || ''} onChange={(ev) => setE({ ...e, model: ev.target.value })} onBlur={() => save(e)} placeholder={phys ? '例：伏安法测电阻，电流表外接；滑动变阻器分压接法' : '例：启普发生器制 H₂ → 浓硫酸干燥 → 加热 CuO'} aria-label="装置模型" />
+        </label>
+        <label className="field">
+          <span className="small">原理（依据的公式或规律）</span>
+          <textarea rows={3} value={e.principle || ''} onChange={(ev) => setE({ ...e, principle: ev.target.value })} onBlur={() => save(e)} placeholder={phys ? '例：$R=\\frac{U}{I}$' : '例：$CuO+H_2 \\xrightarrow{\\triangle} Cu+H_2O$，称量前后质量差'} aria-label="实验原理" />
+        </label>
+      </div>
+      <SketchField owner={m.id} id={e.modelSketch} label="装置图" hint={phys ? '电路图、装置示意' : '装置连接示意'} onChange={(id) => save({ ...e, modelSketch: id })} />
+      <div className="field" style={{ marginTop: 10 }}>
+        <span className="small">误差方向（测量值比真实值）</span>
+        <div className="seg">
+          {ERROR_DIRS.map((d) => (
+            <button key={d} className={e.errorDir === d ? 'on' : ''} onClick={() => save({ ...e, errorDir: e.errorDir === d ? undefined : d })}>
+              {d}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="field">
+        <span className="small">推导链：误差从哪来 → 怎么传到结果（一步一行）</span>
+        <textarea
+          rows={4}
+          value={e.chain || ''}
+          onChange={(ev) => setE({ ...e, chain: ev.target.value })}
+          onBlur={() => save(e)}
+          placeholder={phys ? '电压表分流\n→ 电流表读数 I 比通过 R 的电流大\n→ R测 = U / I 偏小' : '装置内残留 H₂O 未赶尽\n→ 测得水的质量偏小\n→ 算出的 O 含量偏小'}
+          aria-label="推导链"
+        />
+      </label>
+    </Card>
+  );
+}
+
+/** 复习看答案时显示的实验要点 */
+export function ExperimentView({ e }: { e: ExperimentNote }) {
+  return (
+    <div className="exp-view small">
+      <b>🔬 实验要点</b>
+      {e.model && (
+        <div>
+          <span className="muted">模型：</span>
+          <FigMd text={e.model} inline />
+        </div>
+      )}
+      {e.principle && (
+        <div>
+          <span className="muted">原理：</span>
+          <FigMd text={e.principle} inline />
+        </div>
+      )}
+      {e.modelSketch && <SketchImg id={e.modelSketch} alt="装置图" />}
+      {e.errorDir && (
+        <div>
+          <span className="muted">误差：</span>
+          <b>{e.errorDir}</b>
+        </div>
+      )}
+      {e.chain && <div className="exp-chain">{e.chain}</div>}
+    </div>
   );
 }
