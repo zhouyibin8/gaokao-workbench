@@ -129,3 +129,15 @@ describe('数学：错选 / 漏选、思路快刷', () => {
     expect(after.status).toBe('巩固中');
   });
 });
+
+import { bioChapterTrack, defaultTrack } from '../src/lib/srs';
+describe('生物按章节分流', () => {
+  it('遗传 → 解题；免疫 → 背诵；没选节点按错因', () => {
+    expect(bioChapterTrack(['bi.course.c06.s02.l1-6-2-1'])).toBe('解题');
+    expect(bioChapterTrack(['bi.course.c10.s05.l1-10-5-1'])).toBe('背诵');
+    expect(bioChapterTrack([])).toBeUndefined();
+    expect(defaultTrack({ subject: '生物', nodeIds: ['bi.course.c10.s05.l1-10-5-1'] } as never)).toBe('背诵');
+    expect(defaultTrack({ subject: '生物', nodeIds: ['bi.course.c06.s02.l1-6-2-1'], reflection: { causeCodes: ['K1'] } } as never)).toBe('解题');
+    expect(defaultTrack({ subject: '生物', nodeIds: [], reflection: { causeCodes: ['K1'] } } as never)).toBe('背诵');
+  });
+});

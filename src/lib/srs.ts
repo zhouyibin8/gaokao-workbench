@@ -7,6 +7,7 @@
  * 「对但不太确定」不升档；做错或「不会」回到第一档（连续重学）。已掌握的题 60 天后抽查，抽查做错回到巩固中。
  */
 import type { Mistake, MistakeStatus, ReviewKind, SelfRating, VariantPlan } from './types';
+import { CURRICULA, pathOf } from './curriculum';
 
 export const DAY = 24 * 3600 * 1000;
 export const SPOT_CHECK_DAYS = 60;
@@ -50,12 +51,23 @@ export interface SrsState {
 
 /** 生物里这些错因说明是「记不住」→ 默认背诵；其他（审题、计算、方法）→ 解题 */
 const RECITE_CAUSE = /^K/;
-export function defaultTrack(m: Pick<Mistake, 'subject' | 'reflection'>): Track {
+/** 生物按章节分流：遗传的计算和推理题练解题；代谢、调节、免疫、生态主要是表述，练背诵 */
+const BIO_SOLVE = /遗传因子|基因和染色体|分离定律|自由组合|伴性遗传|遗传病|减数分裂/;
+const BIO_RECITE = /能量供应|细胞呼吸|光合|酶|ATP|代谢|调节|稳态|内环境|免疫|生态|种群|群落/;
+export function bioChapterTrack(nodeIds: string[] = []): Track | undefined {
+  const outlines = CURRICULA.filter((c) => c.subject === '生物');
+  const paths = nodeIds.map((id) => outlines.map((c) => pathOf(c.nodes, id).join(' ')).join(' '));
+  if (paths.some((p) => BIO_SOLVE.test(p))) return '解题';
+  if (paths.some((p) => BIO_RECITE.test(p))) return '背诵';
+  return undefined;
+}
+
+export function defaultTrack(m: Pick<Mistake, 'subject' | 'reflection'> & Partial<Pick<Mistake, 'nodeIds'>>): Track {
   if (m.subject === '语文' || m.subject === '英语') return '背诵';
-  if (m.subject === '生物') return (m.reflection?.causeCodes || []).some((c) => RECITE_CAUSE.test(c)) ? '背诵' : '解题';
+  if (m.subject === '生物') return bioChapterTrack(m.nodeIds) || ((m.reflection?.causeCodes || []).some((c) => RECITE_CAUSE.test(c)) ? '背诵' : '解题');
   return '解题';
 }
-export function trackOf(m: Pick<Mistake, 'subject' | 'reflection' | 'track'>): Track {
+export function trackOf(m: Pick<Mistake, 'subject' | 'reflection' | 'track'> & Partial<Pick<Mistake, 'nodeIds'>>): Track {
   return m.track || defaultTrack(m);
 }
 

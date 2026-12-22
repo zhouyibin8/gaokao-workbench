@@ -6,7 +6,7 @@ import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
 import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
-  vAltSolution, vFlowCards, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+  vAltSolution, vFlowCards, vBioChain, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -27,6 +27,7 @@ import * as PE from '../prompts/vision-essay';
 import * as PG from '../prompts/essay-grade';
 import * as PQ from '../prompts/alt-solution';
 import * as PF from '../prompts/flow-cards';
+import * as PB from '../prompts/bio-chain';
 
 export interface CallOpts {
   role: Role;
@@ -263,6 +264,13 @@ export async function redraftCore(m: Mistake, signal?: AbortSignal): Promise<{ t
     vCoreFull,
   );
   return { text: value.core, keyStep: value.keyStep, sources: mergeSrc(ex, sources) };
+}
+
+/** 生物：按因果链采分点批改（学生答案是文字或图片） */
+export async function gradeBioChain(m: Mistake, ans: { text?: string; image?: Blob }, signal?: AbortSignal) {
+  const u = PB.user(stemText(m), answerKeyText(m), ans.text);
+  const user: string | ContentPart[] = ans.image && !ans.text?.trim() ? [await img(ans.image), { type: 'text', text: u }] : u;
+  return (await callJSON({ role: ans.image && !ans.text?.trim() ? 'vision' : 'reasoning', purpose: '复习·采分点批改（生物）', system: PB.SYSTEM, user, timeoutMs: 120000, signal }, vBioChain)).value;
 }
 
 /** 化学工艺流程题 → 微卡片 */

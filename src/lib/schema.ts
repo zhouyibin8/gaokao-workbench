@@ -274,3 +274,18 @@ export function vFlowCards(j: unknown): { cards: { cond: string; purpose: string
   if (!cards.length) throw new SchemaError('没有拆出卡片');
   return { cards: cards.slice(0, 10) };
 }
+
+export interface BioChainOut {
+  points: { text: string; hit: boolean; note: string }[];
+  rewrite: string;
+}
+export function vBioChain(j: unknown): BioChainOut {
+  const o = obj(j);
+  if (!Array.isArray(o.points)) throw new SchemaError('points 应该是数组');
+  const points = o.points
+    .map((p) => (p && typeof p === 'object' ? (p as Record<string, unknown>) : {}))
+    .map((p) => ({ text: str(p, 'text', false), hit: p.hit === true || p.hit === 'true', note: str(p, 'note', false) }))
+    .filter((p) => p.text);
+  if (!points.length) throw new SchemaError('没有采分点');
+  return { points: points.slice(0, 8), rewrite: str(o, 'rewrite', false) };
+}

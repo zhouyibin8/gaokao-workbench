@@ -40,6 +40,7 @@ function reply(body) {
     const words = String(user).split(',').map((w) => w.trim()).filter(Boolean);
     return JSON.stringify({ topics: Object.fromEntries(words.map((w, i) => [w, i % 2 ? '学校与学习' : '旅行与交通'])) });
   }
+  if (sys.includes('按采分点给分')) return JSON.stringify({ points: [{ text: '抗原刺激 B 细胞', hit: true, note: '' }, { text: 'B 细胞增殖分化为浆细胞', hit: false, note: '没写增殖分化' }, { text: '浆细胞分泌抗体', hit: true, note: '' }], rewrite: '抗原刺激 B 细胞，B 细胞增殖分化为浆细胞，浆细胞分泌抗体。' });
   if (sys.includes('工艺流程题拆成微卡片')) return JSON.stringify({ cards: [{ cond: '加入 H₂O₂', purpose: '将 Fe²⁺ 氧化为 Fe³⁺，便于调 pH 除去', eq: '$\\ce{2Fe^2+ + H2O2 + 2H+ = 2Fe^3+ + 2H2O}$' }, { cond: '调 pH 至 3.7', purpose: '使 Fe³⁺ 完全沉淀为 Fe(OH)₃ 而 Cu²⁺ 不沉淀', eq: '' }] });
   if (sys.includes('常规通法 vs 考场快解')) return JSON.stringify({ normal: '1. 列方程 2. 联立求解', quick: '取特殊值 $x=0$ 代入排除', saves: '省掉了联立消元', limits: '只适用于选择题' });
   if (sys.includes('图片是学生重做')) return JSON.stringify({ correct: false, comment: '第二步把 sinθ 写成了 cosθ' });

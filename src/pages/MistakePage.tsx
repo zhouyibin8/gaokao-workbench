@@ -11,7 +11,7 @@ import { causeName, causesFor, customCause, parseCustomCause, recentCustomCauses
 import { explainError } from '../lib/llm';
 import { patchMistake, softDeleteMistake, useImageURL, useLive } from '../lib/mistakes';
 import { intervalsFor, isLight, loadSettings, useSettings } from '../lib/settings';
-import { afterReflection, defaultTrack, figureDependent, TRACKS, trackOf, VARIANT_PLAN_LABEL, variantPlanOf, type Track } from '../lib/srs';
+import { afterReflection, bioChapterTrack, defaultTrack, figureDependent, TRACKS, trackOf, VARIANT_PLAN_LABEL, variantPlanOf, type Track } from '../lib/srs';
 import type { Mistake } from '../lib/types';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
@@ -533,6 +533,9 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
           <span className="muted">
             {track === '解题' ? '间隔长（3→8→21→45→90 天），每次要在纸上重做并上传过程，全对才算对，之后出变式' : '和背单词一样（1→2→4→7→15→30→60 天），答对就行，不出变式'}
           </span>
+          {m.subject === '生物' && !m.track && bioChapterTrack(m.nodeIds) && (
+            <span className="muted">（按章节默认：遗传 → 解题；代谢、调节、免疫、生态 → 背诵）</span>
+          )}
         </div>
       )}
       {lightSubject && m.status !== '待复盘' && (

@@ -7,12 +7,13 @@
  * 队列交错排序（相邻两题尽量不同科、不同知识点）。离线也能复习（变式题第一次生成、AI 判卷需要联网）。
  */
 import { SketchImg } from '../ui/Sketch';
+import type { BioChainOut } from '../lib/schema';
 import { ExperimentView, isOrganic, ORGANIC_FOCUS } from '../ui/SolveExtras';
 import { nodePath } from '../ui/NodePicker';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { checkRedo, makeVariant } from '../lib/ai';
+import { checkRedo, gradeBioChain, makeVariant } from '../lib/ai';
 import { NoteView } from '../ui/MistakeNote';
 import { causeName } from '../lib/causes';
 import { compressImage } from '../lib/image';
@@ -97,6 +98,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const [ai, setAi] = useState<{ correct: boolean; comment: string } | null>(null);
   const [aiBusy, setAiBusy] = useState('');
   const [result, setResult] = useState<boolean | null>(null);
+  const [bioText, setBioText] = useState('');
+  const [chain, setChain] = useState<BioChainOut | null>(null);
   const t0 = useRef(Date.now());
   const wantRecall = !!s?.knowledgeCheck && m.core?.status === '已确认';
 
@@ -150,6 +153,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   /** 思路抽测：只写破题思路，不算完 */
   const idea = kind === '思路';
   /** 有机题：键线式 / 结构简式直接画在草稿板上 */
+  /** 生物非选择题：可以写下答案，看答案时按因果链采分点批改 */
+  const bioChain = base.subject === '生物' && !autoJudge && !isVariant;
   const organic = track === '解题' && isOrganic(base, base.nodeIds.map((n) => nodePath(base.subject, n)).join(' '));
   const needPhoto = track === '解题' && !autoJudge && !idea;
   /** 复习聚焦只对原题有效（变式是新题，小问不一定对得上） */
@@ -343,6 +348,12 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
               {work && <WorkPhoto id={work.id} />}
             </div>
           )}
+          {bioChain && (
+            <label className="field">
+              <span className="small">把答案写下来（选填；写了，看答案时可以按采分点批改。可以用 Apple Pencil 直接在框里写）</span>
+              <textarea rows={3} value={bioText} onChange={(e) => setBioText(e.target.value)} placeholder="按「原因 → 机制 → 结果」写" aria-label="我的答案" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
+            </label>
+          )}
           <div className="row">
             <button className="primary" disabled={(autoJudge && !picked.length) || (needPhoto && !(usePhoto ? work : ink))} onClick={doneRedo}>
               做完了
@@ -473,6 +484,61 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                   </p>
                 )}
               </div>
+            </div>
+          )}
+          {bioChain && (bioText.trim() || work) && (
+            <div className="bio-chain">
+              {bioText.trim() && (
+                <p className="small">
+                  <span className="muted">你写的：</span>
+                  {bioText}
+                </p>
+              )}
+              {!chain ? (
+                <button
+                  className="small"
+                  disabled={!!aiBusy}
+                  onClick={async () => {
+                    setAiBusy('按采分点批改中…');
+                    try {
+                      const r = await gradeBioChain(base, { text: bioText, image: work?.blob });
+                      setChain(r);
+                      const hit = r.points.filter((p) => p.hit).length;
+                      const miss = r.points.filter((p) => !p.hit).map((p) => p.text);
+                      setAi({ correct: hit === r.points.length, comment: `采分点 ${hit}/${r.points.length}${miss.length ? `，缺：${miss.join('；')}` : ''}` });
+                    } catch (e) {
+                      setAi({ correct: false, comment: `批改失败：${explainError(e)}（自己判断就好）` });
+                    } finally {
+                      setAiBusy('');
+                    }
+                  }}
+                >
+                  {aiBusy || '🧬 按采分点批改'}
+                </button>
+              ) : (
+                <>
+                  <p className="small">
+                    <b>
+                      采分点 {chain.points.filter((p) => p.hit).length}/{chain.points.length}
+                    </b>
+                    <span className="muted">（按因果顺序）</span>
+                  </p>
+                  <ol className="chain-list">
+                    {chain.points.map((p, i) => (
+                      <li key={i} className={p.hit ? 'hit' : 'miss'}>
+                        <span className="chain-mark">{p.hit ? '✓' : '✗'}</span> {p.text}
+                        {!p.hit && p.note && <div className="small muted">{p.note}</div>}
+                      </li>
+                    ))}
+                  </ol>
+                  {chain.rewrite && (
+                    <p className="small">
+                      <b>规范答法：</b>
+                      {chain.rewrite}
+                    </p>
+                  )}
+                </>
+              )}
             </div>
           )}
           {rating === '不会' ? (
