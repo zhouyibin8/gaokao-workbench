@@ -10,7 +10,7 @@ import NodePicker, { nodePath } from '../ui/NodePicker';
 import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
 import { essayMaterial, mistakeMaterial, nodeName, NOTE_SEED, relatedMistakes, sameTopicMistakes, vocabMaterial, type NoteSeed } from '../lib/notes';
-import { ensureMistakeNote, kbEntries, kbGroups, liveNotes, mistakeNoteId, mistakeTitle, placeOf, pruneNoteImages, type KbEntry } from '../lib/kb';
+import { ensureMistakeNote, kbEntries, kbGroups, liveNotes, mistakeNoteId, mistakeTitle, placeOf, previewText, pruneNoteImages, type KbEntry } from '../lib/kb';
 import { FigMd } from '../ui/QuestionView';
 import CauseClusters from '../ui/CauseClusters';
 import { parseCitations } from '../lib/citation';
@@ -673,54 +673,59 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
   );
 }
 
-/** 知识库一行：「1. 对应章节 · 一句话」（错题）或「1. 标题」（自己记的），下面是笔记开头和截图缩略图 */
+/**
+ * 知识库一行，位置固定：
+ *   编号 │ 章节（小字）……………… 标记
+ *        │ 标题（错题就是核心一句话）
+ *        │ 笔记开头一行
+ *        │ 截图缩略图
+ */
 function KbRow({ e, no, detail, picked, onPick, onOpen, subjectBadge, snippet, q }: { e: KbEntry; no?: number; detail: string; picked?: boolean; onPick?: (on: boolean) => void; onOpen: () => void; subjectBadge?: boolean; snippet?: { snippet: string; inImage: boolean }; q?: string }) {
   const n = e.note;
   const m = e.m;
   const now = Date.now();
-  const body = plainText(n.markdown);
+  const body = previewText(n.markdown);
   const bad = m?.subject === '生物' && m.core?.text ? parseCitations(m.core.text).filter((c) => !c.valid) : [];
+  const badges = (
+    <>
+      {m && !m.core?.text.trim() && <Badge tone="warn">还没写一句话</Badge>}
+      {m?.core?.text.trim() && m.core.status !== '已确认' && <Badge tone="warn">待确认</Badge>}
+      {m?.subject === '生物' && m.core?.status === '已确认' && <Badge tone="ok">已对照课本</Badge>}
+      {bad.length > 0 && <Badge tone="warn">出处可疑</Badge>}
+      {!m && n.status === 'AI 草稿' && <Badge tone="warn">AI 草稿</Badge>}
+      {n.review && <Badge tone={n.review.nextReviewAt <= now ? 'warn' : undefined}>{n.review.nextReviewAt <= now ? '📅 今天复习' : `📅 ${fmtDay(n.review.nextReviewAt)}`}</Badge>}
+      {maskCount(n) > 0 && <Badge>🙈 {maskCount(n)}</Badge>}
+      {inboxCount(n.markdown) > 0 && <Badge>📥 {inboxCount(n.markdown)}</Badge>}
+    </>
+  );
   return (
     <li className="kb-item picking">
       {onPick && <input type="checkbox" className="pick no-print" aria-label={`选 ${n.title}`} checked={!!picked} onChange={(ev) => onPick(ev.target.checked)} />}
-      <button className="ghost mrow kb-row" onClick={onOpen}>
-        <div className="kb-line">
-          {no !== undefined && <span className="kb-no">{no}.</span>}
-          {subjectBadge && <Badge>{n.subject}</Badge>}
-          {detail && <span className="muted small kdetail">{detail}</span>}
-          <span className="kb-t">
-            {m ? <FigMd text={n.title} inline /> : <b>{n.title}</b>}
-            {m?.core?.keyStep && (
-              <span className="small key-step">
-                {' '}· 第一步：<FigMd text={m.core.keyStep} inline />
-              </span>
-            )}
+      <button className="ghost kb-row" onClick={onOpen}>
+        <span className="kb-no">{no !== undefined ? `${no}.` : ''}</span>
+        <span className="kb-main">
+          <span className="kb-path">
+            <span className="kb-where">
+              {subjectBadge && <Badge>{n.subject}</Badge>} {detail}
+              {!m && <span className="kb-cat"> · {CAT_LABEL[n.category] || n.category}</span>}
+            </span>
+            <span className="kb-badges no-print">{badges}</span>
           </span>
-          <span className="no-print kb-badges">
-            {m && !m.core?.text.trim() && <Badge tone="warn">还没写一句话</Badge>}
-            {m?.core?.text.trim() && m.core.status !== '已确认' && <Badge tone="warn">待确认</Badge>}
-            {m?.subject === '生物' && m.core?.status === '已确认' && <Badge tone="ok">已对照课本</Badge>}
-            {bad.length > 0 && <Badge tone="warn">出处可疑</Badge>}
-            {!m && n.status === 'AI 草稿' && <Badge tone="warn">AI 草稿</Badge>}
-            {!m && <span className="muted small">{CAT_LABEL[n.category] || n.category}</span>}
-            {n.review && <Badge tone={n.review.nextReviewAt <= now ? 'warn' : undefined}>{n.review.nextReviewAt <= now ? '📅 今天复习' : `📅 ${fmtDay(n.review.nextReviewAt)}`}</Badge>}
-            {maskCount(n) > 0 && <Badge>🙈 {maskCount(n)}</Badge>}
-            {inboxCount(n.markdown) > 0 && <span className="muted small">📥 {inboxCount(n.markdown)} 条待整理</span>}
+          <span className="kb-title">{m ? <FigMd text={n.title} inline /> : n.title}</span>
+          {snippet?.snippet ? (
+            <span className="kb-prev no-print">
+              {snippet.inImage && <span className="muted">截图里：</span>}
+              <HitText text={snippet.snippet} q={q || ''} />
+            </span>
+          ) : body ? (
+            <span className="kb-prev no-print">{body}</span>
+          ) : m && !noteImages(n.markdown).length ? (
+            <span className="kb-prev kb-empty no-print">还没写笔记，点开写（可以贴截图）</span>
+          ) : null}
+          <span className="kb-thumbs no-print">
+            <NoteThumbs md={n.markdown} />
           </span>
-        </div>
-        {snippet?.snippet ? (
-          <div className="mrow-stem no-print">
-            {snippet.inImage && <span className="muted">截图里：</span>}
-            <HitText text={snippet.snippet} q={q || ''} />
-          </div>
-        ) : body ? (
-          <div className="mrow-stem no-print">{body.slice(0, 120)}</div>
-        ) : m && !noteImages(n.markdown).length ? (
-          <div className="muted small no-print">还没写笔记，点开写（可以贴截图）</div>
-        ) : null}
-        <div className="no-print">
-          <NoteThumbs md={n.markdown} />
-        </div>
+        </span>
       </button>
     </li>
   );

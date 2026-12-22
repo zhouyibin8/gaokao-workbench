@@ -5,7 +5,7 @@ import { saveClip } from '../src/lib/clip';
 import { plainMath, stemTitle } from '../src/lib/clipBuilders';
 import { mistakeMaterial } from '../src/lib/notes';
 import { deleteMistake, pruneImages } from '../src/lib/mistakes';
-import { ensureMistakeNote, kbEntries, kbGroups, liveNotes, migrateMistakeNotes, mistakeNoteId, mistakeTitle } from '../src/lib/kb';
+import { ensureMistakeNote, kbEntries, kbGroups, liveNotes, migrateMistakeNotes, mistakeNoteId, mistakeTitle, previewText } from '../src/lib/kb';
 import type { Mistake, Note } from '../src/lib/types';
 
 const mk = (p: Partial<Mistake>): Mistake =>
@@ -111,6 +111,14 @@ describe('知识库列表', () => {
   it('AI 起草的素材里有自己写的笔记（图换成「（图）」）', () => {
     const t = mistakeMaterial([mk({})], new Map([['m', noteMd]]));
     expect(t).toContain('我的笔记：错位相减：**乘公比**再相减 （图） 最后别忘了除以 $1-q$');
+  });
+});
+
+describe('列表预览', () => {
+  it('一行预览：去掉图片、原截图、出处、Markdown 符号，公式能读', () => {
+    const md = '# 标题\n\n## 步骤\n1. Step 1 找到变量\n2. 作商 $\\frac{C_m^r}{C_{m-1}^r}$ 和 1 比\n\n![图：树状图](img:a)\n\n[📷 原截图](#orig:b)\n\n| ==A== | **B** |\n|---|---|\n| 1 | 2 |\n\n[📎 数学错题 · 12-20](#/m/x)';
+    expect(previewText(md)).toBe('步骤 Step 1 找到变量 作商 (C_m^r)/(C_(m-1)^r) 和 1 比 A B 1 2');
+    expect(plainMath('\\binom{n}{k}p^k')).toBe('C(n,k)p^k');
   });
 });
 

@@ -45,9 +45,15 @@ export function plainMath(t: string): string {
     .replace(/\\\}/g, '\u0002')
     .replace(/\\ce\{([^{}]*)\}/g, '$1')
     .replace(/\\(?:left|right)\b/g, '')
-    .replace(/\\([a-zA-Z]+)/g, (w, n) => (n === 'frac' || n === 'dfrac' || n === 'tfrac' ? w : SYM[n] ?? ''));
-  for (let i = 0; i < 4; i++) x = x.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, (_, a, b) => `${a.length > 1 ? `(${a})` : a}/${b.length > 1 ? `(${b})` : b}`);
-  return x.replace(/[{}]/g, '').replace(/\u0001/g, '{').replace(/\u0002/g, '}').replace(/\s+/g, ' ');
+    .replace(/\\([a-zA-Z]+)/g, (w, n) => (/^(d|t)?frac$|^binom$/.test(n) ? w : SYM[n] ?? ''));
+  const wrap = (a: string) => (a.length > 1 ? `(${a})` : a);
+  for (let i = 0; i < 6; i++)
+    x = x
+      .replace(/([_^])\{([^{}]*)\}/g, (_, op, a) => op + wrap(a)) // C_{m-1}^{r} → C_(m-1)^r
+      .replace(/\\binom\{([^{}]*)\}\{([^{}]*)\}/g, 'C($1,$2)')
+      .replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, (_, a, b) => `${wrap(a)}/${wrap(b)}`);
+  return x
+    .replace(/\\[dt]?frac|\\binom/g, '').replace(/[{}]/g, '').replace(/\u0001/g, '{').replace(/\u0002/g, '}').replace(/\s+/g, ' ');
 }
 
 /** 题目开头一小段，当小标题 */

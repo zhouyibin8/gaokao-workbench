@@ -9,7 +9,7 @@
 import { db } from './db';
 import { displayPath, knowledgeTree, topicOf, type KNode } from './curriculum/knowledge';
 import type { Subject } from './curriculum';
-import { stemTitle } from './clipBuilders';
+import { plainMath, stemTitle } from './clipBuilders';
 import type { Mistake, Note, NoteSubject } from './types';
 import { noteImageIds } from './noteImages';
 
@@ -168,4 +168,24 @@ export async function pruneNoteImages(id: string) {
   const masks = keep(n.masks);
   const imageText = keep(n.imageText);
   if (Object.keys(masks || {}).length !== Object.keys(n.masks || {}).length || Object.keys(imageText || {}).length !== Object.keys(n.imageText || {}).length) await db.notes.update(id, { masks, imageText });
+}
+
+/** 列表里笔记的一行预览：去掉图片、原截图 / 出处链接、Markdown 符号，公式换成能读的样子 */
+export function previewText(md: string): string {
+  return plainMath(
+    md
+      .replace(/^#\s+.*$/m, '') // 自己的 Note 第一行是标题，不重复
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[[^\]]*\]\(#(?:orig:|\/)[^)]*\)/g, ' ')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^[\s|:-]+$/gm, ' ') // 表格分隔行
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '')
+      .replace(/^>\s?/gm, '')
+      .replace(/\$\$?([^$]+?)\$\$?/g, '$1')
+      .replace(/==|\*\*|__|`/g, '')
+      .replace(/\|/g, ' '),
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
 }
