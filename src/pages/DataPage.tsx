@@ -7,6 +7,75 @@ import { costOf } from '../lib/cost';
 import { useLive } from '../lib/mistakes';
 import { reloadSettings, useSettings } from '../lib/settings';
 import { pullAllForward } from '../lib/srs';
+import { fetchSnapshot, getDataSync, restoreSnapshot, setDataSync, syncData } from '../lib/sync';
+import { getTbSource } from '../lib/textbook';
+
+function ago(t?: number) {
+  if (!t) return '还没有';
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/** 自动同步文字数据到私有仓库 + 从仓库恢复 */
+function AutoSyncCard() {
+  const st = useLive(() => getDataSync(), []);
+  const src = useLive(() => getTbSource(), []);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!st || !src) return null;
+  const now = async () => {
+    setBusy(true);
+    setMsg('');
+    const r = await syncData({ force: true });
+    setBusy(false);
+    setMsg(r === 'uploaded' ? '已同步' : r === 'error' ? '同步失败，看上面的原因' : '没有同步（没联网或没填 token）');
+  };
+  const restore = async () => {
+    setBusy(true);
+    setMsg('');
+    try {
+      const snap = await fetchSnapshot();
+      const when = new Date(snap.savedAt).toLocaleString('zh-CN');
+      if (!confirm(`用私有仓库里 ${when} 的同步数据（${snap.mistakes.length} 道错题、${snap.vocab.length} 个单词、${snap.essays.length} 篇作文）替换这台 iPad 上的文字数据？\n图片、API Key 不受影响。`)) return;
+      const n = await restoreSnapshot(snap);
+      await reloadSettings();
+      setMsg(`已恢复：${n.mistakes} 道错题、${n.vocab} 个单词、${n.essays} 篇作文`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="自动同步到私有仓库">
+      <p className="muted small">
+        错题（文字）、单词本、作文、成绩、笔记、复习进度和设置会压缩后自动存到私有仓库 <code>{src.repo}</code> 的 <code>sync/</code>：打开应用和切到后台时检查，有变化才传。<b>不含图片</b>（图片还是靠上面的 zip 备份），不含 API Key 和 token。
+      </p>
+      <label className="row small">
+        <input type="checkbox" checked={st.enabled} onChange={(e) => setDataSync({ enabled: e.target.checked })} /> 打开自动同步
+      </label>
+      {!src.token ? (
+        <p className="small warn-text">还没有填 GitHub token（「资料 › 课本」页），填了才会同步。token 要有 Contents: Read and write 权限。</p>
+      ) : (
+        <p className="small">
+          上次同步：{ago(st.lastAt)}
+          {st.lastBytes ? `（${(st.lastBytes / 1024).toFixed(0)} KB）` : ''}
+          {st.lastError && <span className="warn-text"> · 上次失败：{st.lastError}</span>}
+        </p>
+      )}
+      <div className="row wrap">
+        <button disabled={busy || !src.token} onClick={now}>
+          立即同步
+        </button>
+        <button className="ghost" disabled={busy || !src.token} onClick={restore}>
+          从私有仓库恢复…
+        </button>
+      </div>
+      <p className="muted small">换 iPad 或清了 Safari 数据：先在「课本」页填 token，再点「从私有仓库恢复」；然后导入最近的 zip 备份把图片补回来（先导入 zip，再从仓库恢复，文字以仓库为准）。</p>
+      {msg && <p className="small">{msg}</p>}
+    </Card>
+  );
+}
 
 function agg(rows: UsageLog[]) {
   let cost = 0;
@@ -154,6 +223,8 @@ export default function DataPage() {
         </div>
         {msg && <p className="small">{msg}</p>}
       </Card>
+
+      <AutoSyncCard />
 
       <Card title="考前模式">
         <p className="muted small">一键把所有题拉回今天复习。</p>

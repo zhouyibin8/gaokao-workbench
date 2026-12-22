@@ -1,0 +1,58 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from '../src/lib/db';
+import { buildSnapshot, getDataSync, packSnapshot, restoreSnapshot, snapshotHash, syncData, unpackSnapshot, SYNC_PATH } from '../src/lib/sync';
+
+const mistake = { id: 'm1', subject: '数学', status: '巩固中', createdAt: 1, updatedAt: 1, nodeIds: [], stem: { markdown: '题' }, images: { photos: [], figures: [] }, reviews: [], variants: [], srs: { step: 0, nextReviewAt: 0, consecutiveCorrect: 0 }, source: { kind: '作业', date: '2026-12-22' }, answerKey: { status: '已录入' } };
+
+beforeEach(async () => {
+  await Promise.all(db.tables.map((t) => t.clear()));
+  await db.mistakes.put(mistake as never);
+  await db.kv.put({ key: 'settings', value: { apiKey: 'sk-secret', roleProviders: { vision: { apiKey: 'sk-v', baseUrl: 'x' } } } });
+  await db.kv.put({ key: 'tbSource', value: { repo: 'a/b', token: 'github_pat_secret', shas: {} } });
+  await db.images.put({ id: 'i1', mistakeId: 'm1', createdAt: 1, blob: new Blob(['x']) } as never);
+});
+
+describe('自动同步到私有仓库', () => {
+  it('快照不含 Key、token、图片；压缩后能还原；指纹只看内容', async () => {
+    const s = await buildSnapshot(1000);
+    const json = JSON.stringify(s);
+    expect(json).not.toContain('sk-secret');
+    expect(json).not.toContain('sk-v');
+    expect(json).not.toContain('github_pat_secret');
+    expect(json).not.toContain('"images":[{');
+    expect(s.mistakes).toHaveLength(1);
+    expect(unpackSnapshot(packSnapshot(s)).mistakes[0].id).toBe('m1');
+    expect(await snapshotHash(s)).toBe(await snapshotHash(await buildSnapshot(2000)));
+    await db.mistakes.put({ ...mistake, id: 'm2' } as never);
+    expect(await snapshotHash(s)).not.toBe(await snapshotHash(await buildSnapshot(1000)));
+  });
+
+  it('有变化才上传（gzip 二进制 PUT 到 sync/）；没变就不传', async () => {
+    const calls: { url: string; method: string; body?: string }[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method || 'GET', body: init?.body as string });
+      return init?.method === 'PUT' ? new Response('{}', { status: 201 }) : new Response('', { status: 404 });
+    }) as typeof fetch;
+    expect(await syncData({ force: false, urgent: true, fetchImpl: f })).toBe('uploaded');
+    const put = calls.find((c) => c.method === 'PUT')!;
+    expect(put.url).toContain(SYNC_PATH.split('/').map(encodeURIComponent).join('/'));
+    const bytes = Uint8Array.from(atob(JSON.parse(put.body!).content), (c) => c.charCodeAt(0));
+    expect(bytes[0]).toBe(0x1f); // gzip
+    expect(unpackSnapshot(bytes).mistakes).toHaveLength(1);
+    expect((await getDataSync()).lastHash).toBeTruthy();
+    calls.length = 0;
+    expect(await syncData({ urgent: true, fetchImpl: f })).toBe('unchanged');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('恢复：替换文字数据，保留本机图片、Key 和 token', async () => {
+    const snap = await buildSnapshot();
+    snap.mistakes = [{ ...mistake, id: 'r1' } as never, { ...mistake, id: 'r2' } as never];
+    await restoreSnapshot(snap);
+    expect((await db.mistakes.toArray()).map((m) => m.id)).toEqual(['r1', 'r2']);
+    expect(await db.images.count()).toBe(1);
+    expect(((await db.kv.get('settings'))!.value as { apiKey: string }).apiKey).toBe('sk-secret');
+    expect(((await db.kv.get('tbSource'))!.value as { token: string }).token).toBe('github_pat_secret');
+  });
+});

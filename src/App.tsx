@@ -93,9 +93,13 @@ export default function App() {
     // 回收站里超过 30 天的错题彻底删除
     purgeTrash().catch(() => {});
     // 日报 / 周报：打开时、切到后台时重新计算，打开了邮件就上传（懒加载，不进首屏包）
-    const sync = () => import('./lib/reports').then((m) => m.syncReports()).catch(() => {});
-    const t = setTimeout(sync, 3000);
-    const onHide = () => document.visibilityState === 'hidden' && sync();
+    const sync = (urgent = false) => {
+      import('./lib/reports').then((m) => m.syncReports()).catch(() => {});
+      // 文字数据自动同步到私有仓库（有变化才传；切到后台时不受 10 分钟间隔限制）
+      import('./lib/sync').then((m) => m.syncData({ urgent })).catch(() => {});
+    };
+    const t = setTimeout(() => sync(), 3000);
+    const onHide = () => document.visibilityState === 'hidden' && sync(true);
     document.addEventListener('visibilitychange', onHide);
     return () => {
       clearTimeout(t);

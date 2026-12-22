@@ -85,7 +85,9 @@ export async function weeklyAdvice(key: string, signal?: AbortSignal): Promise<s
 
 // ---------------- 上传到私有仓库（发邮件用） ----------------
 function b64utf8(s: string): string {
-  const bytes = new TextEncoder().encode(s);
+  return b64bytes(new TextEncoder().encode(s));
+}
+export function b64bytes(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
@@ -96,7 +98,7 @@ export function reportPath(key: string): string {
 }
 
 /** 新建或覆盖仓库里的一个文件（需要 token 有 Contents 读写权限） */
-export async function putRepoFile(path: string, content: string, message: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function putRepoFile(path: string, content: string | Uint8Array, message: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   const src = await getTbSource();
   if (!src.token) throw new Error('还没有填 GitHub token（在「课本」页填）');
   const url = `https://api.github.com/repos/${src.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
@@ -105,7 +107,7 @@ export async function putRepoFile(path: string, content: string, message: string
   const g = await fetchImpl(url, { headers, cache: 'no-store' });
   if (g.ok) sha = ((await g.json()) as { sha?: string }).sha;
   else if (g.status === 401) throw new Error('token 不对或已过期');
-  const r = await fetchImpl(url, { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ message, content: b64utf8(content), sha }) });
+  const r = await fetchImpl(url, { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ message, content: typeof content === 'string' ? b64utf8(content) : b64bytes(content), sha }) });
   if (r.status === 403 || r.status === 404) throw new Error('token 没有写入权限：要把 token 的 Contents 权限改成 Read and write');
   if (r.status === 409 || r.status === 422) throw new Error('仓库里的文件刚被改过，稍后会自动重试');
   if (!r.ok) throw new Error(`上传失败（${r.status}）`);

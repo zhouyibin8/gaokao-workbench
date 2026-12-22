@@ -1,0 +1,165 @@
+/**
+ * 自动同步：把文字数据（错题、单词本、作文、考试、笔记、报告、复习进度、设置）压缩后存到 Berry 的私有仓库
+ * `sync/workbench-data.json.gz`，用的是日报已经配好的 GitHub token。
+ *
+ * 为什么：IndexedDB 里图片越来越多，手动导出 zip 容易失败、也容易忘；文字数据才是最难重建的。
+ * - 不含图片（图片还是靠手动备份 zip），不含词典缓存（可以重新查）。
+ * - 不含 API Key、GitHub token（stripKeys + 排除 tbSource）。
+ * - 内容没变就不上传；打开应用、切到后台时检查，最多 10 分钟传一次（切到后台不受限）。
+ * - 每次上传都是仓库里的一次提交，GitHub 上能看到每个历史版本。
+ */
+import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
+import { LAST_BACKUP_KEY, stripKeys } from './backup';
+import { db, type KV } from './db';
+import { putRepoFile } from './reports';
+import type { Settings } from './settings';
+import { getTbSource, TB_SOURCE_KEY } from './textbook';
+import type { Essay, EssayPrompt, Exam, Mistake, Note, ReportRow, VocabEntry } from './types';
+
+export const SYNC_PATH = 'sync/workbench-data.json.gz';
+export const DATA_SYNC_KEY = 'dataSync';
+const FORMAT = 'gaokao-workbench-sync';
+const MIN_GAP = 10 * 60 * 1000;
+
+export interface DataSync {
+  /** 默认开（填了 token 才会真的上传） */
+  enabled: boolean;
+  lastAt?: number;
+  lastHash?: string;
+  lastBytes?: number;
+  lastError?: string;
+}
+export interface Snapshot {
+  format: typeof FORMAT;
+  version: 1;
+  savedAt: number;
+  mistakes: Mistake[];
+  vocab: VocabEntry[];
+  essayPrompts: EssayPrompt[];
+  essays: Essay[];
+  exams: Exam[];
+  notes: Note[];
+  reports: ReportRow[];
+  kv: KV[];
+}
+
+export async function getDataSync(): Promise<DataSync> {
+  return { enabled: true, ...((await db.kv.get(DATA_SYNC_KEY))?.value as Partial<DataSync> | undefined) };
+}
+export async function setDataSync(p: Partial<DataSync>) {
+  const next = { ...(await getDataSync()), ...p };
+  await db.kv.put({ key: DATA_SYNC_KEY, value: next });
+  return next;
+}
+
+/** 这些 kv 不同步：密钥、同步自身的状态、本机备份时间 */
+const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe']);
+
+export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
+  const [mistakes, vocab, essayPrompts, essays, exams, notes, reports, kv] = await Promise.all([
+    db.mistakes.toArray(),
+    db.vocab.toArray(),
+    db.essayPrompts.toArray(),
+    db.essays.toArray(),
+    db.exams.toArray(),
+    db.notes.toArray(),
+    db.reports.toArray(),
+    db.kv.toArray(),
+  ]);
+  return {
+    format: FORMAT,
+    version: 1,
+    savedAt: now,
+    mistakes,
+    vocab,
+    essayPrompts,
+    essays,
+    exams,
+    notes,
+    reports,
+    kv: kv.filter((r) => !SKIP_KV.has(r.key)).map((r) => (r.key === 'settings' ? { ...r, value: stripKeys(r.value as Settings) } : r)),
+  };
+}
+
+/** 内容指纹（不含保存时间），用来判断要不要上传 */
+export async function snapshotHash(s: Snapshot): Promise<string> {
+  const body = strToU8(JSON.stringify({ ...s, savedAt: 0 }));
+  const d = await crypto.subtle.digest('SHA-256', body);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function packSnapshot(s: Snapshot): Uint8Array {
+  return gzipSync(strToU8(JSON.stringify(s)), { level: 9 });
+}
+export function unpackSnapshot(bytes: Uint8Array): Snapshot {
+  const s = JSON.parse(strFromU8(gunzipSync(bytes))) as Snapshot;
+  if (s.format !== FORMAT) throw new Error('不是工作台的同步文件');
+  return s;
+}
+
+let busy = false;
+/** 上传（有变化才传）。force：手动点「立即同步」，忽略 10 分钟间隔 */
+export async function syncData(opts: { force?: boolean; urgent?: boolean; fetchImpl?: typeof fetch } = {}): Promise<'uploaded' | 'unchanged' | 'skipped' | 'error'> {
+  const st = await getDataSync();
+  if (!st.enabled || busy || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'skipped';
+  if (!(await getTbSource()).token) return 'skipped';
+  const gap = opts.urgent ? 2 * 60 * 1000 : MIN_GAP; // 切到后台：至少隔 2 分钟，免得来回切换就提交一次
+  if (!opts.force && st.lastAt && Date.now() - st.lastAt < gap) return 'skipped';
+  busy = true;
+  try {
+    const snap = await buildSnapshot();
+    const hash = await snapshotHash(snap);
+    if (!opts.force && hash === st.lastHash) return 'unchanged';
+    const bytes = packSnapshot(snap);
+    const d = new Date(snap.savedAt);
+    await putRepoFile(SYNC_PATH, bytes, `sync ${d.toISOString().slice(0, 16)}Z · ${snap.mistakes.length} 题 · ${snap.vocab.length} 词`, opts.fetchImpl);
+    await setDataSync({ lastAt: Date.now(), lastHash: hash, lastBytes: bytes.length, lastError: undefined });
+    return 'uploaded';
+  } catch (e) {
+    await setDataSync({ lastError: e instanceof Error ? e.message : String(e) });
+    return 'error';
+  } finally {
+    busy = false;
+  }
+}
+
+/** 从私有仓库取回最新的同步文件 */
+export async function fetchSnapshot(fetchImpl: typeof fetch = fetch): Promise<Snapshot> {
+  const src = await getTbSource();
+  if (!src.token) throw new Error('还没有填 GitHub token（在「课本」页填）');
+  const url = `https://api.github.com/repos/${src.repo}/contents/${SYNC_PATH}`;
+  const r = await fetchImpl(url, { headers: { Authorization: `Bearer ${src.token}`, Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-store' });
+  if (r.status === 404) throw new Error('私有仓库里还没有同步文件');
+  if (r.status === 401) throw new Error('token 不对或已过期');
+  if (!r.ok) throw new Error(`下载失败（${r.status}）`);
+  return unpackSnapshot(new Uint8Array(await r.arrayBuffer()));
+}
+
+/**
+ * 用同步文件替换本机的文字数据。图片、词典缓存、API Key、token 保持本机的不动。
+ * 错题里引用的图片如果本机没有（比如换了 iPad），就只是不显示；可以再导入手动备份的 zip 把图片补回来。
+ */
+export async function restoreSnapshot(s: Snapshot): Promise<{ mistakes: number; vocab: number; essays: number }> {
+  const curSettings = (await db.kv.get('settings'))?.value as Settings | undefined;
+  await db.transaction('rw', [db.mistakes, db.vocab, db.essayPrompts, db.essays, db.exams, db.notes, db.reports, db.kv], async () => {
+    await Promise.all([db.mistakes.clear(), db.vocab.clear(), db.essayPrompts.clear(), db.essays.clear(), db.exams.clear(), db.notes.clear(), db.reports.clear()]);
+    await db.mistakes.bulkPut(s.mistakes);
+    await db.vocab.bulkPut(s.vocab);
+    await db.essayPrompts.bulkPut(s.essayPrompts);
+    await db.essays.bulkPut(s.essays);
+    await db.exams.bulkPut(s.exams);
+    await db.notes.bulkPut(s.notes);
+    await db.reports.bulkPut(s.reports);
+    for (const r of s.kv) {
+      if (SKIP_KV.has(r.key)) continue;
+      if (r.key === 'settings' && curSettings) {
+        const v = r.value as Settings;
+        const rp = Object.fromEntries(Object.entries(v.roleProviders || {}).map(([k, x]) => [k, x ? { ...x, apiKey: curSettings.roleProviders?.[k as keyof Settings['roleProviders']]?.apiKey || '' } : x]));
+        await db.kv.put({ key: 'settings', value: { ...v, apiKey: curSettings.apiKey, roleProviders: rp } });
+      } else await db.kv.put(r);
+    }
+  });
+  // 恢复后内容和仓库一致，记下指纹，免得马上又传一遍
+  await setDataSync({ lastHash: await snapshotHash(await buildSnapshot()), lastAt: Date.now() });
+  return { mistakes: s.mistakes.length, vocab: s.vocab.length, essays: s.essays.length };
+}

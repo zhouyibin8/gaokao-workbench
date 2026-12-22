@@ -667,3 +667,4 @@ input.pick { width: 24px; height: 24px; min-height: 0; flex: none; }
 .paper p.focus-off { opacity: .45; }
 .viz-legend { display: flex; gap: 14px; margin: 0 0 4px; color: var(--ink2, #666); }
 .viz-legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.warn-text { color: #9a5b00; }
