@@ -12,6 +12,7 @@ function hasImageBody(body) {
 function reply(body) {
   const sys = body.messages.find((m) => m.role === 'system')?.content || '';
   const user = body.messages.find((m) => m.role === 'user')?.content;
+  const userText = typeof user === 'string' ? user : Array.isArray(user) ? user.filter((p) => p.type === 'text').map((p) => p.text).join('\n') : '';
   const hasImage = Array.isArray(user) && user.some((p) => p.type === 'image_url');
   // ---- Phase 2 ----
   if (sys.includes('高中英语词典')) {
@@ -77,6 +78,7 @@ function reply(body) {
   if (sys.includes('标注。')) return JSON.stringify({ nodes: [3], type: 0, difficulty: 2 });
   if (sys.includes('诊断学生的题')) {
     const bio = sys.includes('生物硬规则');
+    const local = bio && userText.includes('【课本摘录】');
     const entry = sys.includes('outcome：') ? { nodes: [3], type: 0, difficulty: 2, outcome: '做错', answer: 'B', mine: 'C' } : {};
     return JSON.stringify({
       ...entry,
@@ -85,11 +87,13 @@ function reply(body) {
       agrees: false,
       reason: '把重力沿斜面的分力算成了垂直分力。',
       hints: ['先画受力图，看哪个力沿斜面。', '沿斜面方向只有 $mg\\sin\\theta$。'],
-      solution: bio
+      solution: local
+        ? '分泌蛋白在核糖体上合成，经内质网加工后运到高尔基体【必修1 第52页】。线粒体是有氧呼吸的主要场所【必修1 第99页】。光合作用的暗反应需要光【必修1 第52页】'
+        : bio
         ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】。叶绿体……【必修1 第9章第1节】'
         : '(1) 沿斜面方向受力分析：\n$$ma=mg\\sin\\theta$$\n得 $a=5\\,\\text{m/s}^2$。(2) 所以选 B。',
       suspect_answer_key: false,
-      core: bio ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】' : '光滑斜面上 a = g sinθ，先分解重力再列牛二',
+      core: local ? '分泌蛋白先到内质网加工，再到高尔基体【必修1 第52页】' : bio ? '线粒体是有氧呼吸的主要场所【必修1 第3章第2节】' : '光滑斜面上 a = g sinθ，先分解重力再列牛二',
     });
   }
   if (sys.includes('一句最核心的话')) return JSON.stringify({ core: '斜面问题先沿斜面、垂直斜面分解重力' });

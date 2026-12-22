@@ -1,7 +1,8 @@
 /**
  * 单词本（SPEC 6.2）：查词、按时间 / 课标级别 / 话题分组、打印 A4 词表（可隐藏中文做默写版）。
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { loadTbVocab, pepLocs, type TbVocab } from '../lib/tbvocab';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { classifyTopics, dueVocab, FORM_LABELS } from '../lib/dict';
@@ -11,7 +12,7 @@ import { useSettings } from '../lib/settings';
 import type { VocabEntry, VocabLevel } from '../lib/types';
 import { DictSheet, LookupArea } from '../ui/Lookup';
 
-type Group = '时间' | '级别' | '话题';
+type Group = '时间' | '级别' | '话题' | '人教课本';
 const LEVELS: VocabLevel[] = ['初中', '必修', '选必', '课标外'];
 const LEVEL_TONE: Record<VocabLevel, string> = { 初中: 'lv-junior', 必修: 'lv-required', 选必: 'lv-elective', 课标外: 'lv-out' };
 
@@ -31,6 +32,10 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
   const [printZh, setPrintZh] = useState(true);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  const [tb, setTb] = useState<TbVocab | null>(null);
+  useEffect(() => {
+    if (group === '人教课本' && !tb) loadTbVocab().then(setTb, () => setErr('课本词表加载失败'));
+  }, [group, tb]);
   if (!all || !s) return <p className="muted">加载中…</p>;
 
   const now = Date.now();
@@ -39,13 +44,25 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
     .filter((e) => !q.trim() || e.lemma.includes(q.trim().toLowerCase()) || e.card.senses.some((x) => x.zh.includes(q.trim())))
     .sort((a, b) => b.addedAt - a.addedAt);
   const groups = new Map<string, VocabEntry[]>();
-  const keyOf = (e: VocabEntry) => (group === '时间' ? weekLabel(e.addedAt) : group === '级别' ? e.level : e.topic || '未归类');
+  const tbKey = (e: VocabEntry) => {
+    if (!tb) return '加载中…';
+    const w = tb.byWord.get(e.lemma) || tb.byWord.get(e.card.word.toLowerCase());
+    if (!w) return '不在高中课本单词表';
+    return pepLocs(tb, w)[0] ? `人教版 ${pepLocs(tb, w)[0]}` : '只在其他版本单词表';
+  };
+  const keyOf = (e: VocabEntry) => (group === '时间' ? weekLabel(e.addedAt) : group === '级别' ? e.level : group === '人教课本' ? tbKey(e) : e.topic || '未归类');
   const order = group === '级别' ? LEVELS : null;
+  // 人教课本分组按册、单元排
+  const tbRank = (k: string) => {
+    const m = /人教版 (\S+?)(?: U(\d+)| Welcome)?$/.exec(k);
+    if (!m || !tb) return 1e6 + (k.startsWith('只在') ? 0 : 1);
+    return tb.books.indexOf(m[1]) * 100 + (m[2] ? Number(m[2]) : k.endsWith('Welcome') ? 0 : 99);
+  };
   for (const e of shown) {
     const k = keyOf(e);
     groups.set(k, [...(groups.get(k) || []), e]);
   }
-  const keys = [...groups.keys()].sort((a, b) => (order ? order.indexOf(a as VocabLevel) - order.indexOf(b as VocabLevel) : 0));
+  const keys = [...groups.keys()].sort((a, b) => (order ? order.indexOf(a as VocabLevel) - order.indexOf(b as VocabLevel) : group === '人教课本' ? tbRank(a) - tbRank(b) : 0));
   const untopiced = all.filter((e) => !e.topic).length;
   const cur = open ? all.find((e) => e.lemma === open) : undefined;
 
@@ -78,7 +95,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
 
       <div className="row wrap no-print" style={{ margin: '12px 0' }}>
         <div className="seg">
-          {(['时间', '级别', '话题'] as Group[]).map((g) => (
+          {(['时间', '级别', '话题', '人教课本'] as Group[]).map((g) => (
             <button key={g} className={group === g ? 'on' : ''} onClick={() => setGroup(g)}>
               按{g}
             </button>

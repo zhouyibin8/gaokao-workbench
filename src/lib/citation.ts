@@ -19,6 +19,10 @@ export interface ParsedCitation {
   chapter: number;
   section?: number;
   page?: number;
+  /** page：只写了册和书页（本机课本包核对原文）；chapter：写到章节（核对目录） */
+  kind: 'page' | 'chapter';
+  /** 出处前面那句话（核对原文用） */
+  claim: string;
   valid: boolean;
   /** 校验通过时的章节名，如「细胞的基本结构 › 细胞器之间的分工合作」 */
   title?: string;
@@ -50,16 +54,22 @@ export function checkCitation(book: string, chapter: number, section?: number): 
 
 export function parseCitations(text: string): ParsedCitation[] {
   const out: ParsedCitation[] = [];
+  let last = 0;
   for (const m of text.matchAll(CITE_RE)) {
     const book = normalizeBook(m[1]);
+    // 出处前面那句话：从上一个出处（或句号）之后到这里
+    const before = text.slice(last, m.index).replace(/【[^】]*】/g, '');
+    const claim = (before.split(/[。！？\n]/).filter((x) => x.trim()).pop() || '').trim();
+    last = m.index! + m[0].length;
+    const page = m[4] ? Number(m[4]) : undefined;
     if (!m[2]) {
-      out.push({ raw: m[0], book, chapter: 0, valid: false, problem: '出处没写到章' });
+      if (page) out.push({ raw: m[0], book, chapter: 0, page, kind: 'page', claim, valid: true, title: `${book} 第${page}页` });
+      else out.push({ raw: m[0], book, chapter: 0, kind: 'chapter', claim, valid: false, problem: '出处没写到章或页' });
       continue;
     }
     const chapter = cnNum(m[2]);
     const section = m[3] ? cnNum(m[3]) : undefined;
-    const page = m[4] ? Number(m[4]) : undefined;
-    out.push({ raw: m[0], book, chapter, section, page, ...checkCitation(book, chapter, section) });
+    out.push({ raw: m[0], book, chapter, section, page, kind: 'chapter', claim, ...checkCitation(book, chapter, section) });
   }
   return out;
 }

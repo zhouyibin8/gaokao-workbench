@@ -5,3 +5,6 @@ public/pdfjs
 *.local
 test-results
 *.zip
+textbook-json/
+*课本包*
+__pycache__/

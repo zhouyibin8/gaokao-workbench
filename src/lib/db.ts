@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { TbBook, TbPage, TbTerm } from './textbook';
 import type { DictCacheRow, Essay, EssayPrompt, Mistake, StoredImage, VocabEntry } from './types';
 
 export interface KV { key: string; value: unknown }
@@ -32,6 +33,9 @@ class WorkbenchDB extends Dexie {
   dict!: Table<DictCacheRow, string>;
   essayPrompts!: Table<EssayPrompt, string>;
   essays!: Table<Essay, string>;
+  tbBooks!: Table<TbBook, string>;
+  tbPages!: Table<TbPage, [string, number]>;
+  tbTerms!: Table<TbTerm, string>;
   constructor() {
     super('gaokao-workbench');
     this.version(1).stores({
@@ -49,6 +53,12 @@ class WorkbenchDB extends Dexie {
       dict: 'key',
       essayPrompts: 'id, subject, createdAt',
       essays: 'id, promptId, subject, updatedAt',
+    });
+    // 课本包（只在本机）：书、页、英语倒排索引
+    this.version(4).stores({
+      tbBooks: 'id, subject',
+      tbPages: '[bookId+pdf], bookId',
+      tbTerms: 'term',
     });
   }
 }

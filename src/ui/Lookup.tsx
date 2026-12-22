@@ -7,6 +7,9 @@
  */
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { db } from '../lib/db';
+import { loadTbVocab, locLabel, pepLocs, tbInfo, type TbInfo, type TbVocab } from '../lib/tbvocab';
+import { bookLabel, pageLabel, textbookExamples, type Example } from '../lib/textbook';
+import TbPageSheet from './TbPageSheet';
 import { addToVocab, FORM_LABELS, lookup, normWord, speak, type LookupResult } from '../lib/dict';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
@@ -244,6 +247,7 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
                 </ul>
               </div>
             )}
+            <TextbookSection lemma={c.lemma} word={word} forms={[c.lemma, word, ...Object.values(c.forms)]} phrase={c.isPhrase} />
             {sentence && <blockquote className="dict-ctx">{highlight(sentence, word)}</blockquote>}
             <div className="row wrap" style={{ justifyContent: 'space-between' }}>
               <button
@@ -274,5 +278,67 @@ function highlight(sentence: string, word: string): ReactNode {
       <mark>{sentence.slice(i, i + word.length)}</mark>
       {sentence.slice(i + word.length)}
     </>
+  );
+}
+
+/** 课本：各版本单词表里的位置、课本词频、课本原句（导入了英语课本包时） */
+function TextbookSection({ lemma, word, forms, phrase }: { lemma: string; word: string; forms: string[]; phrase: boolean }) {
+  const [info, setInfo] = useState<{ t: TbVocab; i: TbInfo | null } | null>(null);
+  const [ex, setEx] = useState<Example[] | null>(null);
+  const [open, setOpen] = useState<Example | null>(null);
+  const formsKey = forms.join('|');
+  useEffect(() => {
+    let alive = true;
+    loadTbVocab()
+      .then(async (t) => alive && setInfo({ t, i: await tbInfo(lemma, word) }))
+      .catch(() => alive && setInfo(null));
+    textbookExamples(phrase ? [lemma] : forms, 3)
+      .then((x) => alive && setEx(x))
+      .catch(() => alive && setEx([]));
+    return () => {
+      alive = false;
+    };
+  }, [lemma, word, formsKey, phrase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const e = info?.i?.entry;
+  if (!info?.i && !ex?.length) return null;
+  return (
+    <div className="dict-sec tb-sec">
+      <span className="muted small">课本</span>
+      {info?.i && (
+        <p className="small" style={{ margin: '2px 0' }}>
+          {e ? (
+            <>
+              <b>{e.nv}</b>/{info.t.versions.length} 个版本的单词表有 ·{' '}
+              {pepLocs(info.t, e).length ? <>人教版 <b>{pepLocs(info.t, e).join('、')}</b></> : <span className="muted">不在人教版单词表</span>}
+            </>
+          ) : (
+            <span className="muted">不在高中各版本单词表（多是初中词）</span>
+          )}
+          {' · '}课本里出现：人教 {info.i.pep} 次 / 全部 {info.i.all} 次{info.i.rank ? `（第 ${info.i.rank} 位）` : ''}
+        </p>
+      )}
+      {e && e.locs.some((l) => l.v !== 0) && (
+        <details className="small">
+          <summary className="muted">其他版本</summary>
+          {e.locs
+            .filter((l) => l.v !== 0)
+            .map((l) => locLabel(info!.t, l))
+            .join(' · ')}
+        </details>
+      )}
+      {ex && ex.length > 0 && (
+        <ul className="plain tb-ex">
+          {ex.map((x, i) => (
+            <li key={i}>
+              {highlight(x.sentence, forms.find((f) => x.sentence.toLowerCase().includes(f.toLowerCase())) || word)}{' '}
+              <button className="linkish small no-lookup" onClick={() => setOpen(x)}>
+                {bookLabel(x.book)} {pageLabel(x.page)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && <TbPageSheet bookId={open.book.id} pdf={open.page.pdf} terms={forms.map((f) => f.toLowerCase())} onClose={() => setOpen(null)} />}
+    </div>
   );
 }

@@ -33,3 +33,10 @@ Phase 2 新增：
 | vocab-topic.ts | fast | 单词本按固定话题表归类 |
 | essay-grade.ts | writing | 作文逐句批注 + 评分（维度和档次读 `data/essay-rubrics.json`；字数和扣分由前端算） |
 | vision-essay.ts | vision | （Phase 0 已有）手写作文原样转写，看不清写 【?】 |
+
+课本知识库：
+
+| 文件 | 改动 |
+|---|---|
+| bio-rules.ts v3 | 新增 `BIO_RULES_LOCAL`：导入了课本包时，题目后面附【课本摘录】（本机检索，每段前面写好【必修1 第52页】），要求照抄册和页作出处，摘录没覆盖到的标【课本未涉及】；不联网 |
+| diagnose.ts v5 / core.ts v2 | 生物有课本摘录时用 `BIO_RULES_LOCAL`，否则还是联网搜索 |

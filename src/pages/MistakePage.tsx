@@ -177,9 +177,9 @@ function DiagnosisCard({ m }: { m: Mistake }) {
     return (
       <Card title="② AI 诊断">
         {entry.error && <p className="err">录题时的诊断没成功：{entry.error}</p>}
-        <p className="muted small">{bio ? '生物题会先联网搜索人教版课本原文，再诊断；结论要你对照课本核对。' : 'AI 会独立判断你错在哪一步、错因是什么。'}</p>
+        <p className="muted small">{bio ? '生物题会先查人教版课本原文（导入了课本包就查本机课本，否则联网搜索），再诊断；结论要你对照课本核对。' : 'AI 会独立判断你错在哪一步、错因是什么。'}</p>
         <button className="primary" disabled={busy} onClick={run}>
-          {busy ? (progress ? `诊断中…（已收到 ${progress} 字）` : bio ? '联网搜索课本中…' : '诊断中…') : '开始诊断'}
+          {busy ? (progress ? `诊断中…（已收到 ${progress} 字）` : bio ? '查课本中…' : '诊断中…') : '开始诊断'}
         </button>
         {err && <p className="err">{err}</p>}
       </Card>

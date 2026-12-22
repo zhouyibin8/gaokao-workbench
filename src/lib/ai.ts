@@ -12,6 +12,7 @@ import { tidyMarkdown } from './mathtext';
 import { CURRICULA, isReleased, pathOf } from './curriculum';
 import { leafTypes, typeLabel } from './qtypes';
 import type { Mistake, Variant, WebSource } from './types';
+import { bioExcerpts, type Excerpts } from './textbook';
 import * as PS from '../prompts/vision-stem';
 import * as PH from '../prompts/vision-handwriting';
 import * as PA from '../prompts/vision-answer';
@@ -145,6 +146,18 @@ function causeListText(subject: Mistake['subject']): string {
     .join('；');
 }
 
+/** 生物：本机有课本包就检索课本摘录（代替联网搜索）；检索用题干 + 选项 + 答案 */
+async function bioContext(m: Mistake): Promise<Excerpts | null> {
+  if (m.subject !== '生物') return null;
+  try {
+    return await bioExcerpts(`${stemText(m)}\n${answerKeyText(m)}`);
+  } catch {
+    return null;
+  }
+}
+const withExcerpts = (text: string, ex: Excerpts | null) => (ex ? `${text}\n【课本摘录】\n${ex.text}` : text);
+const mergeSrc = (ex: Excerpts | null, web: WebSource[]) => (ex ? [...ex.sources, ...web] : web);
+
 function diagnoseText(m: Mistake): string {
   return [
     `【题目】\n${stemText(m)}`,
@@ -155,8 +168,8 @@ function diagnoseText(m: Mistake): string {
   ].join('\n');
 }
 
-async function diagnoseParts(m: Mistake, images: Blob[]): Promise<string | ContentPart[]> {
-  const text = diagnoseText(m);
+async function diagnoseParts(m: Mistake, images: Blob[], ex: Excerpts | null = null): Promise<string | ContentPart[]> {
+  const text = withExcerpts(diagnoseText(m), ex);
   if (!images.length) return text;
   const parts: ContentPart[] = [];
   for (const f of images) parts.push(await img(f));
@@ -171,19 +184,20 @@ export async function diagnose(
   opts: { signal?: AbortSignal; onProgress?: (n: number) => void } = {},
 ): Promise<{ out: DiagnosisOut; sources: WebSource[] }> {
   const bio = m.subject === '生物';
+  const ex = await bioContext(m);
   const { value, sources } = await callJSON(
     {
       role: 'reasoning',
-      purpose: bio ? '诊断（联网）' : '诊断',
-      system: PD.system(m.subject, causeListText(m.subject)),
-      user: await diagnoseParts(m, images),
-      webSearch: bio,
+      purpose: ex ? '诊断（课本）' : bio ? '诊断（联网）' : '诊断',
+      system: PD.system(m.subject, causeListText(m.subject), undefined, !!ex),
+      user: await diagnoseParts(m, images, ex),
+      webSearch: bio && !ex,
       timeoutMs: 180000,
       ...opts,
     },
     vDiagnosis,
   );
-  return { out: value, sources };
+  return { out: value, sources: mergeSrc(ex, sources) };
 }
 
 /** 录题时诊断：看做题痕迹，同时预选结果、错因、题型、课次、难度 */
@@ -194,13 +208,14 @@ export async function diagnoseAtEntry(
 ): Promise<{ out: EntryDiagnosisOut; sources: WebSource[]; nodeIds: string[]; questionTypeId?: string }> {
   const bio = m.subject === '生物';
   const c = tagCandidates(m.subject);
+  const ex = await bioContext(m);
   const { value, sources } = await callJSON(
     {
       role: 'reasoning',
-      purpose: bio ? '录题·诊断（联网）' : '录题·诊断',
-      system: PD.system(m.subject, causeListText(m.subject), { nodeLines: c.nodeLines, typeLines: c.typeLines }),
-      user: await diagnoseParts(m, images),
-      webSearch: bio,
+      purpose: ex ? '录题·诊断（课本）' : bio ? '录题·诊断（联网）' : '录题·诊断',
+      system: PD.system(m.subject, causeListText(m.subject), { nodeLines: c.nodeLines, typeLines: c.typeLines }, !!ex),
+      user: await diagnoseParts(m, images, ex),
+      webSearch: bio && !ex,
       timeoutMs: 180000,
       ...opts,
     },
@@ -208,7 +223,7 @@ export async function diagnoseAtEntry(
   );
   return {
     out: value,
-    sources,
+    sources: mergeSrc(ex, sources),
     nodeIds: value.tag.nodes.map((i) => c.nodes[i].id),
     questionTypeId: value.tag.type !== null ? c.types[value.tag.type].id : undefined,
   };
@@ -217,11 +232,12 @@ export async function diagnoseAtEntry(
 export async function redraftCore(m: Mistake, signal?: AbortSignal): Promise<{ text: string; sources: WebSource[] }> {
   const user = [`【题目】\n${stemText(m)}`, `【答案】\n${answerKeyText(m)}`, m.diagnosis ? `【解析】\n${m.diagnosis.fullSolution}` : ''].join('\n');
   const bio = m.subject === '生物';
+  const ex = await bioContext(m);
   const { value, sources } = await callJSON(
-    { role: 'fast', purpose: bio ? '核心一句话（联网）' : '核心一句话', system: PC.system(m.subject), user, webSearch: bio, timeoutMs: 120000, signal },
+    { role: 'fast', purpose: ex ? '核心一句话（课本）' : bio ? '核心一句话（联网）' : '核心一句话', system: PC.system(m.subject, !!ex), user: withExcerpts(user, ex), webSearch: bio && !ex, timeoutMs: 120000, signal },
     vCore,
   );
-  return { text: value, sources };
+  return { text: value, sources: mergeSrc(ex, sources) };
 }
 
 /**

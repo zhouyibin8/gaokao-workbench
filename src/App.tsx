@@ -14,6 +14,8 @@ const VocabReviewPage = lazy(() => import('./pages/VocabReviewPage'));
 const EssaysPage = lazy(() => import('./pages/EssaysPage'));
 const EssayPromptPage = lazy(() => import('./pages/EssayPromptPage'));
 const EssayPage = lazy(() => import('./pages/EssayPage'));
+const TextbookPage = lazy(() => import('./pages/TextbookPage'));
+const TbVocabPage = lazy(() => import('./pages/TbVocabPage'));
 const CurriculumPage = lazy(() => import('./phase0/CurriculumPage'));
 const DeployPage = lazy(() => import('./phase0/DeployPage'));
 const ConnPage = lazy(() => import('./phase0/ConnPage'));
@@ -29,6 +31,8 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'knowledge', label: '知识库', el: (go) => <KnowledgePage go={go} /> },
   { id: 'vocab', label: '单词本', el: (go) => <VocabPage go={go} /> },
   { id: 'essays', label: '作文', el: (go) => <EssaysPage go={go} /> },
+  { id: 'textbook', label: '课本', el: () => <TextbookPage /> },
+  { id: 'tbvocab', label: '课本词表', el: () => <TbVocabPage /> },
   { id: 'curriculum', label: '课程目录', el: () => <CurriculumPage /> },
   { id: 'settings', label: '设置', el: () => <SettingsPage /> },
   { id: 'data', label: '用量与备份', el: () => <DataPage /> },

@@ -1,20 +1,20 @@
 /**
  * @prompt diagnose
- * @version 4  （v2：录题时就可以诊断，预选结果、题型、课次、难度；v3：solution 排版规则 LAYOUT；v4：录题时识别学生选的选项）
+ * @version 5  （v5：生物可用本地课本摘录；v2：录题时就可以诊断，预选结果、题型、课次、难度；v3：solution 排版规则 LAYOUT；v4：录题时识别学生选的选项）
  * @role reasoning
  * 错题诊断 + 核心一句话。SPEC 4.3、第 11 节。生物追加 BIO_RULES 并开联网搜索。
  */
 import { BRIEF, JSON_ONLY, LAYOUT } from './common';
-import { BIO_RULES } from './bio-rules';
+import { BIO_RULES, BIO_RULES_LOCAL } from './bio-rules';
 import { TAG_RULES, lists } from './tag';
-export const VERSION = 4;
+export const VERSION = 5;
 
 export interface TagLists {
   nodeLines: string;
   typeLines: string;
 }
 
-export function system(subject: string, causeList: string, tag?: TagLists): string {
+export function system(subject: string, causeList: string, tag?: TagLists, localTextbook = false): string {
   const extra = tag
     ? `7. 再标注：${TAG_RULES}
 8. outcome：根据照片上的做题痕迹判断结果：做错 / 不会做（基本没写）/ 蒙对（选对但过程不对或没过程）/ 好题（做对了、值得收藏）。
@@ -33,6 +33,6 @@ export function system(subject: string, causeList: string, tag?: TagLists): stri
 5. solution：简洁完整的解析，公式 $LaTeX$，化学式 $\\ce{...}$。${LAYOUT}
 6. core：这道题最核心的一句话（≤40 字），以后复习和出变式题只看这句；写成可直接记住的结论或方法，不写题目细节。
 ${extra}错因表：${causeList}
-${subject === '生物' ? BIO_RULES + '\ncore 也要带出处。\n' : ''}${JSON_ONLY}
+${subject === '生物' ? (localTextbook ? BIO_RULES_LOCAL : BIO_RULES) + '\ncore 也要带出处。\n' : ''}${JSON_ONLY}
 ${shape}${tag ? '\n' + lists(tag.nodeLines, tag.typeLines) : ''}`;
 }
