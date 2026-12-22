@@ -193,3 +193,21 @@ describe('英语专项', () => {
     expect(rareSenseOf({ level: '选必', contexts: [], tags: ['熟词生义'] } as never)).not.toBeNull();
   });
 });
+
+import { nextFade, solutionSteps } from '../src/lib/srs';
+describe('逆向消退', () => {
+  const diag = { fullSolution: '设 x\n\n列方程\n解得 x=2\n所以答案 2' } as never;
+  const r = (kind: string, correct: boolean) => ({ kind, correct, at: 0 });
+  it('解析拆步骤；原题连错两次开始，补全对了多写一步，写满结束，错了少写一步', () => {
+    expect(solutionSteps('a\n\n b \n')).toEqual(['a', 'b']);
+    expect(nextFade({ diagnosis: diag, reviews: [r('原题', false)] } as never, '原题', false)).toBeUndefined();
+    expect(nextFade({ diagnosis: diag, reviews: [r('原题', false), r('原题', false)] } as never, '原题', false)).toBe(1);
+    expect(nextFade({ diagnosis: diag, fade: 1, reviews: [] } as never, '补全', true)).toBe(2);
+    expect(nextFade({ diagnosis: diag, fade: 3, reviews: [] } as never, '补全', true)).toBeUndefined();
+    expect(nextFade({ diagnosis: diag, fade: 2, reviews: [] } as never, '补全', false)).toBe(1);
+    expect(nextFade({ diagnosis: { fullSolution: 'a\nb' }, reviews: [r('原题', false), r('原题', false)] } as never, '原题', false)).toBeUndefined();
+  });
+  it('有 fade 时复习类型是补全', () => {
+    expect(reviewKindFor({ status: '巩固中', variants: [], variantSkipped: false, fade: 1 } as never, '解题')).toBe('补全');
+  });
+});

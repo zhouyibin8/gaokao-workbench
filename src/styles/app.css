@@ -709,3 +709,12 @@ input.pick { width: 24px; height: 24px; min-height: 0; flex: none; }
 
 .badge.rare-sense { background: var(--warn-bg); color: var(--warn); }
 .dict-senses li.on { background: var(--warn-bg); border-radius: 6px; font-weight: 600; }
+
+.fade-given { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; margin: 10px 0; background: var(--panel); }
+.fade-given .md { opacity: .85; }
+
+.spot-canvas { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: crosshair; margin: 8px 0; background: #fff; }
+.spot-ans { background: var(--warn-bg); border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+.spot-wrap { margin: 10px 0; }
+.spot-wrap > summary { cursor: pointer; font-weight: 600; }
+details.card.spot-wrap { padding: 12px 16px; }

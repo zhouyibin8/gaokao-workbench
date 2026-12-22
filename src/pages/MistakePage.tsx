@@ -17,6 +17,7 @@ import QuestionView, { FigMd } from '../ui/QuestionView';
 import MistakeNoteCard from '../ui/MistakeNote';
 import ReviewFocusEditor from '../ui/ReviewFocus';
 import { ChineseCard } from '../ui/ChineseExtras';
+import SpotError, { canSpot } from '../ui/SpotError';
 import { GramCardsCard, ReadingCard } from '../ui/EnglishExtras';
 import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCard } from '../ui/SolveExtras';
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
@@ -481,6 +482,12 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       )}
 
       {reflected && <DiagnosisCard m={m} />}
+      {reflected && track === '解题' && canSpot(m) && m.reviews.length > 0 && (
+        <details className="card spot-wrap">
+          <summary>🔍 错解找茬：在我当时的错解上圈出错的那一步</summary>
+          <SpotError m={m} />
+        </details>
+      )}
 
       {reflected && (
         <Card title="③ 核心一句话">

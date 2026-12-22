@@ -7,6 +7,7 @@
  * 队列交错排序（相邻两题尽量不同科、不同知识点）。离线也能复习（变式题第一次生成、AI 判卷需要联网）。
  */
 import { SketchImg } from '../ui/Sketch';
+import SpotError, { canSpot } from '../ui/SpotError';
 import type { BioChainOut } from '../lib/schema';
 import { ExperimentView, isOrganic, ORGANIC_FOCUS } from '../ui/SolveExtras';
 import { ReadingView } from '../ui/EnglishExtras';
@@ -23,7 +24,7 @@ import { focusPart, markFocus } from '../ui/ReviewFocus';
 import { explainError } from '../lib/llm';
 import { findPeer, patchMistake, putImage, useImageURL } from '../lib/mistakes';
 import { inDailyReview, intervalsFor, loadSettings, useSettings } from '../lib/settings';
-import { applyReview, dueQueue, reviewKindFor, trackOf, variantPlanOf, type Track } from '../lib/srs';
+import { applyReview, dueQueue, nextFade, reviewKindFor, solutionSteps, trackOf, variantPlanOf, type Track } from '../lib/srs';
 import type { Mistake, Review, ReviewKind, SelfRating, Variant } from '../lib/types';
 import QuestionView, { FigMd, LETTERS, Options } from '../ui/QuestionView';
 import { AnswerKey } from './MistakePage';
@@ -42,7 +43,9 @@ async function record(m: Mistake, kind: ReviewKind, r: Omit<Review, 'at' | 'kind
   const track = trackOf(m);
   const next = await patchMistake(m.id, (x) => {
     const st = applyReview({ status: x.status, srs: x.srs }, kind, { correct: r.correct, rating: r.selfRating }, at, intervalsFor(s, track), track, { delayVerify: variantPlanOf(x) !== 'ai' });
-    return { ...x, ...st, reviews: [...x.reviews, { at, kind, track, ...r }] };
+    const reviews = [...x.reviews, { at, kind, track, ...r }];
+    const fade = track === '解题' ? nextFade({ ...x, reviews }, kind, r.correct && r.selfRating !== '不会') : x.fade;
+    return { ...x, ...st, reviews, fade };
   });
   if (next?.status === '待变式验证' && track === '解题') prefetchVariant(next);
   return next;
@@ -162,6 +165,11 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   /** 思路抽测：只写破题思路，不算完 */
   const idea = kind === '思路';
   /** 有机题：键线式 / 结构简式直接画在草稿板上 */
+  /** 逆向消退：前面的步骤给出，只写最后 fadeK 步 */
+  const fadeK = kind === '补全' ? m.fade || 1 : 0;
+  const steps = fadeK ? solutionSteps(m.diagnosis?.fullSolution) : [];
+  const given = steps.slice(0, Math.max(0, steps.length - fadeK));
+  const fadeFocus = fadeK ? `前面的步骤已经给出，学生只需写最后 ${fadeK} 步（从「${steps[given.length]?.slice(0, 30) || ''}」开始）：只判这几步` : '';
   /** 英语语法填空卡：打字填空，自动判 */
   const gram = !!m.microOf && m.subject === '英语';
   const gramKey = gram ? (m.answerKey.markdown || '').split('\n')[0].trim() : '';
@@ -218,6 +226,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
       seconds: Math.round((Date.now() - t0.current) / 1000),
       workImage: work?.id,
       peerId: kind === '同类题' ? peer?.id : undefined,
+      faded: fadeK || undefined,
       recall: recall.trim() || undefined,
       aiCheck: ai || undefined,
     });
@@ -238,7 +247,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
 
   const title = (
     <>
-      {kind === '思路' ? '⚡ 思路抽测' : kind === '变式' ? '变式题' : kind === '同类题' ? '同知识点的另一道题' : kind === '抽查' ? '长间隔抽查' : m.status === '待变式验证' ? '隔 14 天独立重做原题' : '原题重做'} <Badge tone="info">{track}</Badge>{' '}
+      {kind === '思路' ? '⚡ 思路抽测' : kind === '补全' ? `🧩 补全最后 ${fadeK} 步` : kind === '变式' ? '变式题' : kind === '同类题' ? '同知识点的另一道题' : kind === '抽查' ? '长间隔抽查' : m.status === '待变式验证' ? '隔 14 天独立重做原题' : '原题重做'} <Badge tone="info">{track}</Badge>{' '}
       {isVariant && <Badge tone="info">AI 生成 · 答案已换路径校验</Badge>}
       {kind === '同类题' && peer && <Badge tone="info">错题库 · {peer.source.kind} {peer.source.date}</Badge>}
     </>
@@ -295,10 +304,21 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
       </div>
 
       {phase === 'redo' && idea && <IdeaTimer t0={t0.current} />}
+      {phase === 'redo' && fadeK > 0 && (
+        <div className="fade-given">
+          <p className="small">
+            <b>逆向补全</b>：这题连着错了两次，先不用从头做。下面是前 {given.length} 步，<b>接着写最后 {fadeK} 步</b>。做对一次就多写一步，直到能独立做完整题。
+          </p>
+          <FigMd text={given.join('\n')} figures={m.images.figures} />
+          <p className="small muted">↓ 接下来 {fadeK} 步你来写</p>
+        </div>
+      )}
       {phase === 'redo' && (
         <div className="redo-work">
           <p className="muted small">
-            {organic && !idea
+            {fadeK
+              ? `在草稿板上接着写最后 ${fadeK} 步（前面的步骤不用抄）。`
+              : organic && !idea
               ? '有机题直接在草稿板上画键线式或结构简式作答（不用打字），写完点「做完了」，看答案时可以让 AI 按图判。'
               : idea
               ? '不用算完：在草稿板上写第一步做什么、关键怎么转化（几何条件怎么翻译、设什么、构造什么），30 秒左右。写不出就点「做完了」直接看。'
@@ -432,8 +452,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
           ) : (
             <>
               <AnswerKey m={base} />
-              {(base.answerKey.status === '稍后补' || phase === 'relearn') && base.diagnosis && (
-                <details open={phase === 'relearn'}>
+              {(base.answerKey.status === '稍后补' || phase === 'relearn' || fadeK > 0) && base.diagnosis && (
+                <details open={phase === 'relearn' || fadeK > 0}>
                   <summary>{base.answerKey.status === '稍后补' ? 'AI 解析（未核对）' : '完整解析'}</summary>
                   <FigMd text={base.diagnosis.fullSolution} figures={base.images.figures} />
                 </details>
@@ -489,7 +509,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
                   onClick={async () => {
                     setAiBusy('AI 判卷中…');
                     try {
-                      setAi(await checkRedo(m, work.blob, isVariant ? variant! : undefined, undefined, idea ? IDEA_FOCUS : organic ? [focus, ORGANIC_FOCUS].filter(Boolean).join('；') : focus));
+                      setAi(await checkRedo(m, work.blob, isVariant ? variant! : undefined, undefined, idea ? IDEA_FOCUS : fadeK ? fadeFocus : organic ? [focus, ORGANIC_FOCUS].filter(Boolean).join('；') : focus));
                     } catch (e) {
                       setAi({ correct: false, comment: `判卷失败：${explainError(e)}（自己判断就好）` });
                     } finally {
@@ -606,6 +626,12 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             <p className="warnbox small">
               <b>高把握错误</b>：你很有把握却做错了——这种错误看懂以后最容易改掉，值得多看一眼。
             </p>
+          )}
+          {!isVariant && kind !== '同类题' && canSpot(m) && (
+            <details className="spot-wrap">
+              <summary>🔍 先找茬：在我当时的错解上圈出错的那一步</summary>
+              <SpotError m={m} />
+            </details>
           )}
           <p className="small">
             <b>当场重学</b>：看懂上面的答案和解析后，<b>合上</b>，在心里或纸上把核心一句话复述一遍。这道题会从第一档重新开始（{intervalsFor(s!, track)[0]} 天后再来）。

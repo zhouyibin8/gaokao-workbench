@@ -37,6 +37,34 @@ export function ideaDrillOn(m: Partial<Pick<Mistake, 'ideaDrill' | 'subject' | '
   return (m.subject === '数学' || m.subject === '物理') && !m.stem?.options?.length && (m.difficulty || 0) >= 4;
 }
 
+/** 解析拆成步骤（一行一步，去掉空行）。逆向消退用 */
+export function solutionSteps(text: string | undefined): string[] {
+  return (text || '')
+    .split(/\n+/)
+    .map((x) => x.trim())
+    .filter((x) => x && !/^#+\s*$/.test(x));
+}
+/** 至少 3 步的解析才做逆向消退（太短的直接整题重做） */
+export const FADE_MIN_STEPS = 3;
+
+/** 复习之后更新逆向消退：原题连续错两次 → 开始（只写最后 1 步）；补全对了多写一步，写满就结束；补全错了少写一步 */
+export function nextFade(m: Pick<Mistake, 'fade' | 'reviews' | 'diagnosis'>, kind: ReviewKind, correct: boolean): number | undefined {
+  const n = solutionSteps(m.diagnosis?.fullSolution).length;
+  if (n < FADE_MIN_STEPS) return undefined;
+  if (kind === '补全') {
+    const f = m.fade || 1;
+    if (!correct) return Math.max(1, f - 1);
+    return f + 1 >= n ? undefined : f + 1;
+  }
+  if (kind === '原题' && !correct) {
+    const last = m.reviews[m.reviews.length - 1];
+    // m.reviews 已经包含这一次
+    const prev = m.reviews[m.reviews.length - 2];
+    if (last && !last.correct && prev && !prev.correct && (prev.kind === '原题' || prev.kind === '补全')) return 1;
+  }
+  return m.fade;
+}
+
 export const VARIANT_PLAN_LABEL: Record<VariantPlan, string> = { ai: 'AI 出变式题', peer: '同知识点的另一道题', delay: '隔 14 天独立重做原题' };
 export type Track = '解题' | '背诵';
 export const TRACKS: Track[] = ['解题', '背诵'];
@@ -97,7 +125,7 @@ export function afterReflection(at: number, intervals: number[]): SrsState {
 }
 
 /** 这次复习应该做什么 */
-export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantSkipped'> & Partial<Pick<Mistake, 'variantPlan' | 'stem' | 'images' | 'ideaDrill' | 'subject' | 'difficulty' | 'reviews' | 'srs'>>, track: Track = '解题'): ReviewKind {
+export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantSkipped'> & Partial<Pick<Mistake, 'variantPlan' | 'stem' | 'images' | 'ideaDrill' | 'subject' | 'difficulty' | 'reviews' | 'srs' | 'fade'>>, track: Track = '解题'): ReviewKind {
   if (m.status === '待变式验证') {
     if (track === '背诵') return '原题';
     const plan = m.stem ? variantPlanOf(m as Pick<Mistake, 'variantPlan' | 'stem' | 'images'>) : (m.variantPlan ?? 'ai');
@@ -105,6 +133,8 @@ export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantS
     return plan === 'ai' && !m.variantSkipped ? '变式' : '原题';
   }
   if (m.status === '已掌握') return '抽查';
+  // 逆向消退：连续错两次以后，先补全最后几步
+  if (track === '解题' && m.status === '巩固中' && m.fade) return '补全';
   // 思路快刷：巩固中、做对过至少一次后，和完整重做交替（上一次是完整重做 → 这次只写思路）
   if (track === '解题' && m.status === '巩固中' && (m.srs?.step || 0) > 0 && ideaDrillOn(m)) {
     const last = m.reviews?.[m.reviews.length - 1];
@@ -126,8 +156,8 @@ export function applyReview(cur: SrsState, kind: ReviewKind, outcome: boolean | 
     return { status: '巩固中', srs: { step: 0, nextReviewAt: dayStart(at, interval(intervals, 0)), consecutiveCorrect: 0 } };
   }
   const unsure = o.rating === '半会';
-  if (kind === '思路') {
-    // 思路对了：升一档（间隔照常拉长），但不算「连续做对」——进最后一关还得靠完整重做
+  if (kind === '思路' || kind === '补全') {
+    // 思路对了 / 补全对了：升一档（间隔照常拉长），但不算「连续做对」——进最后一关还得靠完整重做
     if (unsure) return { status: cur.status, srs: { ...cur.srs, nextReviewAt: dayStart(at, interval(intervals, cur.srs.step)) } };
     const step = cur.srs.step + 1;
     return { status: cur.status, srs: { ...cur.srs, step, nextReviewAt: dayStart(at, interval(intervals, step)) } };

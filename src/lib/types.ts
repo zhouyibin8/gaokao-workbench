@@ -12,7 +12,7 @@ export type SourceKind = '网课' | '作业' | '周测' | '月考' | '联考' | 
 export const SOURCE_KINDS: SourceKind[] = ['网课', '作业', '周测', '月考', '联考', '模考', '真题'];
 export type Outcome = '做错' | '不会做' | '蒙对' | '好题';
 export const OUTCOMES: Outcome[] = ['做错', '不会做', '蒙对', '好题'];
-export type ReviewKind = '知识检验' | '原题' | '变式' | '同类题' | '抽查' | '思路';
+export type ReviewKind = '知识检验' | '原题' | '变式' | '同类题' | '抽查' | '思路' | '补全';
 export type SelfRating = '会' | '半会' | '不会';
 export type VariantPlan = 'ai' | 'peer' | 'delay';
 export type McqKind = '错选' | '漏选';
@@ -137,6 +137,8 @@ export interface Review {
   peerId?: string;
   /** 看答案前回忆的核心一句话 */
   recall?: string;
+  /** 逆向消退：这次自己写了最后几步 */
+  faded?: number;
   /** AI 判卷的意见 */
   aiCheck?: { correct: boolean; comment: string };
 }
@@ -205,6 +207,8 @@ export interface Mistake {
   microOf?: string;
   /** 实验题要点（物理、化学实验题） */
   experiment?: ExperimentNote;
+  /** 逆向消退：连续做错两次后，给出解析前面的步骤，只写最后 fade 步；做对一次多写一步，写满整题后恢复完整重做 */
+  fade?: number;
   /** 一题多解：常规通法 vs 考场快解（数学、物理） */
   altSolution?: AltSolution;
   /** 复习聚焦：复习时只做这一部分（如「只重做第(3)问」「只列第一步方程」） */
