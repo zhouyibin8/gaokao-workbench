@@ -334,4 +334,5 @@ SPEC 写的是「数据只在本机和 API 平台，不经过任何第三方服�
   - 防误触：只有 `pointerType` 为 pen（和电脑上的 mouse）出笔迹；Pencil 悬停（buttons=0）不算；笔落下期间所有手指触摸作废，接触面大的（手掌）直接忽略；手指只认两指 / 三指轻点（撤销 / 重做，同 GoodNotes 手势）。
   - 笔迹用 perfect-freehand（MIT，2KB）：压力 → 粗细，起笔收笔收尖，平滑；`getCoalescedEvents` 收全 Pencil 高频采样点；已完成笔迹一张画布、正在写的一笔另一张画布，写的时候只重画一笔。草稿板、圈画层也换成同一套（`lib/ink.ts`）。
   - 坐标存页面坐标（含滚动），完成后滚动重画，草稿跟着原题走；换路由清掉，不保存（草稿是一次性的，要留就用复习里的草稿板交作答）。
+  - 真机反馈修正：① 写完字往下挪——iPad Safari 的 100vh 比可见区域高，画布按 100vh 显示、按 innerHeight 画，竖着被拉伸；改成画布 CSS 尺寸按像素写死（e2e18 注入 100vh+90px 复现：600 → 671）。② Pencil 点不了工具条——草稿时拦了 touchmove，Pencil 点按常带一点移动，Safari 不发 click；工具条按钮改成 pointerup 生效（键盘触发的 click 照常）。③ 按钮挪到右上角，桌面布局 `.main` 顶部多留 44px，不挡标题行按钮。
 

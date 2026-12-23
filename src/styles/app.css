@@ -1010,10 +1010,10 @@ em.qual { font-style: normal; font-weight: 600; color: #9a4a00; text-decoration:
 .vwork { display: flex; flex-direction: column; gap: 10px; border-top: 1px dashed var(--line); padding-top: 10px; }
 .vfile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
 /* 草稿纸：盖在整个页面上的透明纸，只认 Apple Pencil */
-.draft-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 80; pointer-events: none; }
+.draft-canvas { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; }
 .draft-canvas.on { z-index: 150; }
 .draft-layer { position: fixed; inset: 0; z-index: 151; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: crosshair; background: rgba(255, 252, 240, 0.06); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--brand) 45%, transparent); }
-.draft-live { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.draft-live { position: absolute; left: 0; top: 0; pointer-events: none; }
 body.drafting { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 .draft-bar { position: fixed; z-index: 160; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: rgba(255, 255, 255, 0.96); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16); touch-action: manipulation; max-width: calc(100vw - 16px); overflow-x: auto; }
 .draft-bar button { min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px; font-size: 18px; border: 1px solid transparent; background: none; }
@@ -1022,8 +1022,10 @@ body.drafting { -webkit-user-select: none; user-select: none; -webkit-touch-call
 .draft-bar .draft-color span { display: inline-block; width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0,0,0,.15); }
 .draft-bar .draft-size span { display: inline-block; border-radius: 50%; background: #333; }
 .draft-sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--line); }
-.draft-fab-wrap { position: fixed; z-index: 95; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; }
-.draft-fab { min-height: 48px; padding: 0 16px; border-radius: 24px; font-size: 16px; background: rgba(255, 255, 255, 0.95); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); }
+.draft-fab-wrap { position: fixed; z-index: 95; right: calc(14px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); display: flex; gap: 8px; align-items: center; }
+/* 右上角留出「✏️ 草稿」的位置，不挡页面标题行右边的按钮 */
+@media (min-width: 761px) { .main { padding-top: calc(64px + env(safe-area-inset-top)); } }
+.draft-fab { min-height: 44px; padding: 0 16px; border-radius: 24px; font-size: 16px; background: rgba(255, 255, 255, 0.95); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); }
 .draft-fab.draft-clear { font-size: 14px; min-height: 40px; }
 @media print { .draft-canvas, .draft-layer, .draft-bar, .draft-fab-wrap { display: none !important; } }
 .draft-bar button { flex: none; white-space: nowrap; }

@@ -33,6 +33,23 @@ const PREF = 'draftPen';
 
 type Tool = 'pen' | 'hl' | 'eraser';
 
+/**
+ * 工具条按钮：抬笔 / 抬手指就生效。草稿时页面拦掉了 touchmove，Pencil 点按钮常带一点点移动，Safari 就不发 click 了。
+ * 键盘回车 / 空格触发的 click（detail = 0）照常。
+ */
+function press(fn: () => void) {
+  return {
+    onPointerUp: (e: RPointerEvent<HTMLButtonElement>) => {
+      if (e.currentTarget.disabled) return;
+      e.preventDefault();
+      fn();
+    },
+    onClick: (e: { detail: number }) => {
+      if (e.detail === 0) fn();
+    },
+  };
+}
+
 export default function DraftPaper({ route }: { route: string }) {
   const [on, setOn] = useState(false);
   // 工具条在上面还是下面（挡住题目时换个位置），记住
@@ -70,6 +87,11 @@ export default function DraftPaper({ route }: { route: string }) {
     if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
       c.width = Math.round(W * dpr);
       c.height = Math.round(H * dpr);
+    }
+    // CSS 尺寸也按像素写死：iPad Safari 的 100vh 比可见区域高，画布会被竖着拉伸，写完的字看起来往下挪
+    if (c.style.width !== `${W}px` || c.style.height !== `${H}px`) {
+      c.style.width = `${W}px`;
+      c.style.height = `${H}px`;
     }
     const ctx = c.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -276,14 +298,14 @@ export default function DraftPaper({ route }: { route: string }) {
       )}
       {on ? (
         <div className={`draft-bar no-print ${atBottom ? 'bottom' : ''}`} role="toolbar" aria-label="草稿纸工具">
-          <button className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')} aria-pressed={tool === 'pen'} title="钢笔">
+          <button className={tool === 'pen' ? 'on' : ''} {...press(() => setTool('pen'))} aria-pressed={tool === 'pen'} title="钢笔">
             ✒️
           </button>
           {COLORS.map((c) => (
             <button
               key={c.c}
               className={`draft-color ${tool === 'pen' && pen.color === c.c ? 'on' : ''}`}
-              onClick={() => (setPen({ ...pen, color: c.c }), setTool('pen'))}
+              {...press(() => (setPen({ ...pen, color: c.c }), setTool('pen')))}
               aria-label={`${c.name}色`}
               title={`${c.name}色`}
             >
@@ -294,7 +316,7 @@ export default function DraftPaper({ route }: { route: string }) {
             <button
               key={z.s}
               className={`draft-size ${tool === 'pen' && pen.size === z.s ? 'on' : ''}`}
-              onClick={() => (setPen({ ...pen, size: z.s }), setTool('pen'))}
+              {...press(() => (setPen({ ...pen, size: z.s }), setTool('pen')))}
               aria-label={`${z.name}笔`}
               title={`${z.name}笔`}
             >
@@ -302,45 +324,45 @@ export default function DraftPaper({ route }: { route: string }) {
             </button>
           ))}
           <span className="draft-sep" />
-          <button className={tool === 'hl' ? 'on' : ''} onClick={() => setTool('hl')} aria-pressed={tool === 'hl'} title="荧光笔">
+          <button className={tool === 'hl' ? 'on' : ''} {...press(() => setTool('hl'))} aria-pressed={tool === 'hl'} title="荧光笔">
             🖍️
           </button>
-          <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} aria-pressed={tool === 'eraser'} title="橡皮（擦掉整笔）">
+          <button className={tool === 'eraser' ? 'on' : ''} {...press(() => setTool('eraser'))} aria-pressed={tool === 'eraser'} title="橡皮（擦掉整笔）">
             🧽
           </button>
           <span className="draft-sep" />
-          <button onClick={undo} disabled={!undoStack.current.length} title="撤销（两指点一下）" aria-label="撤销">
+          <button {...press(undo)} disabled={!undoStack.current.length} title="撤销（两指点一下）" aria-label="撤销">
             ↶
           </button>
-          <button onClick={redo} disabled={!redoStack.current.length} title="重做（三指点一下）" aria-label="重做">
+          <button {...press(redo)} disabled={!redoStack.current.length} title="重做（三指点一下）" aria-label="重做">
             ↷
           </button>
-          <button onClick={clear} disabled={!count} title="清空草稿">
+          <button {...press(clear)} disabled={!count} title="清空草稿">
             清空
           </button>
           <button
             className="draft-move"
-            onClick={() => {
+            {...press(() => {
               localStorage.setItem('draftBarBottom', atBottom ? '0' : '1');
               setAtBottom(!atBottom);
-            }}
+            })}
             title={atBottom ? '工具条放到上面' : '工具条放到下面'}
             aria-label="挪工具条"
           >
             ⇅
           </button>
-          <button className="primary" onClick={() => setOn(false)}>
+          <button className="primary" {...press(() => setOn(false))}>
             完成
           </button>
         </div>
       ) : (
         <div className="draft-fab-wrap no-print">
           {count > 0 && (
-            <button className="draft-fab draft-clear" onClick={() => setAll([])} title="清掉这一页的草稿">
+            <button className="draft-fab draft-clear" {...press(() => setAll([]))} title="清掉这一页的草稿">
               清掉草稿
             </button>
           )}
-          <button className="draft-fab" onClick={() => setOn(true)} title="在这一页上打草稿（只认 Apple Pencil）">
+          <button className="draft-fab" {...press(() => setOn(true))} title="在这一页上打草稿（只认 Apple Pencil）">
             ✏️ 草稿
           </button>
         </div>
