@@ -1,6 +1,7 @@
 /**
  * 📄 整页批改：拍一整页作业，AI 按题分开、判对错。
- * 做错、没写、拿不准的题排在前面，先自动出讲解（可以追问），看懂了再决定要不要加进错题本；做对的收在后面。
+ * 批完一题一题看（专注）：先看做错、没写、拿不准的题，每道先出讲解（可以追问），看懂了再决定要不要加进错题本；
+ * 选完自动到下一题。最后一页是总结：每道题怎么定的、做对的题（默认不加），在这里一次加入。
  */
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
@@ -168,6 +169,11 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
   const explAbort = useRef<AbortController | null>(null);
   const [working, setWorking] = useState<Set<string>>(new Set());
   const explaining = useRef(false);
+  /** 正在看哪道题（题目 id），'sum' 是最后的总结页；null = 自动（第一道还没决定的错题） */
+  const [pos, setPos] = useState<string | null>(null);
+  const curRef = useRef<string | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     loadSheet().then((x) => {
@@ -224,7 +230,9 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
     explaining.current = true;
     try {
       for (;;) {
-        const next = live.current?.items.filter(needsExplain).sort((a, b) => a.page - b.page).find((t) => !t.explain && !t.explainErr);
+        const todo = live.current?.items.filter((t) => needsExplain(t) && !t.explain && !t.explainErr).sort((a, b) => a.page - b.page) || [];
+        // 正在看的那道先讲
+        const next = todo.find((t) => t.id === curRef.current) || todo[0];
         if (!next || explAbort.current?.signal.aborted) break;
         await explainOne(next.id);
       }
@@ -295,7 +303,7 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
       key={it.id}
       it={it}
       working={working.has(it.id)}
-      onChange={(x) => update((dd) => ({ ...dd, items: dd.items.map((t) => (t.id === x.id ? x : t)) }))}
+      onChange={decide}
       onRecrop={async () => {
         const page = d && (await getImageBlob(d.pages[it.page].image));
         if (page) setRecrop({ it, page });
@@ -303,6 +311,36 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
       onExplain={(ask) => explainOne(it.id, ask)}
     />
   );
+  const order = [...wrongs, ...rights];
+  const auto = wrongs.find((x) => x.choice === '待定') || wrongs[0];
+  const curId = pos === 'sum' ? 'sum' : pos && order.some((x) => x.id === pos) ? pos : auto ? auto.id : 'sum';
+  curRef.current = curId;
+  const cur = order.find((x) => x.id === curId);
+  const goTo = (id: string) => {
+    setPos(id);
+    requestAnimationFrame(() => topRef.current?.scrollIntoView({ block: 'start' }));
+  };
+  /** 同一组（错的 / 对的）里前后一道；组的两头是总结页 */
+  const step = (dir: 1 | -1) => {
+    if (curId === 'sum') {
+      const last = dir === -1 ? wrongs[wrongs.length - 1] || rights[rights.length - 1] : wrongs[0] || rights[0];
+      if (last) goTo(last.id);
+      return;
+    }
+    const grp = cur && needsExplain(cur) ? wrongs : rights;
+    const i = grp.findIndex((x) => x.id === curId);
+    const nx = grp[i + dir];
+    goTo(nx ? nx.id : 'sum');
+  };
+  /** 错题定好了 → 下一道还没决定的错题，都定了就去总结 */
+  const decide = (x: SheetItem) => {
+    update((dd) => ({ ...dd, items: dd.items.map((t) => (t.id === x.id ? x : t)) }));
+    if (!needsExplain(x)) return;
+    const i = wrongs.findIndex((t) => t.id === x.id);
+    const nx = [...wrongs.slice(i + 1), ...wrongs.slice(0, i)].find((t) => t.choice === '待定' && t.id !== x.id);
+    setTimeout(() => goTo(nx ? nx.id : 'sum'), 280);
+  };
+  const label = (c: SheetChoice, right: boolean) => (right ? RIGHT_CHOICES : CHOICES).find((x) => x.v === c)?.label || '还没决定';
 
   return (
     <>
@@ -376,35 +414,120 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
             )}
             {items.length > 0 && (
               <p className="small muted">
-                做错、没写、AI 拿不准的 {wrongs.length} 道排在前面，每道都先出讲解，不懂可以接着问；看懂了再决定要不要加进错题本。做对的 {rights.length} 道收在最后。AI 判的对错只是参考（尤其是大题）。框得不准的点「重新框」。
+                先看错的，看完讲解选一下就自动到下一题（左右滑也能翻），最后在「总结」里加入。AI 判的对错只是参考。
               </p>
             )}
           </Card>
-          {wrongs.length > 0 && <h2 className="sheet-h">做错 / 没写 / 拿不准的 {wrongs.length} 道：先看讲解</h2>}
-          <div className="sheet-grid">
-            {wrongs.map((it) => card(it))}
-          </div>
-          {rights.length > 0 && (
-            <details className="sheet-rights">
-              <summary>
-                <b>做对的 {rights.length} 道</b> <span className="muted small">点开可以改、可以看讲解</span>
-              </summary>
-              <div className="sheet-grid">{rights.map((it) => card(it))}</div>
-            </details>
-          )}
           {items.length > 0 && (
-            <div className="sticky-actions">
-              <button className="primary" disabled={!!busy || !chosen.length} onClick={add}>
-                加入错题本 {chosen.length} 道
-              </button>
-              <span className="small muted">
-                {(['做错', '不会做', '蒙对', '好题'] as const)
-                  .filter((c) => count(c))
-                  .map((c) => `${c === '做错' ? '错题' : c} ${count(c)}`)
-                  .join(' · ') || '还没选要加的题'}
-                {undecided > 0 && <span className="warn-text"> · 还有 {undecided} 道没决定（不会加入）</span>}
-              </span>
+            <div className="sheet-stepper" ref={topRef}>
+              <div className="row wrap sheet-dots" role="tablist" aria-label="题目">
+                {wrongs.length > 0 && <span className="small muted">错的</span>}
+                {wrongs.map((it) => (
+                  <button
+                    key={it.id}
+                    role="tab"
+                    aria-selected={curId === it.id}
+                    aria-label={`第 ${it.no} 题${it.choice === '待定' ? '（还没决定）' : ''}`}
+                    className={`sheet-dot wrong ${curId === it.id ? 'cur' : ''} ${it.choice !== '待定' ? 'done' : ''}`}
+                    onClick={() => goTo(it.id)}
+                  >
+                    {it.no}
+                  </button>
+                ))}
+                {rights.length > 0 && <span className="small muted">对的</span>}
+                {rights.map((it) => (
+                  <button key={it.id} role="tab" aria-selected={curId === it.id} aria-label={`第 ${it.no} 题`} className={`sheet-dot right ${curId === it.id ? 'cur' : ''} ${willAdd(it) ? 'done' : ''}`} onClick={() => goTo(it.id)}>
+                    {it.no}
+                  </button>
+                ))}
+                <button role="tab" aria-selected={curId === 'sum'} className={`sheet-dot sum ${curId === 'sum' ? 'cur' : ''}`} onClick={() => goTo('sum')}>
+                  总结
+                </button>
+              </div>
+              <div className="small muted">
+                {cur ? (needsExplain(cur) ? `错的第 ${wrongs.indexOf(cur) + 1} / ${wrongs.length} 道` : `做对的第 ${rights.indexOf(cur) + 1} / ${rights.length} 道`) : '总结'}
+                {undecided > 0 ? ` · 还有 ${undecided} 道没决定` : wrongs.length ? ' · 错题都看完了' : ''}
+              </div>
             </div>
+          )}
+          {cur && (
+            <div
+              className="sheet-one"
+              onTouchStart={(e) => {
+                const t = e.touches[0];
+                swipe.current = e.touches.length === 1 && !(e.target as HTMLElement).closest('input, textarea, button, .katex-display') ? { x: t.clientX, y: t.clientY } : null;
+              }}
+              onTouchEnd={(e) => {
+                const s0 = swipe.current;
+                swipe.current = null;
+                if (!s0) return;
+                const t = e.changedTouches[0];
+                const dx = t.clientX - s0.x;
+                if (Math.abs(dx) > 90 && Math.abs(t.clientY - s0.y) < 50) step(dx < 0 ? 1 : -1);
+              }}
+            >
+              {card(cur)}
+              <div className="row sheet-nav">
+                <button onClick={() => step(-1)}>← 上一题</button>
+                <span style={{ flex: 1 }} />
+                <button className={cur.choice === '待定' ? '' : 'primary'} onClick={() => step(1)}>
+                  {(needsExplain(cur) ? wrongs : rights).indexOf(cur) === (needsExplain(cur) ? wrongs : rights).length - 1 ? '看总结 →' : '下一题 →'}
+                </button>
+              </div>
+            </div>
+          )}
+          {curId === 'sum' && items.length > 0 && (
+            <Card className="sheet-sum">
+              <h2 className="sheet-h">总结</h2>
+              {wrongs.length > 0 && (
+                <>
+                  <p className="small muted">做错 / 没写 / 拿不准的 {wrongs.length} 道（点一道回去看）</p>
+                  <ul className="plain sheet-sum-list">
+                    {wrongs.map((it) => (
+                      <li key={it.id} className={it.choice === '待定' ? 'todo' : ''}>
+                        <button className="linkish" onClick={() => goTo(it.id)}>
+                          第 {it.no} 题
+                        </button>{' '}
+                        <Badge tone={VERDICT_TONE[it.verdict]}>{it.verdict}</Badge> {it.choice === '待定' ? <span className="warn-text">还没决定（不会加入）</span> : label(it.choice, false)}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {rights.length > 0 && (
+                <>
+                  <p className="small muted">做对的 {rights.length} 道（默认不加；值得收藏的可以改成好题）</p>
+                  <ul className="plain sheet-sum-list">
+                    {rights.map((it) => (
+                      <li key={it.id}>
+                        <button className="linkish" onClick={() => goTo(it.id)}>
+                          第 {it.no} 题
+                        </button>{' '}
+                        <span className="seg sheet-mini" role="radiogroup" aria-label={`第 ${it.no} 题加入方式`}>
+                          {RIGHT_CHOICES.slice(0, 3).map((c) => (
+                            <button key={c.v} role="radio" aria-checked={it.choice === c.v} className={it.choice === c.v ? 'on' : ''} onClick={() => decide({ ...it, choice: c.v })}>
+                              {c.label}
+                            </button>
+                          ))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <div className="row wrap" style={{ marginTop: 12 }}>
+                <button className="primary" disabled={!!busy || !chosen.length} onClick={add}>
+                  加入错题本 {chosen.length} 道
+                </button>
+                <span className="small muted">
+                  {(['做错', '不会做', '蒙对', '好题'] as const)
+                    .filter((c) => count(c))
+                    .map((c) => `${c === '做错' ? '错题' : c} ${count(c)}`)
+                    .join(' · ') || '还没选要加的题'}
+                  {undecided > 0 && <span className="warn-text"> · 还有 {undecided} 道没决定（不会加入）</span>}
+                </span>
+              </div>
+            </Card>
           )}
         </>
       )}
