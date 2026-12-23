@@ -22,8 +22,8 @@ import { NoteView, noteImageIds } from '../ui/MistakeNote';
 import { OrderQuiz } from '../ui/OrderQuiz';
 import { arrowSteps, orderedLists } from '../lib/ordering';
 import RichToolbar from '../ui/RichToolbar';
-import { hlKey, ImageViewer, MaskEditor, NoteImgContext, type NoteImgCtx } from '../ui/NoteStudy';
-import { highlightTexts, origImages } from '../lib/noteTidy';
+import { MaskEditor, NoteImgContext, useNoteImgs } from '../ui/NoteStudy';
+import { highlightTexts } from '../lib/noteTidy';
 import NoteTidy from '../ui/NoteTidy';
 import { dueNotes, enrollNote, maskCount, noteHeadings, noteImages, plainText, rateNote, searchNotes } from '../lib/noteStudy';
 import { DAY, dayStart } from '../lib/srs';
@@ -34,32 +34,6 @@ import type { MaskRect, NoteRating } from '../lib/types';
 const fmtDay = (t: number) => new Date(t).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
 /** 截图为主的 Note：打开先看，不用先进编辑 */
 const defaultView = (n: Note) => (n.status !== 'AI 草稿' && (plainText(n.markdown) || noteImages(n.markdown).length) ? 'read' : 'split');
-
-/** 遮挡、揭开、全屏看图的状态（Note 阅读页和 Note 复习共用） */
-function useNoteImgs(note: Note | null | undefined, opts: { hide: boolean; editMasks?: (id: string) => void }) {
-  const [revealed, setRevealed] = useState<Set<string>>(new Set());
-  const [viewer, setViewer] = useState<string | null>(null);
-  const isRevealed = (k: string) => revealed.has('*') || revealed.has(k);
-  const ctx: NoteImgCtx = {
-    masks: note?.masks || {},
-    hide: opts.hide,
-    revealed,
-    reveal: (k) => setRevealed((s) => new Set(s).add(k)),
-    isRevealed,
-    onOpen: (id) => setViewer(id),
-    editMasks: opts.editMasks,
-  };
-  const shown = note ? [...new Set(noteImages(note.markdown))] : [];
-  // 全屏看图：正文里的图 + 整理成文字以后留着的原截图
-  const ids = note ? [...new Set([...shown, ...origImages(note.markdown)])] : [];
-  const hiddenLeft = opts.hide && note
-    ? Object.entries(ctx.masks).reduce((a, [id, xs]) => a + (shown.includes(id) ? xs.filter((_, i) => !isRevealed(`${id}:${i}`)).length : 0), 0) +
-      highlightTexts(note.markdown).filter((t) => !isRevealed(hlKey(t))).length
-    : 0;
-  const revealAll = () => setRevealed(new Set(['*']));
-  const viewerEl = viewer && ids.includes(viewer) ? <ImageViewer ids={ids} start={ids.indexOf(viewer)} ctx={ctx} onClose={() => setViewer(null)} /> : null;
-  return { ctx, viewerEl, hiddenLeft, revealAll, reset: () => setRevealed(new Set()) };
-}
 
 const SUBJECTS: NoteSubject[] = ['数学', '物理', '化学', '生物', '英语', '语文'];
 const CAT_LABEL: Record<string, string> = { 节: '按节' };

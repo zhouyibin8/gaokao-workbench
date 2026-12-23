@@ -2,7 +2,7 @@
  * 错题里的「笔记 / 关键步骤」：自己写，可以 ==高亮==、**加粗**、插入图片（插入前可以裁剪、擦除）、写公式 $...$。
  * 存成 Markdown，图片存本机 images 表；预览和打印用同一套排版。
  */
-import { isValidElement, useContext, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, isValidElement, useContext, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { db } from '../lib/db';
 import { useImageURL, useLive } from '../lib/mistakes';
@@ -10,9 +10,11 @@ import { ensureMistakeNote, mistakeNoteId, mistakeTitle, pruneNoteImages } from 
 import type { Mistake } from '../lib/types';
 import RichToolbar from './RichToolbar';
 import { P, rehypePlugins, remarkPlugins } from './mdConfig';
-import { hlKey, MaskedImg, NoteImgContext } from './NoteStudy';
+import { hlKey, MaskedImg, NoteImgContext, useNoteImgs } from './NoteStudy';
 
 import { noteImageIds } from '../lib/noteImages';
+import { noteImages } from '../lib/noteStudy';
+const NoteTidy = lazy(() => import('./NoteTidy'));
 export { noteImageIds };
 /** React children 里的纯文字（==重点== 的 key 用） */
 function textOf(c: ReactNode): string {
@@ -98,6 +100,29 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const text = note?.markdown.trim() || '';
 
+  const [tidyOpen, setTidyOpen] = useState(false);
+  const md = draft ?? text;
+  const images = useNoteImgs({ markdown: md, masks: note?.masks }, { hide: false });
+  const preview = (
+    <NoteImgContext.Provider value={images.ctx}>
+      <NoteView markdown={md} />
+      {images.viewerEl}
+    </NoteImgContext.Provider>
+  );
+  const tidy = noteImages(md).length > 0 && (
+    <button className="small no-print" onClick={() => setTidyOpen(true)}>✨ 截图整理成文字</button>
+  );
+  const dialog = tidyOpen && (
+    <Suspense fallback={<p>加载中…</p>}>
+      <NoteTidy
+        note={{ id, title: mistakeTitle(m), subject: m.subject, masks: note?.masks }}
+        md={md}
+        onClose={() => setTidyOpen(false)}
+        onApply={(out) => { setDraft(out); setTidyOpen(false); }}
+      />
+    </Suspense>
+  );
+
   const save = async () => {
     const md = (draft ?? '').trim();
     if (md || note) {
@@ -121,11 +146,13 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
   if (draft === null)
     return text ? (
       <>
-        <NoteView markdown={text} />
+        {preview}
+        {dialog}
         <div className="row wrap no-print">
           <button className="ghost small" onClick={() => setDraft(text)}>
             ✎ 编辑笔记
           </button>
+          {tidy}
           {open}
           <span className="muted small">{new Date(note!.updatedAt).toLocaleString()} 更新</span>
         </div>
@@ -140,11 +167,13 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
   return (
     <div className="mnote-edit">
       <RichToolbar ta={ta} value={draft} onChange={setDraft} ownerId={id} />
+      {tidy}
+      {dialog}
       <textarea ref={ta} className="mnote-ta" rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={'关键步骤、方法、易错点…\n选中文字点「高亮」；「插入图片」可以先裁剪、擦掉多余的地方。'} aria-label="笔记内容" />
       {draft.trim() && (
         <div className="mnote-preview">
           <div className="muted small">预览</div>
-          <NoteView markdown={draft} />
+          {preview}
         </div>
       )}
       <div className="row">

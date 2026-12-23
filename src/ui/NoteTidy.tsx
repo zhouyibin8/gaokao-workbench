@@ -40,7 +40,7 @@ function Thumb({ id, boxes }: { id: string; boxes?: Box[] }) {
   );
 }
 
-export default function NoteTidy({ note, md, onApply, onClose }: { note: Note; md: string; onApply: (md: string, n: number) => void; onClose: () => void }) {
+export default function NoteTidy({ note, md, onApply, onClose }: { note: Pick<Note, 'id' | 'title' | 'subject' | 'masks'>; md: string; onApply: (md: string, n: number) => void; onClose: () => void }) {
   const imgs = [...md.matchAll(IMG_ALT_RE)].map((m) => ({ alt: m[1], id: m[2] })).filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
   const [pick, setPick] = useState<Set<string>>(() => new Set(imgs.filter((x) => !x.alt.startsWith(FIG_ALT)).map((x) => x.id)));
   const [items, setItems] = useState<Record<string, Item>>({});

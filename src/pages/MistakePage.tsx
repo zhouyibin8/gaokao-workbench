@@ -596,7 +596,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       )}
 
       <Card title="📝 笔记 / 关键步骤">
-        <MistakeNoteCard m={m} />
+        <MistakeNoteCard key={m.id} m={m} />
       </Card>
 
       <NotesFromMistake m={m} go={go} />

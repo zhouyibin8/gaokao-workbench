@@ -8,8 +8,9 @@
 import { createContext, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { cropBlob, imageSize, type Box } from '../lib/imageproc';
 import { useImageURL } from '../lib/mistakes';
-import { rectFrom, rememberCrop, rememberedCrop, type CropBox } from '../lib/noteStudy';
-import type { MaskRect } from '../lib/types';
+import { noteImages, rectFrom, rememberCrop, rememberedCrop, type CropBox } from '../lib/noteStudy';
+import { highlightTexts, origImages } from '../lib/noteTidy';
+import type { MaskRect, Note } from '../lib/types';
 
 export interface NoteImgCtx {
   masks: Record<string, MaskRect[]>;
@@ -423,4 +424,29 @@ export function ShotCropper({ files, onDone, onEdit, onCancel }: { files: Blob[]
       </div>
     </div>
   );
+}
+
+export function useNoteImgs(note: Pick<Note, 'markdown' | 'masks'> | null | undefined, opts: { hide: boolean; editMasks?: (id: string) => void }) {
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const [viewer, setViewer] = useState<string | null>(null);
+  const isRevealed = (k: string) => revealed.has('*') || revealed.has(k);
+  const ctx: NoteImgCtx = {
+    masks: note?.masks || {},
+    hide: opts.hide,
+    revealed,
+    reveal: (k) => setRevealed((s) => new Set(s).add(k)),
+    isRevealed,
+    onOpen: (id) => setViewer(id),
+    editMasks: opts.editMasks,
+  };
+  const shown = note ? [...new Set(noteImages(note.markdown))] : [];
+  // 全屏看图：正文里的图 + 整理成文字以后留着的原截图
+  const ids = note ? [...new Set([...shown, ...origImages(note.markdown)])] : [];
+  const hiddenLeft = opts.hide && note
+    ? Object.entries(ctx.masks).reduce((a, [id, xs]) => a + (shown.includes(id) ? xs.filter((_, i) => !isRevealed(`${id}:${i}`)).length : 0), 0) +
+      highlightTexts(note.markdown).filter((t) => !isRevealed(hlKey(t))).length
+    : 0;
+  const revealAll = () => setRevealed(new Set(['*']));
+  const viewerEl = viewer && ids.includes(viewer) ? <ImageViewer ids={ids} start={ids.indexOf(viewer)} ctx={ctx} onClose={() => setViewer(null)} /> : null;
+  return { ctx, viewerEl, hiddenLeft, revealAll, reset: () => setRevealed(new Set()) };
 }
