@@ -1,10 +1,9 @@
 /**
  * 笔记编辑工具栏（错题笔记、Notes 共用）：高亮、加粗、步骤、公式、插入图片（先裁剪擦除）、
- * 上传文件（图片或 PDF，PDF 每页转成一张图）、手写（默认保留笔迹当图片；也可以转成文字）。
+ * 上传文件（图片或 PDF，PDF 每页转成一张图）、画图（笔迹保存为图片）。
  * 图片都存本机 images 表（mistakeId = ownerId），Markdown 里写 ![](img:id)。
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { transcribeHandwriting } from '../lib/ai';
 import { compressImage } from '../lib/image';
 import { explainError } from '../lib/llm';
 import { putImage } from '../lib/mistakes';
@@ -26,7 +25,7 @@ const PDF_MAX_PAGES = 20;
 export default function RichToolbar({ ta, value, onChange, ownerId, only, pasteAnywhere }: { ta: RefObject<HTMLTextAreaElement>; value: string; onChange: (v: string) => void; ownerId: string; only?: 'images'; pasteAnywhere?: boolean }) {
   const [queue, setQueue] = useState<Blob[]>([]);
   const [shots, setShots] = useState<Blob[]>([]);
-  const [pad, setPad] = useState<'' | 'ink' | 'text'>('');
+  const [pad, setPad] = useState(false);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
 
@@ -125,13 +124,8 @@ export default function RichToolbar({ ta, value, onChange, ownerId, only, pasteA
     };
   }, [ta, pasteAnywhere]);
   const onPad = (png: Blob) => {
-    const mode = pad;
-    setPad('');
-    if (mode === 'ink') run('保存手写…', () => saveImages([png], '手写'));
-    else
-      run('识别手写…', async () => {
-        insert(await transcribeHandwriting(png));
-      });
+    setPad(false);
+    run('保存图片…', () => saveImages([png], '手绘图'));
   };
 
   const dialogs = (
@@ -219,11 +213,8 @@ export default function RichToolbar({ ta, value, onChange, ownerId, only, pasteA
             }}
           />
         </label>
-        <button type="button" className="small" onClick={() => setPad('ink')} title="笔迹原样保存成图片，不识别">
-          ✍️ 手写
-        </button>
-        <button type="button" className="small" onClick={() => setPad('text')} title="写完由 AI 识别成文字（要联网）">
-          ✍️ 手写转文字
+        <button type="button" className="small" onClick={() => setPad(true)} title="画好后作为图片插入笔记">
+          插入手绘图
         </button>
         {busy && <span className="small muted">{busy}</span>}
       </div>
@@ -239,7 +230,7 @@ export default function RichToolbar({ ta, value, onChange, ownerId, only, pasteA
           }}
         />
       )}
-      {pad && <HandwritePad title={pad === 'ink' ? '手写（保留笔迹）' : '手写（写完识别成文字）'} doneLabel={pad === 'ink' ? '插入笔迹' : '识别成文字'} onDone={onPad} onCancel={() => setPad('')} />}
+      {pad && <HandwritePad title="画图" doneLabel="插入图片" onDone={onPad} onCancel={() => setPad(false)} />}
     </>
   );
 }

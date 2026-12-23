@@ -386,7 +386,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         </div>
       )}
       {v !== 'read' && <p className="muted small no-print">
-        {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，==高亮==，| 表格 |，$公式$。可以插图片、上传 PDF、手写（笔迹直接保留，也可以转成文字）。AI 草稿改过以后标「已修改」。
+        {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，==高亮==，| 表格 |，$公式$。可以插入图片、手绘图或上传 PDF。AI 草稿改过以后标「已修改」。
       </p>}
       {v === 'read' && (
         <div className="no-print note-study">

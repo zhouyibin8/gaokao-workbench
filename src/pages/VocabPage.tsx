@@ -120,7 +120,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
             if (lookupWord.trim()) setOpen(`?${lookupWord.trim()}`);
           }}
         >
-          <input value={lookupWord} onChange={(e) => setLookupWord(e.target.value)} placeholder="输入单词或短语查词" style={{ flex: 1, minWidth: 200 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-noink />
+          <input value={lookupWord} onChange={(e) => setLookupWord(e.target.value)} placeholder="输入单词或短语查词" style={{ flex: 1, minWidth: 200 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           <button type="submit" disabled={!lookupWord.trim()}>
             查词
           </button>
@@ -141,7 +141,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
             </button>
           ))}
         </div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="在单词本里搜" style={{ width: 180 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-noink />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="在单词本里搜" style={{ width: 180 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
         <label className="row small">
           <input type="checkbox" checked={rareOnly} onChange={(e) => setRareOnly(e.target.checked)} /> 只看熟词生义（{all.filter((e) => rareSenseOf(e)).length}）
         </label>

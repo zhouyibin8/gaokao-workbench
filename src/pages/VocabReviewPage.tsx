@@ -185,7 +185,6 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
               disabled={result !== null}
               placeholder={mode === '看义拼写' ? '拼写这个词' : '填空'}
               aria-label="作答"
-              data-noink
             />
             {result === null && (
               <button type="submit" className="primary" disabled={!input.trim()}>

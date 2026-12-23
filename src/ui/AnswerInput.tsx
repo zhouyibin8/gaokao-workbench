@@ -1,12 +1,7 @@
-/**
- * 答案 / 解答输入：三种方式都可以——
- *  ∑ 公式键盘（可视化，不用打 LaTeX）、✍️ 手写（Apple Pencil，AI 识别）、📷 拍照（先裁剪，AI 识别）。
- */
 import { useState } from 'react';
 import { transcribeAnswer, transcribeHandwriting } from '../lib/ai';
 import { compressImage } from '../lib/image';
 import { explainError } from '../lib/llm';
-import HandwritePad from './HandwritePad';
 import MathText from './MathText';
 import PhotoCropper from './PhotoCropper';
 
@@ -39,15 +34,14 @@ export default function AnswerInput({
   rows?: number;
   label?: string;
 }) {
-  const [pad, setPad] = useState(false);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
 
   const append = (t: string) => onChange(value.trim() ? `${value.trimEnd()}\n${t}` : t);
 
-  const recognize = async (b: Blob, how: string) => {
-    setBusy(`识别${how}…`);
+  const recognize = async (b: Blob) => {
+    setBusy('识别照片…');
     setErr('');
     try {
       if (kind === 'key') {
@@ -72,9 +66,6 @@ export default function AnswerInput({
         label={label}
         tools={
           <>
-            <button type="button" className="chip" onClick={() => setPad(true)}>
-              ✍️ 手写
-            </button>
             <label className="chip">
               📷 拍照
               <input
@@ -93,16 +84,6 @@ export default function AnswerInput({
         }
       />
       {err && <p className="err">{err}</p>}
-      {pad && (
-        <HandwritePad
-          title={kind === 'key' ? '手写标准答案' : '手写'}
-          onCancel={() => setPad(false)}
-          onDone={(b) => {
-            setPad(false);
-            recognize(b, '手写');
-          }}
-        />
-      )}
       {photo && (
         <PhotoCropper
           src={photo}
@@ -111,7 +92,7 @@ export default function AnswerInput({
           onDone={(b) => {
             setPhoto(null);
             onPhoto?.(b);
-            recognize(b, '照片');
+            recognize(b);
           }}
         />
       )}

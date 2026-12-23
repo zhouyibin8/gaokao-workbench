@@ -151,7 +151,7 @@ export function ReadingCard({ m }: { m: Mistake }) {
       </div>
       <label className="field">
         <span className="small">定位句：原文里答案所在的句子</span>
-        <textarea rows={2} value={r.locator || ''} onChange={(e) => setR({ ...r, locator: e.target.value })} onBlur={() => save(r)} placeholder="粘贴或手写原文那一句" aria-label="定位句" lang="en" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
+        <textarea rows={2} value={r.locator || ''} onChange={(e) => setR({ ...r, locator: e.target.value })} onBlur={() => save(r)} placeholder="输入或粘贴原文那一句" aria-label="定位句" lang="en" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
       </label>
       <div className="field">
         <div className="row wrap small" style={{ justifyContent: 'space-between' }}>

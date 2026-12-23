@@ -225,7 +225,7 @@ function Drawer({ clip: c0, onClose, onSaved }: { clip: Clip & { pasteBox?: bool
         </button>
       </div>
       {empty ? (
-        <div className="clip-paste" contentEditable suppressContentEditableWarning onPaste={onPaste} aria-label="粘贴区" data-noink>
+        <div className="clip-paste" contentEditable suppressContentEditableWarning onPaste={onPaste} aria-label="粘贴区">
           没读到剪贴板。长按这里点「粘贴」，或者把图片、文字拖进来。
         </div>
       ) : (

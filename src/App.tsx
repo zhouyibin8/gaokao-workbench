@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { isParentDevice } from './lib/device';
-import TextInk from './ui/TextInk';
+import { useKeyboardInput } from './lib/useKeyboardInput';
 import DraftPaper from './ui/DraftPaper';
 import ClipHost, { PasteToNote } from './ui/Clip';
 import { purgeTrash } from './lib/mistakes';
@@ -107,6 +107,7 @@ const TOOLS: { id: string; label: string; el: ReactNode }[] = [
 ];
 
 export default function App() {
+  useKeyboardInput();
   const [route, go] = useHashRoute('home');
   const [hidden, setHidden] = useState(() => localStorage.getItem(SIDE_KEY) === '1');
   const setHide = (h: boolean) => {
@@ -283,7 +284,6 @@ export default function App() {
       <main className="main">
         <Suspense fallback={<p className="muted">加载中…</p>}>{el}</Suspense>
       </main>
-      <TextInk />
       <DraftPaper route={route} />
       <ClipHost go={go} />
     </div>

@@ -831,9 +831,6 @@ details.card.spot-wrap { padding: 12px 16px; }
 .picktree { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; margin-top: 8px; }
 .kdetail { display: block; font-size: 12px; }
 
-/* 文字框右上角的手写按钮（全站） */
-.textink-btn { position: fixed; z-index: 90; width: 32px; height: 32px; min-height: 0; min-width: 0; padding: 0; border-radius: 8px; font-size: 15px; line-height: 1; background: color-mix(in srgb, var(--card, #fff) 88%, transparent); border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-.textink-toast { position: fixed; z-index: 120; left: 50%; bottom: 24px; transform: translateX(-50%); background: #223; color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 14px; }
 
 /* 随手摘录 */
 .clip-drawer { position: fixed; z-index: 115; left: 50%; bottom: 0; transform: translateX(-50%); width: min(760px, 100%); max-height: 72vh; overflow: auto; background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgba(0,0,0,.22); padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
