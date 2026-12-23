@@ -380,5 +380,5 @@ SPEC 写的是「数据只在本机和 API 平台，不经过任何第三方服�
 
 - **查词框只要系统键盘**（Berry：查词不要手写功能）。
   - 原来的 `data-noink` 只做到「不放 ✍️ 按钮」，设置里开了「Pencil 直接写」之后，查词 / 单词本 / 单词复习的框仍然会被 iPad「随手写」接管。现在 `data-noink` 同时表示「永远用系统键盘」：即使总开关打开，这些框也拦下 Pencil、自己 focus 弹键盘。
-  - Pencil 另外补了一层 `pointerdown`（`pointerType === 'pen'`）拦截——有的 iOS 版本先发 pointer，光靠 touchstart 不够。这一层只对 `data-noink` 的框生效，普通框里 Pencil 点一下还能定位光标。
+  - 试过再往 `pointerdown`（`pointerType === 'pen'`）上加一层拦截，iPad 上反而出现「键盘弹出来了、但输入框没接上、打不进字」（2026-12-23 真机截图），所以撤掉，只保留和别的框完全一样的 `touchstart` 一层。**不要**再为这个加 pointerdown。
   - iPad 系统级的「随手写」在网页里没法彻底关掉；如果还出现手写面板，在 iPad「设置 › Apple Pencil › 随手写」关掉。

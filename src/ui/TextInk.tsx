@@ -59,31 +59,19 @@ export default function TextInk() {
   // Pencil 点文字框：默认当普通点按（弹键盘），不进 iPad「随手写」。
   // 标了 data-noink 的框（查词、单词本、单词复习）**永远**只用系统键盘，不受设置里的总开关影响——
   // 这些框要的是打字，不是手写。
+  // 只拦 touchstart，和别的框完全一样：再往 pointerdown 上加一层，iPad 上会出现「键盘弹出来但没接到输入框」。
   useEffect(() => {
-    const wantKeyboard = (el: Field) => !!el.closest('[data-noink]');
-    const penField = (e: Event): Field | null => {
-      const touch = (e as TouchEvent).touches?.[0] as (Touch & { touchType?: string }) | undefined;
-      const pen = e.type.startsWith('pointer') ? (e as PointerEvent).pointerType === 'pen' : touch?.touchType === 'stylus';
-      if (!pen) return null;
+    const on = (e: TouchEvent) => {
+      const t = e.touches[0] as (Touch & { touchType?: string }) | undefined;
+      if (t?.touchType !== 'stylus') return;
       const el = textField(e.target);
-      if (!el || el.closest('[data-scribble]')) return null;
-      if (!wantKeyboard(el) && scribbleOn()) return null;
-      return el;
-    };
-    const block = (e: Event) => {
-      const el = penField(e);
-      if (!el) return;
-      // pointerdown 只拦 data-noink 的框：普通框里 Pencil 点一下还要能定位光标
-      if (e.type.startsWith('pointer') && !wantKeyboard(el)) return;
+      if (!el || el.closest('[data-scribble]')) return;
+      if (scribbleOn() && !el.closest('[data-noink]')) return;
       e.preventDefault();
       el.focus();
     };
-    document.addEventListener('touchstart', block, { capture: true, passive: false });
-    document.addEventListener('pointerdown', block, { capture: true });
-    return () => {
-      document.removeEventListener('touchstart', block, { capture: true });
-      document.removeEventListener('pointerdown', block, { capture: true });
-    };
+    document.addEventListener('touchstart', on, { capture: true, passive: false });
+    return () => document.removeEventListener('touchstart', on, { capture: true });
   }, []);
 
   // 跟着获得焦点的文字框放 ✍️
