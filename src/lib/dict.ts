@@ -65,6 +65,17 @@ export interface LookupResult {
 }
 
 /**
+ * 查词卡里继续查词：只有点到成句的英文（课本例句、原句）才带上句子去判断义项；
+ * 释义、搭配、词形里蹦出来的那几个词不传句子，免得白问一次「本句用的是哪个意思」。
+ */
+export function sentenceForLookup(s: string): string {
+  const t = s.trim();
+  const latin = (t.match(/[A-Za-z]/g) || []).length;
+  const dense = t.replace(/\s+/g, '').length;
+  return /[.!?]/.test(t) && latin >= 10 && dense > 0 && latin / dense >= 0.7 ? t : '';
+}
+
+/**
  * 查词。cached 时立即返回；义项需要补问时通过 onSense 回调更新。
  */
 export async function lookup(raw: string, sentence: string, onSense?: (n: number) => void): Promise<LookupResult> {

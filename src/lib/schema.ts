@@ -391,6 +391,13 @@ export function vNoteMd(j: unknown): { markdown: string; figures: { box: [number
     .slice(0, 8);
   return { markdown, figures };
 }
+/** 整页批改的讲解：Markdown + 「错在哪」在照片上的位置（0–1000，相对这道题的裁图；没有就 null） */
+export function vSheetExplain(j: unknown): { explain: string; highlight: [number, number, number, number] | null } {
+  const o = obj(j);
+  const explain = str(o, 'explain');
+  if (!explain.trim()) throw new SchemaError('讲解为空');
+  return { explain, highlight: box4(o.highlight) };
+}
 export function vSheet(j: unknown): SheetQuestion[] {
   const o = obj(j);
   if (!Array.isArray(o.questions)) throw new SchemaError('questions 应该是数组');

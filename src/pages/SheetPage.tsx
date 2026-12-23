@@ -31,9 +31,28 @@ const RIGHT_CHOICES: { v: SheetChoice; label: string }[] = [
 const VERDICT_TONE = { 对: 'ok', 错: 'bad', 未作答: 'bad', 不确定: 'warn' } as const;
 const LAST = 'sheetSubject';
 
-function Shot({ id, alt }: { id?: string; alt: string }) {
+/** 题目照片；AI 指出了「错在哪」就在照片上圈出来 */
+function Shot({ id, alt, highlight, show = true }: { id?: string; alt: string; highlight?: [number, number, number, number] | null; show?: boolean }) {
   const url = useImageURL(id);
-  return url ? <img className="sheet-crop" src={url} alt={alt} /> : <div className="sheet-crop empty" />;
+  if (!url) return <div className="sheet-crop empty" />;
+  const b = show ? highlight : null;
+  return (
+    <div className="sheet-shot">
+      <img className="sheet-crop" src={url} alt={alt} />
+      {b && (
+        <span
+          className="sheet-hl"
+          aria-hidden
+          style={{
+            left: `${b[0] / 10}%`,
+            top: `${b[1] / 10}%`,
+            width: `${(b[2] - b[0]) / 10}%`,
+            height: `${(b[3] - b[1]) / 10}%`,
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
 interface ItemProps {
@@ -106,6 +125,7 @@ function Explain({ it, working, onExplain }: Pick<ItemProps, 'it' | 'working' | 
 
 function ItemCard({ it, working, onChange, onRecrop, onExplain }: ItemProps) {
   const [open, setOpen] = useState(false);
+  const [mark, setMark] = useState(true);
   const wrong = needsExplain(it);
   const choices = wrong ? CHOICES : RIGHT_CHOICES;
   return (
@@ -119,7 +139,15 @@ function ItemCard({ it, working, onChange, onRecrop, onExplain }: ItemProps) {
           </button>
         </span>
       </div>
-      <Shot id={it.crop} alt={`第 ${it.no} 题`} />
+      <Shot id={it.crop} alt={`第 ${it.no} 题`} highlight={it.highlight} show={mark} />
+      {it.highlight && (
+        <p className="small sheet-hl-bar">
+          <span className="sheet-hl-tag">🔴 错在这里（照片上圈出来了）</span>
+          <button className="ghost small" aria-pressed={mark} onClick={() => setMark(!mark)}>
+            {mark ? '隐藏标记' : '显示标记'}
+          </button>
+        </p>
+      )}
       <p className="small sheet-ans">
         你的：<b>{it.mine ? <FigMd text={it.mine} inline /> : '（没写）'}</b> · 正确：<b>{it.answer ? <FigMd text={it.answer} inline /> : '?'}</b>
         <span className="muted">（{it.keySource === '答案页' ? '答案页' : 'AI 算的，未核对'}）</span>
@@ -211,7 +239,12 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
         ask,
         explAbort.current.signal,
       );
-      await update((x) => ({ ...x, items: x.items.map((t) => (t.id !== id ? t : ask ? { ...t, chat: [...(t.chat || []), { q: ask, a }] } : { ...t, explain: a, explainErr: undefined })) }));
+      await update((x) => ({
+        ...x,
+        items: x.items.map((t) =>
+          t.id !== id ? t : ask ? { ...t, chat: [...(t.chat || []), { q: ask, a: a.text }] } : { ...t, explain: a.text, highlight: a.highlight, explainErr: undefined },
+        ),
+      }));
     } catch (e) {
       if (explAbort.current?.signal.aborted) return;
       if (ask) throw e;
@@ -266,13 +299,13 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
     setBusy('');
   };
 
-  const start = async (pages: File[], keys: File[]) => {
+  const start = async (pages: Blob[], keys: Blob[]) => {
     setBusy('处理照片…');
     setMsg('');
     const pageIds: string[] = [];
-    for (const f of pages) pageIds.push(await putImage(SHEET_OWNER, await compressImage(f, 2000, 0.85)));
+    for (const b of pages) pageIds.push(await putImage(SHEET_OWNER, b));
     const keyIds: string[] = [];
-    for (const f of keys) keyIds.push(await putImage(SHEET_OWNER, await compressImage(f, 2000, 0.85)));
+    for (const b of keys) keyIds.push(await putImage(SHEET_OWNER, b));
     const next: SheetDraft = { subject, kind, pages: pageIds.map((image) => ({ image, state: '排队' })), keys: keyIds, items: [] };
     live.current = next;
     setD(next);
@@ -554,51 +587,77 @@ function NewSheet(p: {
   setKind: (k: SourceKind) => void;
   busy: string;
   noKey: boolean;
-  onStart: (pages: File[], keys: File[]) => void;
+  onStart: (pages: Blob[], keys: Blob[]) => void;
 }) {
-  const [pages, setPages] = useState<File[]>([]);
-  const [keys, setKeys] = useState<File[]>([]);
+  const [pages, setPages] = useState<Blob[]>([]);
+  const [keys, setKeys] = useState<Blob[]>([]);
+  /** 拍完先裁：和录题一样，可以旋转、切掉旁边不要的 */
+  const [crop, setCrop] = useState<{ queue: Blob[]; target: 'pages' | 'keys' } | null>(null);
+  const pick = async (files: File[], target: 'pages' | 'keys') => {
+    const queue: Blob[] = [];
+    for (const f of files) queue.push(await compressImage(f, 2000, 0.85));
+    if (queue.length) setCrop({ queue, target });
+  };
+  const advance = () => {
+    if (!crop) return;
+    const rest = crop.queue.slice(1);
+    setCrop(rest.length ? { queue: rest, target: crop.target } : null);
+  };
   return (
-    <Card>
-      <p className="muted small">
-        一张作业、一页试卷上有很多题时用这个：拍整页，AI 按题分开、判对错，你勾一勾就能一次性加入错题和好题。有答案页的话一起拍上，判得更准。
-      </p>
-      <div className="seg wrap">
-        {MISTAKE_SUBJECTS.map((x) => (
-          <button key={x} className={p.subject === x ? 'on' : ''} onClick={() => p.setSubject(x)}>
-            {x}
-          </button>
-        ))}
-      </div>
-      <div className="row wrap" style={{ marginTop: 10 }}>
-        <select value={p.kind} onChange={(e) => p.setKind(e.target.value as SourceKind)} aria-label="来源">
-          {SOURCE_KINDS.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        <label className="btn primary">
-          📷 拍作业页（可多张）
-          <input type="file" accept="image/*" multiple hidden aria-label="作业页" onChange={(e) => (setPages([...pages, ...(e.target.files || [])]), (e.target.value = ''))} />
-        </label>
-        <label className="btn">
-          📗 拍答案页（选填）
-          <input type="file" accept="image/*" multiple hidden aria-label="答案页" onChange={(e) => (setKeys([...keys, ...(e.target.files || [])]), (e.target.value = ''))} />
-        </label>
-      </div>
-      {(pages.length > 0 || keys.length > 0) && (
-        <p className="small">
-          作业页 {pages.length} 张{keys.length ? ` · 答案页 ${keys.length} 张` : ''}{' '}
-          <button className="ghost small" onClick={() => (setPages([]), setKeys([]))}>
-            清空
-          </button>
+    <>
+      <Card>
+        <p className="muted small">
+          一张作业、一页试卷上有很多题时用这个：拍整页，AI 按题分开、判对错，你勾一勾就能一次性加入错题和好题。有答案页的话一起拍上，判得更准。
         </p>
+        <div className="seg wrap">
+          {MISTAKE_SUBJECTS.map((x) => (
+            <button key={x} className={p.subject === x ? 'on' : ''} onClick={() => p.setSubject(x)}>
+              {x}
+            </button>
+          ))}
+        </div>
+        <div className="row wrap" style={{ marginTop: 10 }}>
+          <select value={p.kind} onChange={(e) => p.setKind(e.target.value as SourceKind)} aria-label="来源">
+            {SOURCE_KINDS.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <label className="btn primary">
+            📷 拍作业页（可多张）
+            <input type="file" accept="image/*" multiple hidden aria-label="作业页" onChange={(e) => (pick([...(e.target.files || [])], 'pages'), (e.target.value = ''))} />
+          </label>
+          <label className="btn">
+            📗 拍答案页（选填）
+            <input type="file" accept="image/*" multiple hidden aria-label="答案页" onChange={(e) => (pick([...(e.target.files || [])], 'keys'), (e.target.value = ''))} />
+          </label>
+        </div>
+        {(pages.length > 0 || keys.length > 0) && (
+          <p className="small">
+            作业页 {pages.length} 张{keys.length ? ` · 答案页 ${keys.length} 张` : ''}{' '}
+            <button className="ghost small" onClick={() => (setPages([]), setKeys([]))}>
+              清空
+            </button>
+          </p>
+        )}
+        <p className="small muted">拍完每张先裁一下（可以旋转），只留这一页；题太多（超过 25 道）的话分成两半拍。批改只看照片，不用自己框题。</p>
+        <button className="primary" disabled={!pages.length || !!p.busy || p.noKey} onClick={() => p.onStart(pages, keys)}>
+          开始批改
+        </button>
+        {p.noKey && <p className="small warn-text">整页批改要用 AI，先在设置里填 API Key。</p>}
+        {p.busy && <p className="small muted">{p.busy}</p>}
+      </Card>
+      {crop && (
+        <PhotoCropper
+          key={crop.queue.length}
+          src={crop.queue[0]}
+          title={`${crop.target === 'keys' ? '裁答案页' : '裁作业页'}${crop.queue.length > 1 ? `（还有 ${crop.queue.length - 1} 张）` : ''}：只留这一页，可以旋转`}
+          onCancel={advance}
+          onDone={(b) => {
+            (crop.target === 'pages' ? setPages : setKeys)((xs) => [...xs, b]);
+            advance();
+          }}
+        />
       )}
-      <p className="small muted">拍的时候整页放平、光线均匀；题太多（超过 25 道）的话分成两半拍。批改只看照片，不需要先裁剪。</p>
-      <button className="primary" disabled={!pages.length || !!p.busy || p.noKey} onClick={() => p.onStart(pages, keys)}>
-        开始批改
-      </button>
-      {p.noKey && <p className="small warn-text">整页批改要用 AI，先在设置里填 API Key。</p>}
-      {p.busy && <p className="small muted">{p.busy}</p>}
-    </Card>
+    </>
   );
 }

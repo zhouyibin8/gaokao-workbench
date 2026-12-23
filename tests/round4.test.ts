@@ -282,7 +282,7 @@ describe('去红笔 / 去蓝笔', () => {
   });
 });
 
-import { vSheet } from '../src/lib/schema';
+import { vSheet, vSheetExplain } from '../src/lib/schema';
 import { defaultChoice, explainMarkdown, letterAnswer, needsExplain, sheetMistake, willAdd } from '../src/lib/sheet';
 describe('整页批改', () => {
   it('schema：框裁到 0–1000，坏框为 null，判断不认识的算不确定', () => {
@@ -297,6 +297,13 @@ describe('整页批改', () => {
     expect(qs[1].box).toBeNull();
     expect(qs[1].verdict).toBe('不确定');
     expect(() => vSheet({ questions: [] })).toThrow();
+  });
+  it('讲解 schema：Markdown + 「错在哪」的框；坐标裁到 0–1000，太小的框当没有', () => {
+    expect(vSheetExplain({ explain: '**答案**：B', highlight: [120, 340, 420, 380] })).toEqual({ explain: '**答案**：B', highlight: [120, 340, 420, 380] });
+    expect(vSheetExplain({ explain: 'x', highlight: [0, 0, 1200, 300] }).highlight).toEqual([0, 0, 1000, 300]);
+    expect(vSheetExplain({ explain: 'x', highlight: null }).highlight).toBeNull();
+    expect(vSheetExplain({ explain: 'x', highlight: [1, 2, 3, 4] }).highlight).toBeNull();
+    expect(() => vSheetExplain({ explain: '   ' })).toThrow();
   });
   it('默认：错 / 拿不准 / 没写 → 待定（先看讲解再决定，待定不加入），对 → 跳过', () => {
     expect(defaultChoice('错')).toBe('待定');

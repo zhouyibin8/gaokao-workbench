@@ -7,7 +7,7 @@ import type { Role } from './settings';
 import { extractJSON } from './jsonExtract';
 import { blobToDataURL } from './image';
 import { SchemaError, vAnswer, vEssayGrade, vEssayText, vCore, vDiagnosis, vEntryDiagnosis, vSolve, vStem, vTag, vText, vVariant, vReviewCheck, vCoreFull,
-  vNoteMd, vAltSolution, vFlowCards, vTriplet, vRewriteCheck, vSheet, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
+  vNoteMd, vAltSolution, vFlowCards, vTriplet, vRewriteCheck, vSheet, vSheetExplain, vBioChain, vDictation, vGramCards, vBreakdown, type DiagnosisOut, type EntryDiagnosisOut } from './schema';
 import { answersMatch } from './answer';
 import { causeForPrompt, causesFor } from './causes';
 import { tidyMarkdown } from './mathtext';
@@ -134,8 +134,9 @@ export async function checkSheet(subject: Mistake['subject'], page: Blob, keys: 
 }
 
 /**
- * 整页批改里一道题的讲解（答案 / 思路 / 解析 / 你错在哪）。题里有图或没转写出题目时带裁图用识别模型，否则用推理模型。
- * history：之前的讲解（q 为空）和追问；ask：新的追问。
+ * 整页批改里一道题的讲解（答案 / 思路 / 解析 / 你错在哪）+ 错在哪在照片上的位置。
+ * 有裁图就走识别模型：学生手写的位置模型得看得见，才能把错的那一步框出来。
+ * history：之前的讲解（q 为空）和追问；ask：新的追问（追问只回文字，不给框）。
  */
 export async function explainSheetItem(
   subject: Mistake['subject'],
@@ -144,22 +145,37 @@ export async function explainSheetItem(
   history: { q: string; a: string }[] = [],
   ask?: string,
   signal?: AbortSignal,
-): Promise<string> {
+): Promise<{ text: string; highlight: [number, number, number, number] | null }> {
+  if (!ask) {
+    const user = PSX.user({ ...q, hasImage: !!crop });
+    const { value } = await callJSON(
+      {
+        role: crop ? 'vision' : 'reasoning',
+        purpose: '整页批改·讲解',
+        system: PSX.system(subject, !!crop),
+        user: crop ? [await img(crop), { type: 'text', text: user }] : user,
+        timeoutMs: 180000,
+        signal,
+      },
+      vSheetExplain,
+    );
+    return { text: tidyMarkdown(value.explain), highlight: value.highlight };
+  }
   const useImg = !!crop && (q.figures > 0 || !q.stem.trim());
   const text = PSX.user({ ...q, hasImage: useImg });
   const messages: ChatMessage[] = [
-    { role: 'system', content: PSX.system(subject) },
+    { role: 'system', content: PSX.system(subject, useImg) },
     { role: 'user', content: useImg ? [await img(crop!), { type: 'text', text }] : text },
   ];
   for (const t of history) {
     if (t.q) messages.push({ role: 'user', content: `${PSX.FOLLOW_UP}\n【追问】${t.q}` });
     messages.push({ role: 'assistant', content: t.a });
   }
-  if (ask) messages.push({ role: 'user', content: `${PSX.FOLLOW_UP}\n【追问】${ask}` });
-  const r = await chat({ role: useImg ? 'vision' : 'reasoning', purpose: ask ? '整页批改·追问' : '整页批改·讲解', messages, timeoutMs: 180000, signal });
+  messages.push({ role: 'user', content: `${PSX.FOLLOW_UP}\n【追问】${ask}` });
+  const r = await chat({ role: useImg ? 'vision' : 'reasoning', purpose: '整页批改·追问', messages, timeoutMs: 180000, signal });
   const v = r.text.replace(/^```(?:markdown|md)?\s*\n/, '').replace(/\n```\s*$/, '').trim();
   if (!v) throw new LlmError('parse', '模型没有输出内容');
-  return tidyMarkdown(v);
+  return { text: tidyMarkdown(v), highlight: null };
 }
 
 export async function transcribeHandwriting(b: Blob, signal?: AbortSignal): Promise<string> {

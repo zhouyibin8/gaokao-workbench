@@ -1,7 +1,7 @@
 /**
  * 单词本（SPEC 6.2）：查词、按时间 / 课标级别 / 话题分组、打印 A4 词表（可隐藏中文做默写版）。
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { loadTbVocab, pepLocs, type TbVocab } from '../lib/tbvocab';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
@@ -35,9 +35,20 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [tb, setTb] = useState<TbVocab | null>(null);
+  /** 列表 / 背诵：背诵是一张一张过，先想意思再看，不记复习进度 */
+  const [mode, setMode] = useState<'列表' | '背诵'>('列表');
+  const [idx, setIdx] = useState(0);
+  const [faceUp, setFaceUp] = useState(false);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  // 课本那一列要用课本词表（只有词、位置、次数，没有课本原文）
   useEffect(() => {
-    if (group === '人教课本' && !tb) loadTbVocab().then(setTb, () => setErr('课本词表加载失败'));
-  }, [group, tb]);
+    loadTbVocab().then(setTb, () => setErr('课本词表加载失败'));
+  }, []);
+  // 换了分组 / 筛选 / 模式，从第一个词重新开始
+  useEffect(() => {
+    setIdx(0);
+    setFaceUp(false);
+  }, [group, q, rareOnly, slowOnly, mode]);
   if (!all || !s) return <p className="muted">加载中…</p>;
 
   const now = Date.now();
@@ -69,14 +80,36 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
   const keys = [...groups.keys()].sort((a, b) => (order ? order.indexOf(a as VocabLevel) - order.indexOf(b as VocabLevel) : group === '人教课本' ? tbRank(a) - tbRank(b) : 0));
   const untopiced = all.filter((e) => !e.topic).length;
   const cur = open ? all.find((e) => e.lemma === open) : undefined;
+  /** 背诵模式当前这张卡（筛选后剩下的词） */
+  const study = shown.length ? shown[Math.min(idx, shown.length - 1)] : undefined;
+  /** 课本那一列：人教版单词表里的位置（不在表里就空） */
+  const tbWhere = (e: VocabEntry) => {
+    if (!tb) return '';
+    const w = tb.byWord.get(e.lemma) || tb.byWord.get(e.card.word.toLowerCase());
+    return w ? pepLocs(tb, w)[0] || '其他版本' : '不在单词表';
+  };
+  const step = (d: 1 | -1) => {
+    if (!shown.length) return;
+    setIdx((i) => (Math.min(i, shown.length - 1) + d + shown.length) % shown.length);
+    setFaceUp(false);
+  };
 
   return (
     <div className="page">
       <div className="row wrap no-print" style={{ justifyContent: 'space-between' }}>
         <h1>单词本</h1>
-        <button className="primary" disabled={!queue.length} onClick={() => go('vocab-review')}>
-          {queue.length ? `开始复习（${queue.length} 个）` : '今天没有要复习的词'}
-        </button>
+        <div className="row wrap">
+          <div className="seg" role="tablist" aria-label="单词本视图">
+            {(['列表', '背诵'] as const).map((m) => (
+              <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>
+                {m}
+              </button>
+            ))}
+          </div>
+          <button className="primary" disabled={!queue.length} onClick={() => go('vocab-review')}>
+            {queue.length ? `开始复习（${queue.length} 个）` : '今天没有要复习的词'}
+          </button>
+        </div>
       </div>
 
       <Card className="no-print">
@@ -134,56 +167,137 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
           </button>
         )}
         <span style={{ flex: 1 }} />
-        <label className="check">
-          <input type="checkbox" checked={!printZh} onChange={(e) => setPrintZh(!e.target.checked)} />
-          默写版（隐藏中文）
-        </label>
-        <button onClick={() => window.print()} disabled={!all.length}>
-          🖨 打印词表
-        </button>
+        {mode === '列表' && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={!printZh} onChange={(e) => setPrintZh(!e.target.checked)} />
+              默写版（隐藏中文）
+            </label>
+            <button onClick={() => window.print()} disabled={!all.length}>
+              🖨 打印词表
+            </button>
+          </>
+        )}
       </div>
       {err && <p className="err">{err}</p>}
       <SpellStatsCard all={all} />
 
       {!all.length && <p className="muted">单词本还是空的。</p>}
-      <div className={`vocab-print ${printZh ? '' : 'hide-zh'}`}>
-        <h2 className="print-only">单词本 · {new Date().toLocaleDateString()}{printZh ? '' : '（默写版）'}</h2>
-        {keys.map((k) => (
-          <section key={k} className="vgroup">
-            <h3>
-              {k} <span className="muted small">{groups.get(k)!.length} 个</span>
-            </h3>
-            <table className="vtable">
-              <tbody>
-                {groups.get(k)!.map((e) => (
-                  <tr key={e.lemma} onClick={() => setOpen(e.lemma)}>
-                    <td className="vw">
-                      <b>{e.card.lemma}</b>
-                      {e.card.phonetic?.uk && <div className="muted small">/{e.card.phonetic.uk}/</div>}
-                    </td>
-                    <td className="vzh">
-                      {e.card.senses.map((x, i) => (
-                        <span key={i}>
-                          <i className="pos">{x.pos}</i> {x.zh}
-                          {i < e.card.senses.length - 1 ? '；' : ''}
-                        </span>
-                      ))}
-                    </td>
-                    <td className="vctx">{e.contexts[0]?.sentence}</td>
-                    <td className="vlv no-print">
-                      <span className={`badge ${LEVEL_TONE[e.level]}`}>{e.level}</span>
-                      {rareSenseOf(e) && <span className="badge rare-sense">熟词生义</span>}
-                      {senseTracks(e).length > 1 && <span className="badge info">{senseTracks(e).length} 个意思</span>}
-                      {isSlow(e) && <span className="badge">不够熟练</span>}
-                      {e.srs.nextReviewAt <= now && <Badge tone="warn">待复习</Badge>}
-                    </td>
+      {mode === '列表' ? (
+        <div className={`vocab-print ${printZh ? '' : 'hide-zh'}`}>
+          <h2 className="print-only">单词本 · {new Date().toLocaleDateString()}{printZh ? '' : '（默写版）'}</h2>
+          {keys.map((k) => (
+            <section key={k} className="vgroup">
+              <h3>
+                {k} <span className="muted small">{groups.get(k)!.length} 个</span>
+              </h3>
+              <table className="vtable">
+                <thead>
+                  <tr>
+                    <th>单词</th>
+                    <th>中文</th>
+                    <th>课本</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        ))}
-      </div>
+                </thead>
+                <tbody>
+                  {groups.get(k)!.map((e) => (
+                    <tr key={e.lemma} onClick={() => setOpen(e.lemma)}>
+                      <td className="vw">
+                        <b>{e.card.lemma}</b>
+                        {e.card.phonetic?.uk && <div className="muted small">/{e.card.phonetic.uk}/</div>}
+                        <div className="small" style={{ marginTop: 2 }}>
+                          <span className={`badge ${LEVEL_TONE[e.level]}`}>{e.level}</span>
+                          {rareSenseOf(e) && <span className="badge rare-sense">熟词生义</span>}
+                          {senseTracks(e).length > 1 && <span className="badge info">{senseTracks(e).length} 个意思</span>}
+                          {isSlow(e) && <span className="badge">不够熟练</span>}
+                          {e.srs.nextReviewAt <= now && <Badge tone="warn">待复习</Badge>}
+                        </div>
+                      </td>
+                      <td className="vzh">
+                        {e.card.senses.map((x, i) => (
+                          <span key={i}>
+                            <i className="pos">{x.pos}</i> {x.zh}
+                            {i < e.card.senses.length - 1 ? '；' : ''}
+                          </span>
+                        ))}
+                      </td>
+                      <td className="vb">{tbWhere(e) || '…'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <Card className="vocab-study">
+          {study ? (
+            <div
+              onTouchStart={(e) => {
+                const t = e.touches[0];
+                swipe.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+              }}
+              onTouchEnd={(e) => {
+                const s0 = swipe.current;
+                swipe.current = null;
+                if (!s0) return;
+                const t = e.changedTouches[0];
+                const dx = t.clientX - s0.x;
+                if (Math.abs(dx) > 80 && Math.abs(t.clientY - s0.y) < 60) step(dx < 0 ? 1 : -1);
+              }}
+            >
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <span className="small muted">
+                  {Math.min(idx, shown.length - 1) + 1} / {shown.length}
+                </span>
+                <span className="small muted">{keyOf(study)}</span>
+              </div>
+              <div className="vs-word">{study.card.lemma}</div>
+              <DictPhonetics card={study.card} />
+              {faceUp ? (
+                <div className="vs-body">
+                  <ol className="dict-senses">
+                    {study.card.senses.map((x, i) => (
+                      <li key={i}>
+                        <span className="pos">{x.pos}</span> {x.zh}
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="small" style={{ margin: '8px 0' }}>
+                    <span className={`badge ${LEVEL_TONE[study.level]}`}>{study.level}</span>
+                    {tbWhere(study) && <span className="muted"> · 课本：{tbWhere(study)}</span>}
+                    {rareSenseOf(study) && <span className="badge rare-sense" style={{ marginLeft: 6 }}>熟词生义</span>}
+                  </p>
+                  {study.contexts[0]?.sentence && <blockquote className="dict-ctx">{study.contexts[0].sentence}</blockquote>}
+                </div>
+              ) : (
+                <p className="muted small" style={{ margin: '22px 0' }}>
+                  先想它的意思，再点「看中文」。
+                </p>
+              )}
+              <div className="row vs-nav">
+                <button onClick={() => step(-1)}>← 上一个</button>
+                {faceUp ? (
+                  <button onClick={() => setFaceUp(false)}>再盖住</button>
+                ) : (
+                  <button className="primary" onClick={() => setFaceUp(true)}>
+                    看中文
+                  </button>
+                )}
+                <button onClick={() => step(1)}>下一个 →</button>
+              </div>
+              <p className="muted small" style={{ margin: '10px 0 6px' }}>
+                这里只是背，不记复习进度；按间隔复习点上面的「开始复习」。左右滑也能翻。
+              </p>
+              <button className="ghost small" onClick={() => setOpen(study.lemma)}>
+                看完整词卡
+              </button>
+            </div>
+          ) : (
+            <p className="muted">筛选后没有词。</p>
+          )}
+        </Card>
+      )}
 
       {open?.startsWith('?') && <DictSheet word={open.slice(1)} sentence="" source="单词本查词" onClose={() => setOpen(null)} />}
       {cur && (

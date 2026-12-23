@@ -31,6 +31,8 @@ export interface SheetItem extends SheetQuestion {
   choice: SheetChoice;
   /** AI 讲解（答案 / 思路 / 解析 / 你错在哪） */
   explain?: string;
+  /** 「你错在哪」在照片上的位置（0–1000，相对 crop）：讲解回来时一起给，在题目照片上圈出来 */
+  highlight?: [number, number, number, number] | null;
   explainErr?: string;
   /** 追问 */
   chat?: { q: string; a: string }[];
@@ -128,10 +130,10 @@ export async function gradePage(d: SheetDraft, pageIdx: number, signal?: AbortSi
   return out;
 }
 
-/** 换掉一道题的裁图（学生自己重新框） */
+/** 换掉一道题的裁图（学生自己重新框）。框变了，原来的「错在哪」位置就对不上了，一起清掉 */
 export async function replaceCrop(it: SheetItem, blob: Blob): Promise<SheetItem> {
   if (it.crop) await db.images.delete(it.crop);
-  return { ...it, crop: await putImage(SHEET_OWNER, blob) };
+  return { ...it, crop: await putImage(SHEET_OWNER, blob), highlight: null };
 }
 
 /** 一次性加入：勾了的题变成错题（待复盘），图片转到新错题名下；没勾的图删掉。返回新错题 id */

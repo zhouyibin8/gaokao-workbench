@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyVocabReview, collocationCloze, dropSense, dueSense, familyInBook, modeFor, senseTracks, spellError, spellStats, wordFamily } from '../src/lib/dict';
+import { applyVocabReview, collocationCloze, dropSense, dueSense, familyInBook, modeFor, senseTracks, sentenceForLookup, spellError, spellStats, wordFamily } from '../src/lib/dict';
 import { gramBank, gramCategory, pairClose, parseBreakdown, sentenceLayers } from '../src/lib/english';
 import { effectiveFocus, focusParts, nextPartsDone } from '../src/ui/ReviewFocus';
 import { arrowSteps, orderedLists, orderResult, shuffled } from '../src/lib/ordering';
@@ -177,5 +177,15 @@ describe('作文：高频错误库、好句仿写', () => {
     expect(md).toContain('原句：~~very good~~ → 改好：**remarkable**');
     expect(md).toContain('- [ ] 仿写（环保）：写一个好处');
     expect(md).toContain('#/essay/a');
+  });
+});
+
+describe('查词卡里继续查词', () => {
+  it('只有成句的英文才带句子判断义项；搭配、释义里的词不传', () => {
+    expect(sentenceForLookup('The flowers come in various colours.')).toBe('The flowers come in various colours.');
+    expect(sentenceForLookup('depend on 依靠某人')).toBe('');
+    expect(sentenceForLookup('decision n. 决定')).toBe('');
+    expect(sentenceForLookup('He decided to go.')).toBe('He decided to go.');
+    expect(sentenceForLookup('')).toBe('');
   });
 });

@@ -10,7 +10,7 @@ import { db } from '../lib/db';
 import { loadTbVocab, locLabel, pepLocs, tbInfo, type TbInfo, type TbVocab } from '../lib/tbvocab';
 import { bookLabel, pageLabel, textbookExamples, type Example } from '../lib/textbook';
 import TbPageSheet from './TbPageSheet';
-import { addToVocab, dropSense, FORM_LABELS, isRareSense, lookup, normWord, senseTracks, speak, wordFamily, type LookupResult } from '../lib/dict';
+import { addToVocab, dropSense, FORM_LABELS, isRareSense, lookup, normWord, sentenceForLookup, senseTracks, speak, wordFamily, type LookupResult } from '../lib/dict';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
 import { useClipContext } from '../lib/clip';
@@ -70,10 +70,28 @@ interface Query {
   sentence: string;
 }
 
-export function LookupArea({ children, source, className = '' }: { children: ReactNode; source?: string; className?: string }) {
+/**
+ * 包住的英文：点单词 / 拖选短语就查词。
+ * 给了 onPick 就不自己开卡片，而是交给调用方（查词卡里再用它继续查词，往上叠一层）。
+ */
+export function LookupArea({
+  children,
+  source,
+  className = '',
+  onPick,
+}: {
+  children: ReactNode;
+  source?: string;
+  className?: string;
+  onPick?: (word: string, sentence: string) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState<Query | null>(null);
   const [sel, setSel] = useState<{ text: string; sentence: string; x: number; y: number } | null>(null);
+  const open = (word: string, sentence: string) => {
+    if (onPick) onPick(word, sentence);
+    else setQ({ word, sentence });
+  };
 
   // 拖选短语：选区落在本区域内、是 1–6 个英文词时，出「查短语」按钮
   useEffect(() => {
@@ -107,7 +125,7 @@ export function LookupArea({ children, source, className = '' }: { children: Rea
     if (!WORD.test(b.text[at] || '')) return;
     const word = wordAround(b.text, at);
     if (!word || !/[A-Za-z]{2,}/.test(word)) return;
-    setQ({ word, sentence: sentenceAround(b.text, at) });
+    open(word, sentenceAround(b.text, at));
   };
 
   return (
@@ -120,7 +138,7 @@ export function LookupArea({ children, source, className = '' }: { children: Rea
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.stopPropagation();
-            setQ({ word: sel.text, sentence: sel.sentence });
+            open(sel.text, sel.sentence);
             window.getSelection()?.removeAllRanges();
             setSel(null);
           }}
@@ -128,12 +146,12 @@ export function LookupArea({ children, source, className = '' }: { children: Rea
           🔍 查「{sel.text.length > 24 ? sel.text.slice(0, 24) + '…' : sel.text}」
         </button>
       )}
-      {q && <DictSheet key={`${q.word}|${q.sentence}`} word={q.word} sentence={q.sentence} source={source} onClose={() => setQ(null)} />}
+      {!onPick && q && <DictSheet key={`${q.word}|${q.sentence}`} word={q.word} sentence={q.sentence} source={source} onClose={() => setQ(null)} />}
     </div>
   );
 }
 
-export function DictSheet({ word, sentence, source, onClose }: { word: string; sentence: string; source?: string; onClose: () => void }) {
+export function DictSheet({ word, sentence, source, onClose, depth = 0 }: { word: string; sentence: string; source?: string; onClose: () => void; depth?: number }) {
   const [r, setR] = useState<LookupResult | null>(null);
   const [err, setErr] = useState('');
   const [ms, setMs] = useState(0);
@@ -160,8 +178,13 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
 
   const hasCtx = !!inBook?.contexts.some((c) => c.sentence === sentence);
   const saved = new Set(inBook ? senseTracks(inBook).map((t) => t.sense) : []);
-  // 词族里点另一个词：在上面再开一张查词卡
-  const [sub, setSub] = useState('');
+  // 卡里还有不认识的词：点它再查一张，往上叠一层（✕ 或点空白处关掉这一层，回到上一张卡）
+  const [stack, setStack] = useState<Query[]>([]);
+  const push = (w: string, sent: string) => {
+    const word2 = w.trim();
+    if (!word2) return;
+    setStack((s) => [...s, { word: word2, sentence: sentenceForLookup(sent) }]);
+  };
   const c = r?.card;
   return (
     <div className="sheet-backdrop dict-backdrop" onClick={onClose}>
@@ -174,66 +197,75 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
         {err && <p className="err">{err}</p>}
         {c && r && (
           <>
-            <div className="dict-head">
-              <div>
-                <b className="dict-word">{c.lemma}</b>
-                {c.lemma.toLowerCase() !== word.toLowerCase() && <span className="muted small"> ← {word}</span>}
-                <span className={`badge ${LEVEL_TONE[r.level]}`}>{r.level}</span>
-                {sentence && isRareSense(r.level, r.sense) && (
-                  <span className="badge rare-sense" title="常见词，但这句里用的不是最常见的意思">
-                    熟词生义
-                  </span>
-                )}
-              </div>
-              <button className="ghost small" onClick={onClose} aria-label="关闭">
-                ✕
-              </button>
-            </div>
-            <DictPhonetics card={c} />
-            <ol className="dict-senses">
-              {c.senses.map((s, i) => (
-                <li key={i} className={r.sense === i && sentence ? 'hit' : ''}>
-                  <span className="pos">{s.pos}</span> {s.zh}
-                  {r.sense === i && sentence && <span className="hit-tag">本句</span>}
-                  {c.senses.length > 1 && (
-                    <button
-                      className={`ghost small sense-star ${saved.has(i) ? 'on' : ''}`}
-                      aria-label={saved.has(i) ? `取消收藏第 ${i + 1} 个意思` : `收藏第 ${i + 1} 个意思`}
-                      title={saved.has(i) ? '已收藏这个意思（单独复习）。点一下取消' : '只收藏这个意思，单独记掌握状态'}
-                      onClick={async () => {
-                        if (saved.has(i)) {
-                          if (inBook && saved.size > 1) await db.vocab.put(dropSense(inBook, i));
-                          return;
-                        }
-                        await addToVocab(c, r.level, r.sense === i && sentence ? { sentence, form: word, source, sense: i } : { sense: i, source });
-                      }}
-                    >
-                      {saved.has(i) ? '★' : '☆'}
-                    </button>
+            <LookupArea className="dict-body" source={source} onPick={push}>
+              <div className="dict-head">
+                <div>
+                  <b className="dict-word no-lookup">{c.lemma}</b>
+                  {c.lemma.toLowerCase() !== word.toLowerCase() && <span className="muted small"> ← {word}</span>}
+                  <span className={`badge ${LEVEL_TONE[r.level]}`}>{r.level}</span>
+                  {sentence && isRareSense(r.level, r.sense) && (
+                    <span className="badge rare-sense" title="常见词，但这句里用的不是最常见的意思">
+                      熟词生义
+                    </span>
                   )}
-                </li>
-              ))}
-            </ol>
-            {c.senses.length > 1 && <p className="muted small" style={{ margin: '-4px 0 6px' }}>☆ 按词义收藏：一个词的几个意思分开记、分开复习。{inBook ? `已收 ${saved.size} 个意思` : ''}</p>}
-            {r.sense === undefined && sentence && <p className="muted small">判断本句用的是哪个意思…</p>}
-            <DictExtras card={c} word={word} onPick={(w) => setSub(w)} />
-            {sentence && <blockquote className="dict-ctx">{highlight(sentence, word)}</blockquote>}
-            <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-              <button
-                className="primary"
-                disabled={(!!inBook && (hasCtx || !sentence)) || added}
-                onClick={async () => {
-                  await addToVocab(c, r.level, sentence ? { sentence, form: word, source, sense: r.sense } : undefined);
-                  setAdded(true);
-                }}
-              >
-                {inBook ? (hasCtx || !sentence || added ? '✓ 已在单词本' : '＋ 把这句也存进单词本') : added ? '✓ 已加入' : '＋ 加入单词本'}
-              </button>
-              <span className="muted small">{r.cached ? '缓存 · 即时' : `${(ms / 1000).toFixed(1)} 秒`}</span>
-            </div>
+                </div>
+                <button className="ghost small" onClick={onClose} aria-label="关闭">
+                  ✕
+                </button>
+              </div>
+              <DictPhonetics card={c} />
+              <ol className="dict-senses">
+                {c.senses.map((s, i) => (
+                  <li key={i} className={r.sense === i && sentence ? 'hit' : ''}>
+                    <span className="pos">{s.pos}</span> {s.zh}
+                    {r.sense === i && sentence && <span className="hit-tag">本句</span>}
+                    {c.senses.length > 1 && (
+                      <button
+                        className={`ghost small sense-star ${saved.has(i) ? 'on' : ''}`}
+                        aria-label={saved.has(i) ? `取消收藏第 ${i + 1} 个意思` : `收藏第 ${i + 1} 个意思`}
+                        title={saved.has(i) ? '已收藏这个意思（单独复习）。点一下取消' : '只收藏这个意思，单独记掌握状态'}
+                        onClick={async () => {
+                          if (saved.has(i)) {
+                            if (inBook && saved.size > 1) await db.vocab.put(dropSense(inBook, i));
+                            return;
+                          }
+                          await addToVocab(c, r.level, r.sense === i && sentence ? { sentence, form: word, source, sense: i } : { sense: i, source });
+                        }}
+                      >
+                        {saved.has(i) ? '★' : '☆'}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              {c.senses.length > 1 && <p className="muted small" style={{ margin: '-4px 0 6px' }}>☆ 按词义收藏：一个词的几个意思分开记、分开复习。{inBook ? `已收 ${saved.size} 个意思` : ''}</p>}
+              {r.sense === undefined && sentence && <p className="muted small">判断本句用的是哪个意思…</p>}
+              <DictExtras card={c} word={word} onPick={(w) => push(w, '')} />
+              {sentence && <blockquote className="dict-ctx">{highlight(sentence, word)}</blockquote>}
+              <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+                <button
+                  className="primary"
+                  disabled={(!!inBook && (hasCtx || !sentence)) || added}
+                  onClick={async () => {
+                    await addToVocab(c, r.level, sentence ? { sentence, form: word, source, sense: r.sense } : undefined);
+                    setAdded(true);
+                  }}
+                >
+                  {inBook ? (hasCtx || !sentence || added ? '✓ 已在单词本' : '＋ 把这句也存进单词本') : added ? '✓ 已加入' : '＋ 加入单词本'}
+                </button>
+                <span className="muted small">{r.cached ? '缓存 · 即时' : `${(ms / 1000).toFixed(1)} 秒`}</span>
+              </div>
+            </LookupArea>
+            {depth === 0 && (
+              <p className="muted small" style={{ margin: 0 }}>
+                词卡里不认识的词，点一下就能接着查。
+              </p>
+            )}
           </>
         )}
-        {sub && <DictSheet key={sub} word={sub} sentence="" source={source} onClose={() => setSub('')} />}
+        {stack.map((q, i) => (
+          <DictSheet key={`${q.word}|${i}`} word={q.word} sentence={q.sentence} source={source} depth={depth + 1} onClose={() => setStack((s) => s.slice(0, i))} />
+        ))}
       </div>
     </div>
   );
