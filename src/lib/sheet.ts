@@ -1,6 +1,7 @@
 /**
  * 整页批改：拍一整页作业（可以再拍答案页），AI 一次找出每道题、判对错、给出位置；
- * 前端按位置把每道题裁出来，学生勾选「错题 / 不会做 / 蒙对 / 好题 / 跳过」，一次性加入。
+ * 前端按位置把每道题裁出来。做错、没写、AI 拿不准的题先自动出讲解（可以追问），学生看完再决定：
+ * 加进错题本（错题 / 不会做 / 蒙对 / 好题）还是「看懂了，不用加」；没决定的（待定）不加入。
  * 加入后每道题都是「待复盘」，AI 诊断在后台一道一道补上（和录题页一样）。
  *
  * 草稿（页面照片、每道题的裁图和判断）存在本机，离开页面、iPad 锁屏都不会丢。
@@ -18,7 +19,8 @@ export const SHEET_KEY = 'sheetDraft';
 /** 草稿里的图片挂在这个假的错题 id 下面，加入时再改到真正的错题上 */
 export const SHEET_OWNER = 'sheet-draft';
 
-export type SheetChoice = Outcome | '跳过';
+/** 待定：还没决定（做错 / 没写 / 拿不准的题一开始都是待定，先看讲解再决定） */
+export type SheetChoice = Outcome | '跳过' | '待定';
 export interface SheetItem extends SheetQuestion {
   id: string;
   /** 第几张作业页 */
@@ -27,6 +29,11 @@ export interface SheetItem extends SheetQuestion {
   crop?: string;
   figureIds: string[];
   choice: SheetChoice;
+  /** AI 讲解（答案 / 思路 / 解析 / 你错在哪） */
+  explain?: string;
+  explainErr?: string;
+  /** 追问 */
+  chat?: { q: string; a: string }[];
 }
 export interface SheetPageState {
   image: string;
@@ -42,7 +49,18 @@ export interface SheetDraft {
 }
 
 export function defaultChoice(v: SheetVerdict): SheetChoice {
-  return v === '错' ? '做错' : v === '未作答' ? '不会做' : v === '不确定' ? '做错' : '跳过';
+  return v === '对' ? '跳过' : '待定';
+}
+
+/** 需要先讲解的题：做错、没写、AI 拿不准 */
+export const needsExplain = (it: Pick<SheetItem, 'verdict'>) => it.verdict !== '对';
+/** 会被加入错题本的题 */
+export const willAdd = (it: Pick<SheetItem, 'choice'>) => it.choice !== '跳过' && it.choice !== '待定';
+
+/** 讲解和追问合成一段 Markdown，加入错题本时存下来 */
+export function explainMarkdown(it: Pick<SheetItem, 'explain' | 'chat'>): string | undefined {
+  if (!it.explain) return undefined;
+  return [it.explain, ...(it.chat || []).map((t) => `**我问：** ${t.q}\n\n${t.a}`)].join('\n\n---\n\n');
 }
 
 export async function loadSheet(): Promise<SheetDraft | null> {
@@ -82,7 +100,7 @@ export function sheetMistake(
     createdAt: now,
     updatedAt: now,
     source: { ...m.source, kind: d.kind, note: `整页批改 第 ${it.no} 题` },
-    outcome: it.choice === '跳过' ? '做错' : it.choice,
+    outcome: willAdd(it) ? (it.choice as Outcome) : '做错',
     // 结果是学生自己勾的，后台诊断回来不覆盖
     touched: ['outcome'],
     images: { photos: img.photo ? [img.photo] : [], figures: img.figures },
@@ -90,6 +108,7 @@ export function sheetMistake(
     myChoice: mine || undefined,
     myAnswerText: !mine && it.mine.trim() ? it.mine.trim() : undefined,
     answerKey: keyL || keyMd ? { status: '已录入', choice: keyL || undefined, markdown: keyMd } : { status: '稍后补' },
+    sheetExplain: explainMarkdown(it),
   };
 }
 
@@ -119,7 +138,7 @@ export async function replaceCrop(it: SheetItem, blob: Blob): Promise<SheetItem>
 export async function commitSheet(d: SheetDraft): Promise<string[]> {
   const ids: string[] = [];
   const now = Date.now();
-  const chosen = d.items.filter((x) => x.choice !== '跳过');
+  const chosen = d.items.filter(willAdd);
   for (const [k, it] of chosen.entries()) {
     const m = sheetMistake(it, d, { photo: it.crop, figures: it.figureIds }, now + k);
     for (const im of [it.crop, ...it.figureIds]) if (im) await db.images.update(im, { mistakeId: m.id });

@@ -189,18 +189,7 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
                 ✕
               </button>
             </div>
-            {(c.phonetic?.uk || c.phonetic?.us || !c.isPhrase) && (
-              <div className="row wrap dict-ph">
-                {c.phonetic?.uk && <span>英 /{c.phonetic.uk}/</span>}
-                <button className="chip" onClick={() => speak(c.lemma, 'uk')}>
-                  🔊 英
-                </button>
-                {c.phonetic?.us && <span>美 /{c.phonetic.us}/</span>}
-                <button className="chip" onClick={() => speak(c.lemma, 'us')}>
-                  🔊 美
-                </button>
-              </div>
-            )}
+            <DictPhonetics card={c} />
             <ol className="dict-senses">
               {c.senses.map((s, i) => (
                 <li key={i} className={r.sense === i && sentence ? 'hit' : ''}>
@@ -227,44 +216,7 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
             </ol>
             {c.senses.length > 1 && <p className="muted small" style={{ margin: '-4px 0 6px' }}>☆ 按词义收藏：一个词的几个意思分开记、分开复习。{inBook ? `已收 ${saved.size} 个意思` : ''}</p>}
             {r.sense === undefined && sentence && <p className="muted small">判断本句用的是哪个意思…</p>}
-            {Object.keys(c.forms).length > 0 && (
-              <div className="dict-sec">
-                <span className="muted small">词形</span>
-                <div className="row wrap">
-                  {Object.entries(c.forms).map(([k, v]) => (
-                    <span key={k} className="kv">
-                      <i>{FORM_LABELS[k] || k}</i> {v}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-            {c.derivatives.length > 0 && <FamilySection card={c} onPick={(w) => setSub(w)} />}
-            {c.collocations.length > 0 && (
-              <div className="dict-sec">
-                <span className="muted small">搭配</span>
-                <ul className="plain">
-                  {c.collocations.map((x) => (
-                    <li key={x.phrase}>
-                      <b>{x.phrase}</b> {x.zh}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {c.confusables.length > 0 && (
-              <div className="dict-sec">
-                <span className="muted small">易混</span>
-                <ul className="plain">
-                  {c.confusables.map((x) => (
-                    <li key={x.word}>
-                      <b>{x.word}</b> {x.diff}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <TextbookSection lemma={c.lemma} word={word} forms={[c.lemma, word, ...Object.values(c.forms)]} phrase={c.isPhrase} />
+            <DictExtras card={c} word={word} onPick={(w) => setSub(w)} />
             {sentence && <blockquote className="dict-ctx">{highlight(sentence, word)}</blockquote>}
             <div className="row wrap" style={{ justifyContent: 'space-between' }}>
               <button
@@ -284,6 +236,70 @@ export function DictSheet({ word, sentence, source, onClose }: { word: string; s
         {sub && <DictSheet key={sub} word={sub} sentence="" source={source} onClose={() => setSub('')} />}
       </div>
     </div>
+  );
+}
+
+/** 音标 + 发音（查词卡和单词本共用） */
+export function DictPhonetics({ card: c }: { card: DictCard }) {
+  if (!(c.phonetic?.uk || c.phonetic?.us || !c.isPhrase)) return null;
+  return (
+    <div className="row wrap dict-ph">
+      {c.phonetic?.uk && <span>英 /{c.phonetic.uk}/</span>}
+      <button className="chip" onClick={() => speak(c.lemma, 'uk')}>
+        🔊 英
+      </button>
+      {c.phonetic?.us && <span>美 /{c.phonetic.us}/</span>}
+      <button className="chip" onClick={() => speak(c.lemma, 'us')}>
+        🔊 美
+      </button>
+    </div>
+  );
+}
+
+/** 词义下面的部分：词形、词族、搭配、易混、课本例句（查词卡和单词本共用，内容完全一样） */
+export function DictExtras({ card: c, word, onPick }: { card: DictCard; word?: string; onPick: (w: string) => void }) {
+  const w = word || c.lemma;
+  return (
+    <>
+      {Object.keys(c.forms || {}).length > 0 && (
+        <div className="dict-sec">
+          <span className="muted small">词形</span>
+          <div className="row wrap">
+            {Object.entries(c.forms).map(([k, v]) => (
+              <span key={k} className="kv">
+                <i>{FORM_LABELS[k] || k}</i> {v}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {(c.derivatives?.length || 0) > 0 && <FamilySection card={c} onPick={onPick} />}
+      {(c.collocations?.length || 0) > 0 && (
+        <div className="dict-sec">
+          <span className="muted small">搭配</span>
+          <ul className="plain">
+            {c.collocations.map((x) => (
+              <li key={x.phrase}>
+                <b>{x.phrase}</b> {x.zh}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(c.confusables?.length || 0) > 0 && (
+        <div className="dict-sec">
+          <span className="muted small">易混</span>
+          <ul className="plain">
+            {c.confusables.map((x) => (
+              <li key={x.word}>
+                <b>{x.word}</b> {x.diff}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <TextbookSection lemma={c.lemma} word={w} forms={[c.lemma, w, ...Object.values(c.forms || {})]} phrase={c.isPhrase} />
+    </>
   );
 }
 

@@ -1,23 +1,31 @@
 /**
- * 📄 整页批改：拍一整页作业，AI 按题分开、判对错，勾一勾一次性加入错题 / 好题。
+ * 📄 整页批改：拍一整页作业，AI 按题分开、判对错。
+ * 做错、没写、拿不准的题排在前面，先自动出讲解（可以追问），看懂了再决定要不要加进错题本；做对的收在后面。
  */
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { compressImage } from '../lib/image';
 import { explainError } from '../lib/llm';
+import { explainSheetItem } from '../lib/ai';
 import { getImageBlob, putImage, useImageURL } from '../lib/mistakes';
 import { useSettings } from '../lib/settings';
-import { commitSheet, discardSheet, gradePage, loadSheet, replaceCrop, saveSheet, SHEET_OWNER, type SheetChoice, type SheetDraft, type SheetItem } from '../lib/sheet';
+import { commitSheet, discardSheet, gradePage, loadSheet, needsExplain, replaceCrop, saveSheet, SHEET_OWNER, willAdd, type SheetChoice, type SheetDraft, type SheetItem } from '../lib/sheet';
 import { MISTAKE_SUBJECTS, SOURCE_KINDS, type MistakeSubject, type SourceKind } from '../lib/types';
 import PhotoCropper from '../ui/PhotoCropper';
 import QuestionView, { FigMd } from '../ui/QuestionView';
 
 const CHOICES: { v: SheetChoice; label: string }[] = [
-  { v: '做错', label: '错题' },
+  { v: '做错', label: '记成错题' },
   { v: '不会做', label: '不会做' },
   { v: '蒙对', label: '蒙对' },
   { v: '好题', label: '⭐ 好题' },
-  { v: '跳过', label: '跳过' },
+  { v: '跳过', label: '看懂了，不用加' },
+];
+const RIGHT_CHOICES: { v: SheetChoice; label: string }[] = [
+  { v: '跳过', label: '不加' },
+  { v: '蒙对', label: '其实是蒙对的' },
+  { v: '好题', label: '⭐ 好题' },
+  { v: '做错', label: 'AI 判错了，我是错的' },
 ];
 const VERDICT_TONE = { 对: 'ok', 错: 'bad', 未作答: 'bad', 不确定: 'warn' } as const;
 const LAST = 'sheetSubject';
@@ -27,10 +35,80 @@ function Shot({ id, alt }: { id?: string; alt: string }) {
   return url ? <img className="sheet-crop" src={url} alt={alt} /> : <div className="sheet-crop empty" />;
 }
 
-function ItemCard({ it, onChange, onRecrop }: { it: SheetItem; onChange: (x: SheetItem) => void; onRecrop: () => void }) {
-  const [open, setOpen] = useState(false);
+interface ItemProps {
+  it: SheetItem;
+  /** 正在出讲解 / 回答追问 */
+  working: boolean;
+  onChange: (x: SheetItem) => void;
+  onRecrop: () => void;
+  onExplain: (ask?: string) => Promise<void>;
+}
+
+function Explain({ it, working, onExplain }: Pick<ItemProps, 'it' | 'working' | 'onExplain'>) {
+  const [ask, setAsk] = useState('');
+  const [err, setErr] = useState('');
+  if (!it.explain) {
+    if (it.explainErr)
+      return (
+        <div className="sheet-explain">
+          <p className="small warn-text">讲解没出来：{it.explainErr}</p>
+          <button className="small" disabled={working} onClick={() => onExplain()}>
+            重试
+          </button>
+        </div>
+      );
+    return working ? (
+      <div className="sheet-explain">
+        <p className="small muted">
+          <span className="spinner" /> AI 正在讲这道题…
+        </p>
+      </div>
+    ) : null;
+  }
   return (
-    <Card className={`sheet-item ${it.choice === '跳过' ? 'skip' : ''}`}>
+    <div className="sheet-explain">
+      <div className="sheet-explain-h small">💡 讲解</div>
+      <FigMd text={it.explain} figures={it.figureIds} />
+      {(it.chat || []).map((t, i) => (
+        <div key={i} className="sheet-qa">
+          <p className="small">
+            <b>我问：</b>
+            {t.q}
+          </p>
+          <FigMd text={t.a} figures={it.figureIds} />
+        </div>
+      ))}
+      <form
+        className="row sheet-ask"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const q = ask.trim();
+          if (!q || working) return;
+          setErr('');
+          try {
+            await onExplain(q);
+            setAsk('');
+          } catch (x) {
+            setErr(explainError(x));
+          }
+        }}
+      >
+        <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="还有哪里不懂？问一句，比如「第二步为什么要平方」" aria-label={`追问第 ${it.no} 题`} style={{ flex: 1 }} />
+        <button type="submit" disabled={!ask.trim() || working}>
+          {working ? <span className="spinner" /> : '问'}
+        </button>
+      </form>
+      {err && <p className="small warn-text">{err}</p>}
+    </div>
+  );
+}
+
+function ItemCard({ it, working, onChange, onRecrop, onExplain }: ItemProps) {
+  const [open, setOpen] = useState(false);
+  const wrong = needsExplain(it);
+  const choices = wrong ? CHOICES : RIGHT_CHOICES;
+  return (
+    <Card className={`sheet-item ${wrong ? 'wrong' : 'right'} ${it.choice === '跳过' ? 'skip' : ''}`}>
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
         <b>第 {it.no} 题</b>
         <span className="row">
@@ -50,9 +128,16 @@ function ItemCard({ it, onChange, onRecrop }: { it: SheetItem; onChange: (x: She
           <FigMd text={it.note} inline />
         </p>
       )}
-      {it.verdict === '不确定' && <p className="small warn-text">AI 拿不准，自己看一眼再定。</p>}
+      {it.verdict === '不确定' && <p className="small warn-text">AI 拿不准，看完讲解自己定。</p>}
+      <Explain it={it} working={working} onExplain={onExplain} />
+      {!wrong && !it.explain && !working && (
+        <button className="ghost small" onClick={() => onExplain()}>
+          💡 有疑问？看讲解
+        </button>
+      )}
+      <div className="small sheet-q">{wrong ? (it.choice === '待定' ? '看完讲解，要加进错题本吗？' : '加进错题本：') : '要加进来吗？'}</div>
       <div className="seg wrap sheet-choices" role="radiogroup" aria-label={`第 ${it.no} 题加入方式`}>
-        {CHOICES.map((c) => (
+        {choices.map((c) => (
           <button key={c.v} className={it.choice === c.v ? 'on' : ''} role="radio" aria-checked={it.choice === c.v} onClick={() => onChange({ ...it, choice: c.v })}>
             {c.label}
           </button>
@@ -80,13 +165,19 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
   const [recrop, setRecrop] = useState<{ it: SheetItem; page: Blob } | null>(null);
   const live = useRef<SheetDraft | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const explAbort = useRef<AbortController | null>(null);
+  const [working, setWorking] = useState<Set<string>>(new Set());
+  const explaining = useRef(false);
 
   useEffect(() => {
     loadSheet().then((x) => {
       live.current = x;
       setD(x);
     });
-    return () => abort.current?.abort();
+    return () => {
+      abort.current?.abort();
+      explAbort.current?.abort();
+    };
   }, []);
   /** 改草稿：同时存进本机，离开页面也不丢 */
   const update = async (fn: (x: SheetDraft) => SheetDraft) => {
@@ -96,6 +187,56 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
     setD(next);
     await saveSheet(next);
   };
+
+  /** 出一道题的讲解；ask 有值就是追问 */
+  const explainOne = async (id: string, ask?: string) => {
+    const it = live.current?.items.find((x) => x.id === id);
+    if (!it || !live.current) return;
+    explAbort.current ||= new AbortController();
+    setWorking((w) => new Set(w).add(id));
+    try {
+      const crop = it.crop ? await getImageBlob(it.crop) : null;
+      const history = ask && it.explain ? [{ q: '', a: it.explain }, ...(it.chat || [])] : [];
+      const a = await explainSheetItem(
+        live.current.subject,
+        { stem: it.stem, options: it.options, mine: it.mine, answer: it.answer, keySource: it.keySource, note: it.note, figures: it.figureIds.length },
+        crop || null,
+        history,
+        ask,
+        explAbort.current.signal,
+      );
+      await update((x) => ({ ...x, items: x.items.map((t) => (t.id !== id ? t : ask ? { ...t, chat: [...(t.chat || []), { q: ask, a }] } : { ...t, explain: a, explainErr: undefined })) }));
+    } catch (e) {
+      if (explAbort.current?.signal.aborted) return;
+      if (ask) throw e;
+      await update((x) => ({ ...x, items: x.items.map((t) => (t.id === id ? { ...t, explainErr: explainError(e) } : t)) }));
+    } finally {
+      setWorking((w) => {
+        const n = new Set(w);
+        n.delete(id);
+        return n;
+      });
+    }
+  };
+  /** 做错、没写、拿不准的题依次自动出讲解 */
+  const explainAll = async () => {
+    if (explaining.current) return;
+    explaining.current = true;
+    try {
+      for (;;) {
+        const next = live.current?.items.filter(needsExplain).sort((a, b) => a.page - b.page).find((t) => !t.explain && !t.explainErr);
+        if (!next || explAbort.current?.signal.aborted) break;
+        await explainOne(next.id);
+      }
+    } finally {
+      explaining.current = false;
+    }
+  };
+  const pendingExplain = !!d?.items.some((t) => needsExplain(t) && !t.explain && !t.explainErr);
+  useEffect(() => {
+    if (pendingExplain && s?.apiKey) explainAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingExplain, s?.apiKey]);
 
   /** 依次批改还没批的页 */
   const run = async () => {
@@ -138,14 +279,30 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
     live.current = null;
     setD(null);
     setBusy('');
-    setMsg(ids.length ? `已加入 ${ids.length} 道题，都在错题库「待复盘」里；AI 诊断在后台一道道补上。` : '没有勾选要加入的题。');
+    setMsg(ids.length ? `已加入 ${ids.length} 道题，都在错题库「待复盘」里，刚才的讲解也存在题里；AI 诊断在后台一道道补上。` : '没有要加入的题。');
   };
 
   if (d === undefined) return <p className="muted">加载中…</p>;
   const items = d ? [...d.items].sort((a, b) => a.page - b.page) : [];
-  const chosen = items.filter((x) => x.choice !== '跳过');
+  const wrongs = items.filter(needsExplain);
+  const rights = items.filter((x) => !needsExplain(x));
+  const chosen = items.filter(willAdd);
+  const undecided = items.filter((x) => x.choice === '待定').length;
   const count = (c: SheetChoice) => chosen.filter((x) => x.choice === c).length;
   const grading = d?.pages.some((p) => p.state === '排队' || p.state === '批改中');
+  const card = (it: SheetItem) => (
+    <ItemCard
+      key={it.id}
+      it={it}
+      working={working.has(it.id)}
+      onChange={(x) => update((dd) => ({ ...dd, items: dd.items.map((t) => (t.id === x.id ? x : t)) }))}
+      onRecrop={async () => {
+        const page = d && (await getImageBlob(d.pages[it.page].image));
+        if (page) setRecrop({ it, page });
+      }}
+      onExplain={(ask) => explainOne(it.id, ask)}
+    />
+  );
 
   return (
     <>
@@ -219,34 +376,33 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
             )}
             {items.length > 0 && (
               <p className="small muted">
-                AI 判的对错只是参考（尤其是大题），每道题下面可以改：错题 / 不会做 / 蒙对 / 好题 / 跳过。框得不准的点「重新框」。题里的图已经单独裁出来了。
+                做错、没写、AI 拿不准的 {wrongs.length} 道排在前面，每道都先出讲解，不懂可以接着问；看懂了再决定要不要加进错题本。做对的 {rights.length} 道收在最后。AI 判的对错只是参考（尤其是大题）。框得不准的点「重新框」。
               </p>
             )}
           </Card>
+          {wrongs.length > 0 && <h2 className="sheet-h">做错 / 没写 / 拿不准的 {wrongs.length} 道：先看讲解</h2>}
           <div className="sheet-grid">
-            {items.map((it) => (
-              <ItemCard
-                key={it.id}
-                it={it}
-                onChange={(x) => update((dd) => ({ ...dd, items: dd.items.map((t) => (t.id === x.id ? x : t)) }))}
-                onRecrop={async () => {
-                  const page = await getImageBlob(d.pages[it.page].image);
-                  if (page) setRecrop({ it, page });
-                }}
-              />
-            ))}
+            {wrongs.map((it) => card(it))}
           </div>
+          {rights.length > 0 && (
+            <details className="sheet-rights">
+              <summary>
+                <b>做对的 {rights.length} 道</b> <span className="muted small">点开可以改、可以看讲解</span>
+              </summary>
+              <div className="sheet-grid">{rights.map((it) => card(it))}</div>
+            </details>
+          )}
           {items.length > 0 && (
             <div className="sticky-actions">
               <button className="primary" disabled={!!busy || !chosen.length} onClick={add}>
-                一次性加入 {chosen.length} 道
+                加入错题本 {chosen.length} 道
               </button>
               <span className="small muted">
                 {(['做错', '不会做', '蒙对', '好题'] as const)
                   .filter((c) => count(c))
                   .map((c) => `${c === '做错' ? '错题' : c} ${count(c)}`)
-                  .join(' · ') || '还没勾'}
-                {' · '}跳过 {items.length - chosen.length}
+                  .join(' · ') || '还没选要加的题'}
+                {undecided > 0 && <span className="warn-text"> · 还有 {undecided} 道没决定（不会加入）</span>}
               </span>
             </div>
           )}

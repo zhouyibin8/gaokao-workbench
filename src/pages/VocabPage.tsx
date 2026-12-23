@@ -5,12 +5,12 @@ import { useEffect, useState } from 'react';
 import { loadTbVocab, pepLocs, type TbVocab } from '../lib/tbvocab';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { addToVocab, classifyTopics, dropSense, dueVocab, familyInBook, FORM_LABELS, rareSenseOf, senseTracks, spellStats } from '../lib/dict';
+import { addToVocab, classifyTopics, dropSense, dueVocab, rareSenseOf, senseTracks, spellStats } from '../lib/dict';
 import { explainError } from '../lib/llm';
 import { useLive } from '../lib/mistakes';
 import { useSettings } from '../lib/settings';
 import type { VocabEntry, VocabLevel } from '../lib/types';
-import { DictSheet, LookupArea } from '../ui/Lookup';
+import { DictExtras, DictPhonetics, DictSheet, LookupArea } from '../ui/Lookup';
 
 type Group = '时间' | '级别' | '话题' | '人教课本';
 const LEVELS: VocabLevel[] = ['初中', '必修', '选必', '课标外'];
@@ -87,7 +87,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
             if (lookupWord.trim()) setOpen(`?${lookupWord.trim()}`);
           }}
         >
-          <input value={lookupWord} onChange={(e) => setLookupWord(e.target.value)} placeholder="输入单词或短语查词" style={{ flex: 1, minWidth: 200 }} autoCapitalize="off" autoCorrect="off" />
+          <input value={lookupWord} onChange={(e) => setLookupWord(e.target.value)} placeholder="输入单词或短语查词" style={{ flex: 1, minWidth: 200 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-noink />
           <button type="submit" disabled={!lookupWord.trim()}>
             查词
           </button>
@@ -108,7 +108,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
             </button>
           ))}
         </div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="在单词本里搜" style={{ width: 180 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="在单词本里搜" style={{ width: 180 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-noink />
         <label className="row small">
           <input type="checkbox" checked={rareOnly} onChange={(e) => setRareOnly(e.target.checked)} /> 只看熟词生义（{all.filter((e) => rareSenseOf(e)).length}）
         </label>
@@ -162,10 +162,10 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
                       {e.card.phonetic?.uk && <div className="muted small">/{e.card.phonetic.uk}/</div>}
                     </td>
                     <td className="vzh">
-                      {e.card.senses.slice(0, 3).map((x, i) => (
+                      {e.card.senses.map((x, i) => (
                         <span key={i}>
                           <i className="pos">{x.pos}</i> {x.zh}
-                          {i < Math.min(3, e.card.senses.length) - 1 ? '；' : ''}
+                          {i < e.card.senses.length - 1 ? '；' : ''}
                         </span>
                       ))}
                     </td>
@@ -209,24 +209,9 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
                 ✕
               </button>
             </div>
+            <DictPhonetics card={cur.card} />
             <SenseList e={cur} />
-            {familyInBook(cur, all).length > 0 && (
-              <p className="small">
-                <span className="muted">同词族（单词本里）：</span>
-                {familyInBook(cur, all).map((f) => (
-                  <button key={f.lemma} className="chip" onClick={() => setOpen(f.lemma)}>
-                    {f.card.lemma} <i className="pos">{f.card.senses[0]?.pos}</i>
-                  </button>
-                ))}
-              </p>
-            )}
-            {Object.keys(cur.card.forms).length > 0 && (
-              <p className="small">
-                {Object.entries(cur.card.forms)
-                  .map(([k, v]) => `${FORM_LABELS[k] || k} ${v}`)
-                  .join(' · ')}
-              </p>
-            )}
+            <DictExtras card={cur.card} onPick={(w) => setOpen(all.some((x) => x.lemma === w.toLowerCase()) ? w.toLowerCase() : `?${w}`)} />
             <h3>收录的原句</h3>
             <LookupArea source="单词本">
               {cur.contexts.length ? (

@@ -202,7 +202,7 @@ export default function TbVocabPage() {
             </div>
           </div>
           <div className="row wrap tbv-filters">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索" style={{ width: 180 }} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索" style={{ width: 180 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-noink />
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="排序">
               <option value="nv">按版本数（越多越核心）</option>
               <option value="pep">按人教版课本词频</option>
@@ -266,7 +266,7 @@ export default function TbVocabPage() {
         <Card>
           <p className="muted small">全部版本课本正文里出现最多的词（词元，前 6000），单词表所在的页不计。可以用来挑「课本里反复出现、但还不熟」的词。已经会的点「×」隐藏（只存在这台 iPad 上，可以恢复）。</p>
           <div className="row wrap tbv-filters">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索" style={{ width: 180 }} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索" style={{ width: 180 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-noink />
             <label className="check">
               <input type="checkbox" checked={freqOnlyMissing} onChange={(e) => setFreqOnlyMissing(e.target.checked)} /> 只看不在高中单词表里的
             </label>

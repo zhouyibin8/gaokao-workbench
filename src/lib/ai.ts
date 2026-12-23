@@ -31,6 +31,7 @@ import * as PF from '../prompts/flow-cards';
 import * as PT3 from '../prompts/triplet';
 import * as PRW from '../prompts/essay-rewrite';
 import * as PSH from '../prompts/vision-sheet';
+import * as PSX from '../prompts/sheet-explain';
 import * as PB from '../prompts/bio-chain';
 import * as PK from '../prompts/dictation-check';
 import * as PX from '../prompts/en-extras';
@@ -130,6 +131,35 @@ export async function checkSheet(subject: Mistake['subject'], page: Blob, keys: 
   for (const k of keys) parts.push(await img(k));
   const qs = (await callJSON({ role: 'vision', purpose: '整页批改', system: PSH.system(subject, keys.length > 0), user: [...parts, { type: 'text', text: PSH.user(1, keys.length) }], timeoutMs: 240000, signal }, vSheet)).value;
   return qs.map((q) => ({ ...q, stem: tidyMarkdown(q.stem) }));
+}
+
+/**
+ * 整页批改里一道题的讲解（答案 / 思路 / 解析 / 你错在哪）。题里有图或没转写出题目时带裁图用识别模型，否则用推理模型。
+ * history：之前的讲解（q 为空）和追问；ask：新的追问。
+ */
+export async function explainSheetItem(
+  subject: Mistake['subject'],
+  q: { stem: string; options: string[]; mine: string; answer: string; keySource: string; note: string; figures: number },
+  crop: Blob | null,
+  history: { q: string; a: string }[] = [],
+  ask?: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const useImg = !!crop && (q.figures > 0 || !q.stem.trim());
+  const text = PSX.user({ ...q, hasImage: useImg });
+  const messages: ChatMessage[] = [
+    { role: 'system', content: PSX.system(subject) },
+    { role: 'user', content: useImg ? [await img(crop!), { type: 'text', text }] : text },
+  ];
+  for (const t of history) {
+    if (t.q) messages.push({ role: 'user', content: `${PSX.FOLLOW_UP}\n【追问】${t.q}` });
+    messages.push({ role: 'assistant', content: t.a });
+  }
+  if (ask) messages.push({ role: 'user', content: `${PSX.FOLLOW_UP}\n【追问】${ask}` });
+  const r = await chat({ role: useImg ? 'vision' : 'reasoning', purpose: ask ? '整页批改·追问' : '整页批改·讲解', messages, timeoutMs: 180000, signal });
+  const v = r.text.replace(/^```(?:markdown|md)?\s*\n/, '').replace(/\n```\s*$/, '').trim();
+  if (!v) throw new LlmError('parse', '模型没有输出内容');
+  return tidyMarkdown(v);
 }
 
 export async function transcribeHandwriting(b: Blob, signal?: AbortSignal): Promise<string> {

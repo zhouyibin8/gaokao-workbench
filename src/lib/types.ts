@@ -203,6 +203,8 @@ export interface Mistake {
   srs: { step: number; nextReviewAt: number; consecutiveCorrect: number };
   reviews: Review[];
   variants: Variant[];
+  /** 整页批改时看过的讲解和追问（Markdown） */
+  sheetExplain?: string;
   /** 学生在录题时亲手改过的字段（AI 诊断回来不覆盖） */
   touched?: ('outcome' | 'type' | 'nodes' | 'difficulty' | 'mine')[];
   /** 变式题多次校验不一致，暂不出变式 */

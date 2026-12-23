@@ -555,6 +555,12 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </Card>
       )}
 
+      {m.sheetExplain && (
+        <details className="card sheet-explain-saved">
+          <summary>📄 整页批改时看过的讲解</summary>
+          <FigMd text={m.sheetExplain} figures={m.images.figures} />
+        </details>
+      )}
       {reflected && <DiagnosisCard m={m} />}
       {reflected && track === '解题' && canSpot(m) && m.reviews.length > 0 && (
         <details className="card spot-wrap">

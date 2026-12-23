@@ -283,7 +283,7 @@ describe('去红笔 / 去蓝笔', () => {
 });
 
 import { vSheet } from '../src/lib/schema';
-import { defaultChoice, letterAnswer, sheetMistake } from '../src/lib/sheet';
+import { defaultChoice, explainMarkdown, letterAnswer, needsExplain, sheetMistake, willAdd } from '../src/lib/sheet';
 describe('整页批改', () => {
   it('schema：框裁到 0–1000，坏框为 null，判断不认识的算不确定', () => {
     const qs = vSheet({ questions: [
@@ -298,11 +298,22 @@ describe('整页批改', () => {
     expect(qs[1].verdict).toBe('不确定');
     expect(() => vSheet({ questions: [] })).toThrow();
   });
-  it('默认勾选：错 / 拿不准 → 错题，没写 → 不会做，对 → 跳过', () => {
-    expect(defaultChoice('错')).toBe('做错');
-    expect(defaultChoice('不确定')).toBe('做错');
-    expect(defaultChoice('未作答')).toBe('不会做');
+  it('默认：错 / 拿不准 / 没写 → 待定（先看讲解再决定，待定不加入），对 → 跳过', () => {
+    expect(defaultChoice('错')).toBe('待定');
+    expect(defaultChoice('不确定')).toBe('待定');
+    expect(defaultChoice('未作答')).toBe('待定');
     expect(defaultChoice('对')).toBe('跳过');
+    expect(needsExplain({ verdict: '不确定' })).toBe(true);
+    expect(needsExplain({ verdict: '对' })).toBe(false);
+    expect(willAdd({ choice: '待定' })).toBe(false);
+    expect(willAdd({ choice: '跳过' })).toBe(false);
+    expect(willAdd({ choice: '蒙对' })).toBe(true);
+  });
+  it('讲解和追问合成一段存进错题', () => {
+    expect(explainMarkdown({})).toBeUndefined();
+    expect(explainMarkdown({ explain: '**答案**：B', chat: [{ q: '为什么', a: '因为' }] })).toBe('**答案**：B\n\n---\n\n**我问：** 为什么\n\n因为');
+    const m = sheetMistake({ id: 'x', page: 0, figureIds: [], no: '1', box: null, figures: [], stem: '题', options: [], mine: '', answer: '', keySource: 'AI', verdict: '错', note: '', choice: '做错', explain: '讲解' }, { subject: '数学', kind: '作业' }, { figures: [] });
+    expect(m.sheetExplain).toBe('讲解');
   });
   it('字母答案', () => {
     expect(letterAnswer('a, c', 4)).toEqual(['A', 'C']);

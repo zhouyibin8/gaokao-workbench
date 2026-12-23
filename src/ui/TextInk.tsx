@@ -1,8 +1,8 @@
 /**
  * 文字框的输入方式（全站）：
  *  - 默认用系统键盘：Apple Pencil 点到文字框，也当成普通点按，弹出键盘，不进 iPad「随手写」。
- *    想让 Pencil 直接写进框里，在设置里打开；个别框（单词拼写）标了 data-scribble，一直可以直接写。
- *  - 要手写时点框右上角的 ✍️：弹出手写板，写完 AI 识别成文字，插到光标处。
+ *    想让 Pencil 直接写进框里，在设置里打开；标了 data-scribble 的框一直可以直接写（现在没有框用它）。
+ *  - 要手写时点框右上角的 ✍️：弹出手写板，写完 AI 识别成文字，插到光标处。标了 data-noink 的框（单词本、单词复习）不放 ✍️，只用键盘。
  */
 import { useEffect, useRef, useState } from 'react';
 import { transcribeHandwriting } from '../lib/ai';

@@ -14,6 +14,12 @@ function reply(body) {
   const user = body.messages.find((m) => m.role === 'user')?.content;
   const userText = typeof user === 'string' ? user : Array.isArray(user) ? user.filter((p) => p.type === 'text').map((p) => p.text).join('\n') : '';
   const hasImage = Array.isArray(user) && user.some((p) => p.type === 'image_url');
+  if (sys.includes('给学生讲这道题')) {
+    const last = Array.isArray(body?.messages) ? body.messages[body.messages.length - 1] : null;
+    const lastText = typeof last?.content === 'string' ? last.content : '';
+    if (lastText.includes('【追问】')) return '因为 $a^2=4$ 时 $a$ 可以是 $\\pm 2$，第二步平方后要把负根也考虑进去。';
+    return '**答案**：B\n\n**思路**：先沿斜面分解重力。\n\n**解析**：\n\n$$a=g\\sin\\theta=5\\,\\text{m/s}^2$$\n\n**你错在哪**：你选了 C，把 $\\sin\\theta$ 写成了 $\\cos\\theta$。';
+  }
   if (sys.includes('把学生作文里改好的句子变成仿写任务')) {
     const n = (userText.match(/^\d+\. 原句/gm) || []).length || 1;
     return JSON.stringify({ items: Array.from({ length: n }, (_, i) => ({ pattern: i ? 'It is … that …' : 'Not only …, but also …', why: '递进有层次', tasks: [{ topic: '校园活动', cue: '写你参加的一次社团活动带来的两点收获' }, { topic: '环保', cue: '写垃圾分类对社区的两个好处' }] })) });
