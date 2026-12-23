@@ -137,6 +137,8 @@ export interface Variant {
   source?: VariantSource;
   /** 家长后台发来的题的 id（防止重复加） */
   pid?: string;
+  /** 配图（images 表 id），题干里 [图1]、[图2]… 依次对应。家长后台插的图会传到私有仓库，iPad 收题时下载 */
+  figures?: string[];
   /** 做过了（「变式待做」里主动做，或复习时做）：时间、对没对 */
   doneAt?: number;
   doneCorrect?: boolean;

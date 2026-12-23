@@ -17,8 +17,9 @@ import { putRepoFile } from './reports';
 import { getRepoJSON, listRepoDir, putRepoFiles } from './repo';
 import { fetchSnapshot, restoreSnapshot } from './sync';
 import { isParentDevice } from './device';
-import { resetRemoteImages } from './imageSync';
+import { fetchRemoteImage, imagePath, resetRemoteImages } from './imageSync';
 import { vVariant } from './schema';
+import { VARIANT_CORE } from '../prompts/variant';
 import { getTbSource } from './textbook';
 import type { Mistake, Note, NoteSubject, Variant, VariantSource } from './types';
 
@@ -26,6 +27,8 @@ export const OUTBOX_PATH = 'parent/outbox.json';
 export const CLAUDE_DIR = 'parent/claude';
 export const KB_DIR = 'kb';
 export const DRAFTS_KEY = 'parentDrafts';
+/** 家长上传的变式配图在 images 表里的 mistakeId */
+export const PARENT_IMG = '_parent';
 export const PARENT_KEY = 'parentState';
 const OUTBOX_APPLIED = 'outboxApplied';
 const OUTBOX_FORMAT = 'gaokao-parent-outbox';
@@ -39,6 +42,8 @@ export interface VariantDraft {
   answer: string;
   solution: string;
   changed?: string;
+  /** 配图（images 表 id）：家长上传的存成 mistakeId '_parent'，也可以直接用原题的图 */
+  figures?: string[];
   source: Exclude<VariantSource, 'AI'>;
   /** DeepSeek 出的题经过了独立校验；Claude / 手写的靠家长自己看 */
   checked: boolean;
@@ -112,7 +117,7 @@ export async function pullMirror(f: typeof fetch = fetch) {
 
 // ---------------- 发回 iPad ----------------
 export function draftToVariant(d: VariantDraft): Variant {
-  return { stem: d.stem, options: d.options?.length ? d.options : undefined, answer: d.answer, solution: d.solution, changed: d.changed || '', verified: true, createdAt: d.createdAt, source: d.source, pid: d.id };
+  return { stem: d.stem, options: d.options?.length ? d.options : undefined, figures: d.figures?.length ? d.figures : undefined, answer: d.answer, solution: d.solution, changed: d.changed || '', verified: true, createdAt: d.createdAt, source: d.source, pid: d.id };
 }
 export async function sendDrafts(ds: VariantDraft[], f: typeof fetch = fetch): Promise<number> {
   if (!ds.length) return 0;
@@ -122,6 +127,10 @@ export async function sendDrafts(ds: VariantDraft[], f: typeof fetch = fetch): P
   // 新的发过去；发过又改了（sentAt 被清掉）的换成新版本
   const add = ds.filter((d) => !byId.has(d.id) || !d.sentAt).map((d) => ({ id: d.id, mistakeId: d.mistakeId, variant: draftToVariant(d), sentAt: now, rev: byId.has(d.id) ? now : undefined }));
   if (!add.length) return 0;
+  // 家长上传的配图先传到仓库（原题的图 iPad 本来就有）
+  const figIds = [...new Set(ds.filter((d) => add.some((x) => x.id === d.id)).flatMap((d) => d.figures || []))];
+  const mine = (await db.images.bulkGet(figIds)).filter((r): r is NonNullable<typeof r> => !!r && r.mistakeId === PARENT_IMG);
+  if (mine.length) await putRepoFiles(await Promise.all(mine.map(async (r) => ({ path: imagePath(r.id, r.blob.type), bytes: new Uint8Array(await r.blob.arrayBuffer()) }))), `家长后台：变式配图 ${mine.length} 张`, f);
   const ids = new Set(add.map((x) => x.id));
   // 只留最近 300 条（iPad 早就收过的旧题不用一直留着）
   const next: Outbox = { ...cur, items: [...cur.items.filter((x) => !ids.has(x.id)), ...add].slice(-300), removed: (cur.removed || []).filter((x) => !ids.has(x)) };
@@ -175,6 +184,10 @@ export async function applyOutbox(f: typeof fetch = fetch): Promise<number> {
     }
     if (todo.length) await db.kv.put({ key: OUTBOX_APPLIED, value: [...applied] });
   });
+  // 变式的配图本机没有就从仓库下载（这次没下成的下次同步再试）
+  const figs = [...new Set((await db.mistakes.toArray()).flatMap((m) => m.variants.filter((v) => v.pid).flatMap((v) => v.figures || [])))];
+  const have = await db.images.bulkGet(figs);
+  await Promise.all(figs.filter((_, i) => !have[i]).map((id) => fetchRemoteImage(id, f)));
   return n;
 }
 
@@ -238,15 +251,16 @@ function ownNoteBlock(n: Note, o: BlockOpts): string {
 export const FORMAT_SPEC = `只输出一个 \`\`\`json 代码块，格式：
 \`\`\`json
 {"format":"${VARIANTS_FORMAT}","items":[
-  {"mistakeId":"原题的 ID，原样照抄","stem":"题干（Markdown，公式用 $LaTeX$，化学式 $\\\\ce{...}$）","options":["选择题 4 个选项，不带 A.","…"],"answer":"最简最终答案（选择题只写字母）","solution":"简洁解析","changed":"一句话：改了什么"}
+  {"mistakeId":"原题的 ID，原样照抄","stem":"题干（Markdown，公式用 $LaTeX$，化学式 $\\\\ce{...}$）","options":["选择题 4 个选项，不带 A.","…"],"answer":"最简最终答案（选择题只写字母）","solution":"简洁解析","changed":"一句话：原题用什么情境考什么 → 新题换成什么情境、什么问法"}
 ]}
 \`\`\`
 不是选择题就不要 options。`;
 
 export function variantRules(perQ: number, ask: string) {
   return [
-    `- 每道错题出 ${perQ} 道变式：考同一个考点、同一个方法（看「核心一句话」和她的笔记），改数据、情境或设问方式之一，难度相当。`,
-    '- 题目条件完整、答案唯一；自己独立再解一遍确认答案对，不确定的不要出。',
+    `- 每道错题出 ${perQ} 道变式，考同一个考点、同一个方法（看「核心一句话」和她的笔记）。${perQ > 1 ? '几道之间情境也要互不相同。' : ''}`,
+    VARIANT_CORE,
+    '- 自己独立再解一遍确认答案对，不确定的不要出。',
     '- 原题有配图的：不能依赖原图，需要图就改成文字描述的情境。',
     '- 原题是选择题就出选择题。',
     '- 针对她的错因和笔记里写的易错点设计，让她这次能检验自己是不是真的会了。',

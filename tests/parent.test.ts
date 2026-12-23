@@ -207,5 +207,36 @@ describe('家长后台：仓库往返', () => {
     await applyOutbox(gh.f);
     expect((await db.mistakes.get('q1'))!.variants.map((v) => v.stem)).toEqual(['第一道（改）', '第三道']);
   });
+
+  it('变式配图：家长上传的图发题时传到仓库，iPad 收题时下载；原题的图直接用', async () => {
+    const gh = fakeGithub();
+    const jpg = new Uint8Array([0xff, 0xd8, 9, 9]);
+    await db.mistakes.put(mk({ images: { photos: ['orig1'], figures: [] } }));
+    await db.images.put({ id: 'pf1', mistakeId: '_parent', blob: new Blob([jpg], { type: 'image/jpeg' }), createdAt: 1 });
+    const [d] = await addDrafts([{ mistakeId: 'q1', stem: '如图 [图1]、[图2]', answer: '1', solution: '', figures: ['pf1', 'orig1'], source: '家长', checked: false }]);
+    await sendDrafts([d], gh.f);
+    expect([...gh.files.keys()]).toContain('sync/images/pf1.jpg');
+    expect([...gh.files.keys()]).not.toContain('sync/images/orig1.jpg');
+    // iPad：没有 pf1，有原题的 orig1
+    await db.images.clear();
+    await db.images.put({ id: 'orig1', mistakeId: 'q1', blob: new Blob([jpg], { type: 'image/jpeg' }), createdAt: 1 });
+    resetRemoteImages();
+    await applyOutbox(gh.f);
+    const v = (await db.mistakes.get('q1'))!.variants[0];
+    expect(v.figures).toEqual(['pf1', 'orig1']);
+    expect((await db.images.get('pf1'))?.mistakeId).toBe('_remote');
+  });
+});
+
+describe('变式提示词：从根本出发', () => {
+  it('DeepSeek 出题、复制给 Claude、仓库说明都要求换情境、换设问，禁止只改数字', async () => {
+    const { generate } = await import('../src/prompts/variant');
+    const { kbReadme } = await import('../src/lib/parent');
+    for (const t of [generate('物理'), claudeBrief([mk({})], [], { perQ: 2, ask: '' }), kbReadme('x')]) {
+      expect(t).toContain('情境要换');
+      expect(t).toContain('禁止**只改数字');
+    }
+    expect(claudeBrief([mk({})], [], { perQ: 2, ask: '' })).toContain('几道之间情境也要互不相同');
+  });
 });
 

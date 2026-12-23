@@ -67,7 +67,7 @@ export default function PrintPage({ go }: { go: (r: string) => void }) {
                 {m.subject} · {m.source.kind} {m.source.date}
                 {v ? ' · 变式' : ''}
               </div>
-              <QuestionView number={i + 1} stem={v ? v.stem : m.stem.markdown} options={v ? v.options : m.stem.options} figures={v ? [] : m.images.figures} />
+              <QuestionView number={i + 1} stem={v ? v.stem : m.stem.markdown} options={v ? v.options : m.stem.options} figures={v ? v.figures || [] : m.images.figures} />
               {space && <div className="print-space" />}
             </li>
           );

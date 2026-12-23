@@ -167,7 +167,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const base = kind === '同类题' && peer ? peer : m;
   const stem = isVariant && variant ? variant.stem : base.stem.markdown;
   const options = isVariant ? variant?.options : base.stem.options;
-  const figures = isVariant ? [] : base.images.figures;
+  const figures = isVariant ? variant?.figures || [] : base.images.figures;
   const keyLetters = isVariant ? (variant && /^[A-H]+$/.test(variant.answer.replace(/[\s,，、]/g, '')) ? [...variant.answer.replace(/[\s,，、]/g, '')].sort() : undefined) : base.answerKey.choice;
   const autoJudge = !!options?.length && !!keyLetters?.length;
   /** 思路抽测：只写破题思路，不算完 */
@@ -324,7 +324,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
           {!m.reviewFocus && ef.done.length > 0 && <span className="muted small">（第{ef.done.map((p) => `(${p})`).join('')}问已掌握，分段复习）</span>}
         </p>
       )}
-      <InkOverlay hint={m.subject === '英语' ? '长句用「/」断开：主干、从句、插入语各一段' : '圈出关键条件、隐含条件和问的是什么（圈画时点不了选项）'}>
+      <InkOverlay hint={isVariant ? undefined : m.subject === '英语' ? '长句用「/」断开：主干、从句、插入语各一段' : '圈出关键条件、隐含条件和问的是什么（圈画时点不了选项）'}>
       <div className="paper" ref={paperRef}>
         <QuestionView stem={stem} figures={figures} />
         {options?.length ? (

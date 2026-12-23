@@ -51,14 +51,14 @@ function Redirect({ to, go }: { to: string; go: Go }) {
 }
 const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'home', label: '今日', el: (go) => <HomePage go={go} /> },
-  { id: 'add', label: '＋ 录题', el: (go) => <AddPage go={go} /> },
-  { id: 'inbox', label: '📥 快拍收件箱', el: (go) => <InboxPage go={go} /> },
-  { id: 'sheet', label: '📄 整页批改', el: (go) => <SheetPage go={go} /> },
+  { id: 'add', label: '录题', el: (go) => <AddPage go={go} /> },
+  { id: 'inbox', label: '快拍收件箱', el: (go) => <InboxPage go={go} /> },
+  { id: 'sheet', label: '整页批改', el: (go) => <SheetPage go={go} /> },
   { id: 'list', label: '错题库', el: (go) => <ListPage go={go} /> },
-  { id: 'variants', label: '📝 变式待做', el: (go) => <VariantsPage go={go} /> },
+  { id: 'variants', label: '变式待做', el: (go) => <VariantsPage go={go} /> },
   // 旧的「知识库」页并进了 Notes：旧链接直接去 Notes
   { id: 'knowledge', label: '知识库', el: (go) => <Redirect to="notes" go={go} /> },
-  { id: 'dictation', label: '✍️ 语文默写小测', el: (go) => <DictationPage go={go} /> },
+  { id: 'dictation', label: '语文默写小测', el: (go) => <DictationPage go={go} /> },
   { id: 'vocab', label: '单词本', el: (go) => <VocabPage go={go} /> },
   { id: 'essays', label: '作文', el: (go) => <EssaysPage go={go} /> },
   { id: 'board', label: '看板 · 周报', el: (go) => <DashboardPage go={go} /> },
@@ -66,7 +66,7 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'exams', label: '考试', el: () => <ExamsPage /> },
   { id: 'textbook', label: '课本', el: () => <TextbookPage /> },
   { id: 'tbvocab', label: '课本词表', el: () => <TbVocabPage /> },
-  { id: 'curriculum', label: '🌳 知识树', el: () => <CurriculumPage /> },
+  { id: 'curriculum', label: '知识树', el: () => <CurriculumPage /> },
   { id: 'settings', label: '设置', el: () => <SettingsPage /> },
   { id: 'data', label: '用量与备份', el: () => <DataPage /> },
   { id: 'parent', label: '家长后台', el: (go) => <ParentPage go={go} /> },
@@ -86,6 +86,14 @@ const NAV_BASE: { label: string; ids: string[] }[] = [
 /** 家长的设备：家长后台放最上面 */
 const NAV = isParentDevice() ? [{ label: '家长后台', ids: ['parent'] }, ...NAV_BASE.map((g) => ({ ...g, ids: g.ids.filter((x) => x !== 'parent') }))] : NAV_BASE;
 const SUB_LABEL: Record<string, string> = { trash: '回收站', board: '看板', reports: '日报 / 周报', settings: '设置' };
+/** 侧栏图标：组用组名、页面用 id。图标单独渲染（读屏不读），组名仍是存折叠状态的 key */
+const ICON: Record<string, string> = {
+  今日: '☀️', 错题: '🎯', 英语单词: '🔤', 作文: '✒️', 'Notes · 知识库': '📒', 考试: '📊', '看板 · 周报': '📈', 资料: '📚', 设置: '⚙️', 家长后台: '👪',
+  add: '➕', inbox: '📥', sheet: '📄', list: '🗂️', variants: '📝', dictation: '✍️', trash: '🗑️',
+  vocab: '📖', tbvocab: '📋', board: '📈', reports: '📨', textbook: '📕', curriculum: '🌳',
+  settings: '🔧', data: '💾', parent: '👪', deploy: '🚀', conn: '📡', vision: '👁️', pdf: '🩺', report: '🧾',
+};
+const Ic = ({ k }: { k: string }) => (ICON[k] ? <span className="nav-ic" aria-hidden>{ICON[k]}</span> : null);
 const SIDE_KEY = 'sideHidden';
 const OPEN_KEY = 'navOpen';
 
@@ -221,6 +229,7 @@ export default function App() {
             if (single)
               return (
                 <button key={g.label} className={`nav ${active ? 'on' : ''}`} onClick={() => go(g.ids[0])}>
+                  <Ic k={g.label} />
                   {g.label}
                 </button>
               );
@@ -228,7 +237,10 @@ export default function App() {
             return (
               <div key={g.label} className={`nav-group ${open ? 'open' : ''}`}>
                 <button className={`nav nav-head ${active ? 'in' : ''}`} aria-expanded={open} onClick={() => toggleGroup(g.label, open && !active)}>
-                  <span>{g.label}</span>
+                  <span>
+                    <Ic k={g.label} />
+                    {g.label}
+                  </span>
                   <span className="nav-caret" aria-hidden>
                     {open ? '▾' : '▸'}
                   </span>
@@ -237,6 +249,7 @@ export default function App() {
                   <div className={`nav-sub ${open ? '' : 'closed'}`}>
                     {g.ids.map((id) => (
                       <button key={id} className={`nav ${id === navId ? 'on' : ''}`} onClick={() => go(id)}>
+                        <Ic k={id} />
                         {SUB_LABEL[id] || MAIN.find((p) => p.id === id)?.label}
                       </button>
                     ))}
@@ -245,6 +258,7 @@ export default function App() {
                         <summary className="nav-sep">技术验证（Phase 0）</summary>
                         {TOOLS.map((p) => (
                           <button key={p.id} className={`nav ${p.id === navId ? 'on' : ''}`} onClick={() => go(p.id)}>
+                            <Ic k={p.id} />
                             {p.label}
                           </button>
                         ))}

@@ -10,7 +10,7 @@ import { isParentDevice, setParentDevice } from '../lib/device';
 import { mistakeNoteId, mistakeTitle, placeOf } from '../lib/kb';
 import { fetchRemoteImage, IMAGE_SYNC_KEY, type ImageSyncState } from '../lib/imageSync';
 import { explainError } from '../lib/llm';
-import { alive, useImageURL, useLive } from '../lib/mistakes';
+import { alive, putImage, useImageURL, useLive } from '../lib/mistakes';
 import {
   addDrafts,
   claudeBrief,
@@ -21,6 +21,7 @@ import {
   parseVariants,
   patchDraft,
   pullMirror,
+  PARENT_IMG,
   retractSent,
   pushKb,
   saveDrafts,
@@ -28,6 +29,7 @@ import {
   type VariantDraft,
 } from '../lib/parent';
 import { loadSettings } from '../lib/settings';
+import { compressImage } from '../lib/image';
 import { dayStart } from '../lib/srs';
 import { getTbSource, setTbSource } from '../lib/textbook';
 import type { Mistake, MistakeStatus, Note } from '../lib/types';
@@ -414,9 +416,17 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
                         <NoteView markdown={n.markdown} />
                       </div>
                     )}
-                    <a className="small" href={`#/m/${m.id}`}>
-                      ↗ 在应用里打开这题
-                    </a>
+                    <div className="row small">
+                      <button
+                        onClick={async () => {
+                          await addDrafts([{ mistakeId: m.id, stem: '', answer: '', solution: '', source: '家长', checked: false }]);
+                          onMade();
+                        }}
+                      >
+                        ✍️ 自己出一道
+                      </button>
+                      <a href={`#/m/${m.id}`}>↗ 在应用里打开这题</a>
+                    </div>
                   </div>
                 )}
               </div>
@@ -474,13 +484,18 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
 
 // ---------------- 变式题：看、改、打印、发到 iPad ----------------
 function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]; onPrint: () => void }) {
+  // 「自己出一道」新建的空题直接打开编辑
   const [edit, setEdit] = useState<string | null>(null);
+  const blank = [...drafts].sort((a, b) => b.createdAt - a.createdAt).find((d) => !d.stem.trim())?.id;
+  useEffect(() => {
+    if (blank) setEdit(blank);
+  }, [blank]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState<'待发' | '已发' | '全部'>('待发');
   const byId = new Map(ms.map((m) => [m.id, m]));
   const list = drafts.filter((d) => show === '全部' || (show === '待发' ? !d.sentAt : !!d.sentAt)).sort((a, b) => b.createdAt - a.createdAt);
-  const picked = drafts.filter((d) => d.pick);
+  const picked = drafts.filter((d) => d.pick && d.stem.trim() && d.answer.trim());
   /** 删掉：发过的同时从她的 iPad 上拿掉 */
   const remove = async (ds: VariantDraft[]) => {
     const sent = ds.filter((d) => d.sentAt || byId.get(d.mistakeId)?.variants.some((v) => v.pid === d.id));
@@ -565,10 +580,10 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
                   {d.ask && <span className="muted">要求：{d.ask}</span>}
                 </div>
                 {edit === d.id ? (
-                  <DraftEditor d={d} onDone={() => setEdit(null)} />
+                  <DraftEditor d={d} m={m} onDone={() => setEdit(null)} />
                 ) : (
                   <>
-                    <QuestionView stem={d.stem} options={d.options} />
+                    <QuestionView stem={d.stem || '（还没写题目，点「改」）'} options={d.options} figures={d.figures} />
                     <details>
                       <summary className="small">答案和解析</summary>
                       <p>
@@ -596,17 +611,69 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
     </>
   );
 }
-function DraftEditor({ d, onDone }: { d: VariantDraft; onDone: () => void }) {
+function DraftEditor({ d, m, onDone }: { d: VariantDraft; m?: Mistake; onDone: () => void }) {
   const [stem, setStem] = useState(d.stem);
   const [opts, setOpts] = useState((d.options || []).join('\n'));
   const [answer, setAnswer] = useState(d.answer);
   const [solution, setSolution] = useState(d.solution);
+  const [figs, setFigs] = useState<string[]>(d.figures || []);
+  const [pickOrig, setPickOrig] = useState(false);
+  const origImgs = m ? [...new Set([...m.images.figures, ...(m.images.stem ? [m.images.stem] : m.images.photos)])] : [];
+  /** 加一张图：题干里还没写 [图N] 就接在最后 */
+  const addFig = (id: string) => {
+    const next = [...figs, id];
+    setFigs(next);
+    const tag = `[图${next.length}]`;
+    if (!stem.includes(tag)) setStem((s) => (s.trim() ? `${s.trimEnd()}\n\n${tag}` : tag));
+  };
   return (
     <div className="pedit">
       <label className="small">
-        题干（Markdown，公式 $…$）
+        题干（Markdown，公式 $…$；配图写 [图1]、[图2]）
         <textarea rows={5} value={stem} onChange={(e) => setStem(e.target.value)} />
       </label>
+      <div className="small">
+        <b>配图</b>
+        <div className="pimgs">
+          {figs.map((id, i) => (
+            <figure key={id} className="pimg pfig">
+              <Thumb id={id} />
+              <figcaption>
+                图{i + 1}{' '}
+                <button className="ghost link" onClick={() => setFigs(figs.filter((x) => x !== id))}>
+                  去掉
+                </button>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        <div className="row wrap">
+          <label className="btn-like">
+            ＋ 上传图片
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label="上传配图"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) addFig(await putImage(PARENT_IMG, await compressImage(file, 1600)));
+              }}
+            />
+          </label>
+          {origImgs.length > 0 && <button onClick={() => setPickOrig(!pickOrig)}>{pickOrig ? '收起' : '＋ 用原题的图'}</button>}
+        </div>
+        {pickOrig && (
+          <div className="pimgs">
+            {origImgs.map((id) => (
+              <button key={id} className="ghost pfig-pick" disabled={figs.includes(id)} onClick={() => addFig(id)} aria-label="用这张图">
+                <Thumb id={id} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <label className="small">
         选项（一行一个，不是选择题就空着）
         <textarea rows={4} value={opts} onChange={(e) => setOpts(e.target.value)} />
@@ -627,7 +694,8 @@ function DraftEditor({ d, onDone }: { d: VariantDraft; onDone: () => void }) {
             const o = opts.split('\n').map((x) => x.trim()).filter(Boolean);
             const changedText = stem !== d.stem || answer !== d.answer;
             // 改了题干或答案：DeepSeek 的校验就不算数了
-            await patchDraft(d.id, { stem, options: o.length ? o : undefined, answer, solution, checked: d.checked && !changedText, sentAt: undefined });
+            const figsChanged = figs.join() !== (d.figures || []).join();
+            await patchDraft(d.id, { stem, options: o.length ? o : undefined, figures: figs.length ? figs : undefined, answer, solution, checked: d.checked && !changedText && !figsChanged, sentAt: undefined });
             onDone();
           }}
         >
@@ -678,7 +746,7 @@ function DraftPrint({ drafts, ms, onBack }: { drafts: VariantDraft[]; ms: Mistak
         {drafts.map((d, i) => (
           <li key={d.id} className="print-q">
             <div className="small muted">{byId.get(d.mistakeId)?.subject}</div>
-            <QuestionView number={i + 1} stem={d.stem} options={d.options} />
+            <QuestionView number={i + 1} stem={d.stem} options={d.options} figures={d.figures} />
             {space && <div className="print-space" />}
           </li>
         ))}
@@ -825,5 +893,10 @@ function RemoteImg({ id, label }: { id: string; label: string }) {
       <figcaption className="small muted">{label}</figcaption>
     </figure>
   );
+}
+/** 编辑时的小图（本机没有就从仓库下载） */
+function Thumb({ id }: { id: string }) {
+  const url = useImageURL(id);
+  return url ? <img src={url} alt="" /> : <div className="pimg-none small muted">加载中…</div>;
 }
 

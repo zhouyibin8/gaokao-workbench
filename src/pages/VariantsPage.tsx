@@ -33,7 +33,6 @@ export default function VariantsPage({ go }: { go: (r: string) => void }) {
       <h1>
         变式待做 <span className="muted small">{all.filter((x) => !x.v.doneAt).length} 道</span>
       </h1>
-      <p className="muted small">家长后台出给你的变式题（考的是你错过的同一个点）。有空就做，不用等复习排到；做错了，原题会放进今天的复习。</p>
       <div className="row wrap">
         <div className="seg">
           <button className={tab === '待做' ? 'on' : ''} onClick={() => setTab('待做')}>
@@ -70,7 +69,6 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
   const [picked, setPicked] = useState<string[]>([]);
   const [shown, setShown] = useState(!!v.doneAt);
   const keyLetters = v.options?.length && /^[A-H]+$/.test(v.answer.replace(/[\s,，、]/g, '')) ? v.answer.replace(/[\s,，、]/g, '').split('') : null;
-  const multi = (keyLetters?.length || 0) > 1;
   const autoRight = keyLetters ? picked.length === keyLetters.length && picked.every((l) => keyLetters.includes(l)) : null;
   const marks =
     shown && keyLetters && v.options
@@ -82,26 +80,32 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
   };
   return (
     <li className="vitem card">
-      <div className="row wrap small" style={{ justifyContent: 'space-between' }}>
-        <span className="muted">
-          {n}. {m.subject} · 原题：<FigMd text={mistakeTitle(m)} inline />
-        </span>
-        <span className="row">
-          {v.doneAt && <Badge tone={v.doneCorrect ? 'ok' : 'bad'}>{v.doneCorrect ? '✓ 做对' : '✗ 做错'} · {day(v.doneAt)}</Badge>}
-          <a href={`#/m/${m.id}`} className="small">
-            看原题
-          </a>
-        </span>
-      </div>
-      <QuestionView stem={v.stem} />
-      {v.options?.length ? <Options options={v.options} marks={marks} /> : null}
+      {/* 做之前不给任何提示（原题是哪道、考什么都不显示），做完才出来 */}
+      {shown ? (
+        <div className="row wrap small" style={{ justifyContent: 'space-between' }}>
+          <span className="muted">
+            {n}. {m.subject} · 原题：<FigMd text={mistakeTitle(m)} inline />
+          </span>
+          <span className="row">
+            {v.doneAt && <Badge tone={v.doneCorrect ? 'ok' : 'bad'}>{v.doneCorrect ? '✓ 做对' : '✗ 做错'} · {day(v.doneAt)}</Badge>}
+            <a href={`#/m/${m.id}`} className="small">
+              看原题
+            </a>
+          </span>
+        </div>
+      ) : (
+        <div className="small muted">{n}.</div>
+      )}
+      <QuestionView stem={v.stem} figures={v.figures} />
+      {v.options?.length ? <Options options={v.options} figures={v.figures} marks={marks} /> : null}
       {keyLetters && !v.doneAt && !shown && (
         <div className="row wrap">
           {v.options!.map((_, j) => (
             <button
               key={j}
               className={picked.includes(LETTERS[j]) ? 'primary' : ''}
-              onClick={() => setPicked((p) => (multi ? (p.includes(LETTERS[j]) ? p.filter((x) => x !== LETTERS[j]) : [...p, LETTERS[j]].sort()) : [LETTERS[j]]))}
+              // 单选多选都能点多个（不提示是不是多选）
+              onClick={() => setPicked((p) => (p.includes(LETTERS[j]) ? p.filter((x) => x !== LETTERS[j]) : [...p, LETTERS[j]].sort()))}
             >
               {LETTERS[j]}
             </button>
@@ -116,7 +120,6 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
           >
             交卷
           </button>
-          {multi && <span className="muted small">多选</span>}
         </div>
       )}
       {!keyLetters && !shown && (
@@ -124,7 +127,6 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
           <button className="primary" onClick={() => setShown(true)}>
             做完了，看答案
           </button>
-          <span className="muted small">在纸上或草稿里做完再看</span>
         </div>
       )}
       {shown && (

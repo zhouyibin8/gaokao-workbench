@@ -1002,3 +1002,8 @@ em.qual { font-style: normal; font-weight: 600; color: #9a4a00; text-decoration:
 .vlist { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 12px; }
 .vitem { display: flex; flex-direction: column; gap: 8px; }
 .vans { border-top: 1px dashed var(--line); padding-top: 8px; }
+.pfig img, .pfig-pick img { max-height: 160px; max-width: 220px; }
+.pfig-pick { padding: 2px; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: none; }
+.pfig-pick:disabled { opacity: .35; }
+.btn-like { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; }
+.nav-ic { display: inline-block; width: 1.6em; text-align: center; margin-right: 4px; }
