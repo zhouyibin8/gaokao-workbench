@@ -81,7 +81,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
     setMsg('');
     try {
       const r = await pullMirror();
-      setMsg(`拉取好了：${r.mistakes} 道错题、${r.notes} 篇 Notes（iPad 在 ${fmt(r.savedAt)} 同步的）`);
+      setMsg(`拉取好了：${r.mistakes} 道错题、${r.notes} 篇 Notes、${r.vocab} 条单词本记录（iPad 在 ${fmt(r.savedAt)} 同步的）`);
     } catch (e) {
       setMsg('拉取失败：' + explainError(e));
     } finally {
@@ -98,6 +98,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
           <span className="muted small">
             数据：iPad {fmt(st.savedAt)} 同步 · 本机 {fmt(st.pulledAt)} 拉取
           </span>
+          <button disabled={!!busy || !st.pulledAt} onClick={() => go('vocab')}>单词本 / 打印词表</button>
           <button className="primary" disabled={!!busy} onClick={pull}>
             {busy || '拉取最新'}
           </button>
@@ -105,7 +106,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
       </div>
       {msg && <p className="small">{msg}</p>}
       {st.pulledAt && <ImageStatus img={img} />}
-      {!st.pulledAt && <p className="pwarn small">第一次用：先点右上角「拉取最新」，把妹妹 iPad 同步上来的错题和 Notes 拉到这台设备。</p>}
+      {!st.pulledAt && <p className="pwarn small">第一次用：先点右上角「拉取最新」，把妹妹 iPad 同步上来的错题、Notes 和单词本 拉到这台设备。</p>}
       <div className="seg wrap" role="tablist">
         {(['总览', '错题', '变式', 'Claude'] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
@@ -595,7 +596,7 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
                     </details>
                     {(() => {
                       const v = theirs(d);
-                      if (!v?.work?.length && !v?.aiCheck) return null;
+                      if (!v || !(v.work?.length || v.aiCheck || v.myChoice?.length)) return null;
                       return (
                         <details className="small" open={v.doneCorrect === false}>
                           <summary>她的作答{v.myChoice?.length ? `（选 ${v.myChoice.join('')}）` : ''}</summary>

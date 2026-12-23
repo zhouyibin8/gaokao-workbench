@@ -1,6 +1,6 @@
 /**
  * 变式待做（学生）：家长后台发来的变式题，可以自己找时间做，不用等复习排到。
- * - 大题小题都要交作答（拍照 / 草稿板），交了才看答案；AI 对照答案看过程；自己判对错。
+ * - 选择题点选项即可交卷，大题提交照片或草稿板笔迹，交了才看答案；AI 对照答案看过程；自己判对错。
  * - 做错了自己选：和原题放一起（原题今天复习）/ 另记一道新错题（错因不一样）/ 两个都要。
  * - 做过的会同步给家长后台（家长能看到做没做、对没对）。
  */
@@ -90,8 +90,9 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
   const board = useRef<ScratchBoardHandle>(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  const submitted = !!v.work?.length || !!v.doneAt;
-  const keyLetters = v.options?.length && /^[A-H]+$/.test(v.answer.replace(/[\s,，、]/g, '')) ? v.answer.replace(/[\s,，、]/g, '').split('') : null;
+  const submitted = !!v.work?.length || !!v.myChoice?.length || !!v.doneAt;
+  const isChoice = !!v.options?.length;
+  const keyLetters = isChoice && /^[A-H]+$/.test(v.answer.replace(/[\s,，、]/g, '')) ? v.answer.replace(/[\s,，、]/g, '').split('') : null;
   const mine = v.myChoice || picked;
   const choiceRight = keyLetters ? mine.length === keyLetters.length && mine.every((l) => keyLetters.includes(l)) : null;
   const marks =
@@ -120,13 +121,13 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
       const b = await board.current.exportImage();
       if (b) blobs.push(b);
     }
-    if (!blobs.length) return;
+    if (isChoice ? !picked.length : !blobs.length) return;
     onDone();
-    await submitVariantWork(m.id, v.pid!, blobs, keyLetters ? picked : undefined);
+    await submitVariantWork(m.id, v.pid!, blobs, isChoice ? picked : undefined);
     photos.forEach((p) => URL.revokeObjectURL(p.url));
     setPhotos([]);
     setBoardOn(false);
-    await check(blobs);
+    if (blobs.length) await check(blobs);
   };
   const file = async (how: '原题' | '新题' | '都要') => {
     setBusy('记下来…');
@@ -138,7 +139,7 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
       setBusy('');
     }
   };
-  const canSubmit = (photos.length > 0 || (boardOn && ink)) && (!keyLetters || picked.length > 0);
+  const canSubmit = isChoice ? picked.length > 0 : photos.length > 0 || (boardOn && ink);
 
   return (
     <li className="vitem card">
@@ -163,7 +164,7 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
 
       {!submitted && (
         <div className="vwork">
-          {keyLetters && (
+          {isChoice && (
             <div className="row wrap">
               <span className="small">我选：</span>
               {v.options!.map((_, j) => (
@@ -235,6 +236,7 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
               ))}
             </div>
           ) : null}
+          {isChoice && !keyLetters && mine.length > 0 && <p>你选了 {mine.join('')}</p>}
           {keyLetters && mine.length > 0 && <p>{choiceRight ? `✓ 选对了（${mine.join('')}）` : `✗ 你选了 ${mine.join('')}，答案是 ${keyLetters.join('')}`}</p>}
           <p>
             <b>答案：</b>
