@@ -3,6 +3,7 @@
  * 存在 reports 表里给学生看；打开了「发邮件」的话，同一份 Markdown 上传到私有仓库 reports/，
  * 仓库里的 GitHub Actions 每晚把当天日报（周日加周报）发到 Berry 的邮箱。报告里没有题目原文。
  */
+import { isParentDevice } from './device';
 import { displayPath } from './curriculum/knowledge';
 import { callText } from './ai';
 import { db } from './db';
@@ -117,7 +118,7 @@ export async function putRepoFile(path: string, content: string | Uint8Array, me
 /** 把还没上传的报告传上去。没开同步就什么都不做 */
 export async function uploadPending(fetchImpl: typeof fetch = fetch): Promise<number> {
   const sync = await getReportSync();
-  if (!sync.enabled || !navigator.onLine) return 0;
+  if (!sync.enabled || !navigator.onLine || isParentDevice()) return 0;
   const rows = (await db.reports.toArray()).filter((r) => !r.uploadedAt);
   let n = 0;
   try {

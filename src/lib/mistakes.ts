@@ -1,4 +1,5 @@
 import { topicKey } from './curriculum/knowledge';
+import { isParentDevice } from './device';
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { db } from './db';
@@ -125,6 +126,13 @@ export function useLive<T>(fn: () => Promise<T> | T, deps: unknown[]): T | undef
 export function useImageURL(id: string | undefined): string | undefined {
   const img = useLive<StoredImage | undefined>(() => (id ? db.images.get(id) : undefined), [id]);
   const [url, setUrl] = useState<string>();
+  // 家长后台的设备上本机没有图：从私有仓库下载（下完存进本机，上面的 liveQuery 自动刷新）
+  useEffect(() => {
+    if (!id || !isParentDevice()) return;
+    db.images.get(id).then((x) => {
+      if (!x) import('./imageSync').then((m) => m.fetchRemoteImage(id));
+    });
+  }, [id]);
   useEffect(() => {
     if (!img) return setUrl(undefined);
     const u = URL.createObjectURL(img.blob);

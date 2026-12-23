@@ -10,6 +10,7 @@
  */
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
 import { LAST_BACKUP_KEY, stripKeys } from './backup';
+import { isParentDevice } from './device';
 import { db, type KV } from './db';
 import { putRepoFile } from './reports';
 import type { Settings } from './settings';
@@ -55,7 +56,7 @@ export async function setDataSync(p: Partial<DataSync>) {
 }
 
 /** 这些 kv 不同步：密钥、同步自身的状态、本机备份时间 */
-const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe']);
+const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe', 'imageSync', 'parentDrafts', 'parentState']);
 
 export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
   const [mistakes, vocab, essayPrompts, essays, exams, notes, reports, kv, inbox] = await Promise.all([
@@ -105,7 +106,7 @@ let busy = false;
 /** 上传（有变化才传）。force：手动点「立即同步」，忽略 10 分钟间隔 */
 export async function syncData(opts: { force?: boolean; urgent?: boolean; fetchImpl?: typeof fetch } = {}): Promise<'uploaded' | 'unchanged' | 'skipped' | 'error'> {
   const st = await getDataSync();
-  if (!st.enabled || busy || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'skipped';
+  if (!st.enabled || busy || isParentDevice() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'skipped';
   if (!(await getTbSource()).token) return 'skipped';
   const gap = opts.urgent ? 2 * 60 * 1000 : MIN_GAP; // 切到后台：至少隔 2 分钟，免得来回切换就提交一次
   if (!opts.force && st.lastAt && Date.now() - st.lastAt < gap) return 'skipped';

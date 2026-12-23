@@ -129,6 +129,8 @@ export function afterReflection(at: number, intervals: number[]): SrsState {
 export function reviewKindFor(m: Pick<Mistake, 'status' | 'variants' | 'variantSkipped'> & Partial<Pick<Mistake, 'variantPlan' | 'stem' | 'images' | 'ideaDrill' | 'subject' | 'difficulty' | 'reviews' | 'srs' | 'fade'>>, track: Track = '解题'): ReviewKind {
   if (m.status === '待变式验证') {
     if (track === '背诵') return '原题';
+    // 家长后台发来的题（DeepSeek / Claude / 家长写的，家长看过）：不管有没有配图都用它
+    if (m.variants?.some((v) => v.source && v.source !== 'AI')) return '变式';
     const plan = m.stem ? variantPlanOf(m as Pick<Mistake, 'variantPlan' | 'stem' | 'images'>) : (m.variantPlan ?? 'ai');
     if (plan === 'peer') return '同类题';
     return plan === 'ai' && !m.variantSkipped ? '变式' : '原题';

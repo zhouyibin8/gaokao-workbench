@@ -1,0 +1,750 @@
+/**
+ * 家长后台（Berry 用）：统一看妹妹的全部错题和 Notes → 出变式（DeepSeek / Claude / 自己写）→ 看过改过 → 打印 / 发到 iPad。
+ * 数据流见 lib/parent.ts。家长设备只读：在这里不改妹妹的错题，只出题。
+ */
+import { useMemo, useState } from 'react';
+import { Badge, Card } from '../components';
+import { makeVariant } from '../lib/ai';
+import { db } from '../lib/db';
+import { isParentDevice, setParentDevice } from '../lib/device';
+import { mistakeNoteId, mistakeTitle, placeOf } from '../lib/kb';
+import { explainError } from '../lib/llm';
+import { alive, useLive } from '../lib/mistakes';
+import {
+  addDrafts,
+  claudeBrief,
+  getDrafts,
+  getParentState,
+  importFromRepo,
+  kbFiles,
+  parseVariants,
+  patchDraft,
+  pullMirror,
+  pushKb,
+  saveDrafts,
+  sendDrafts,
+  type VariantDraft,
+} from '../lib/parent';
+import { loadSettings } from '../lib/settings';
+import { dayStart } from '../lib/srs';
+import { getTbSource, setTbSource } from '../lib/textbook';
+import type { Mistake, MistakeStatus, Note } from '../lib/types';
+import { NoteView } from '../ui/MistakeNote';
+import QuestionView, { FigMd } from '../ui/QuestionView';
+import { AnswerKey } from './MistakePage';
+import { setPrintIds } from './PrintPage';
+
+type Tab = '总览' | '错题' | '变式' | 'Claude';
+const SUBS = ['数学', '物理', '化学', '生物', '英语', '语文'] as const;
+const STATUSES: MistakeStatus[] = ['待复盘', '巩固中', '待变式验证', '已掌握'];
+const fmt = (t?: number) => (t ? new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—');
+
+function download(name: string, text: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export default function ParentPage({ go }: { go: (r: string) => void }) {
+  const parent = isParentDevice();
+  const data = useLive(async () => {
+    const [ms, ns, drafts, st, src] = await Promise.all([db.mistakes.toArray(), db.notes.toArray(), getDrafts(), getParentState(), getTbSource()]);
+    return { ms: ms.filter(alive), ns, drafts, st, hasToken: !!src.token };
+  }, []);
+  const [tab, setTab] = useState<Tab>('总览');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState('');
+  const [printing, setPrinting] = useState(false);
+  if (!data) return <p className="muted">加载中…</p>;
+  const { ms, ns, drafts, st, hasToken } = data;
+
+  if (!parent || !hasToken) return <Setup parent={parent} hasToken={hasToken} localCount={ms.length} />;
+  if (printing) return <DraftPrint drafts={drafts.filter((d) => d.pick)} ms={ms} onBack={() => setPrinting(false)} />;
+
+  const pull = async () => {
+    setBusy('正在拉取…');
+    setMsg('');
+    try {
+      const r = await pullMirror();
+      setMsg(`拉取好了：${r.mistakes} 道错题、${r.notes} 篇 Notes（iPad 在 ${fmt(r.savedAt)} 同步的）`);
+    } catch (e) {
+      setMsg('拉取失败：' + explainError(e));
+    } finally {
+      setBusy('');
+    }
+  };
+  const waiting = drafts.filter((d) => !d.sentAt).length;
+  return (
+    <div className="page parent">
+      <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+        <h1>家长后台</h1>
+        <div className="row">
+          <span className="muted small">
+            数据：iPad {fmt(st.savedAt)} 同步 · 本机 {fmt(st.pulledAt)} 拉取
+          </span>
+          <button className="primary" disabled={!!busy} onClick={pull}>
+            {busy || '拉取最新'}
+          </button>
+        </div>
+      </div>
+      {msg && <p className="small">{msg}</p>}
+      {!st.pulledAt && <p className="pwarn small">第一次用：先点右上角「拉取最新」，把妹妹 iPad 同步上来的错题和 Notes 拉到这台设备。</p>}
+      <div className="seg wrap" role="tablist">
+        {(['总览', '错题', '变式', 'Claude'] as Tab[]).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+            {t === '变式' ? `变式题${drafts.length ? `（${waiting} 待发 / 共 ${drafts.length}）` : ''}` : t === 'Claude' ? '用 Claude 出题' : t}
+          </button>
+        ))}
+      </div>
+      {tab === '总览' && <Overview ms={ms} ns={ns} drafts={drafts} onPick={(sub) => { setTab('错题'); setSel(new Set()); setFilterSub(sub); }} />}
+      {tab === '错题' && <MistakeList ms={ms} ns={ns} drafts={drafts} sel={sel} setSel={setSel} go={go} onMade={() => setTab('变式')} />}
+      {tab === '变式' && <Drafts drafts={drafts} ms={ms} onPrint={() => setPrinting(true)} />}
+      {tab === 'Claude' && <ClaudeTab ms={ms} ns={ns} st={st} onImported={() => setTab('变式')} />}
+      <hr />
+      <p className="muted small">
+        这台是家长的设备：只从仓库拉数据来看，不上传。在这里打开错题、做复习改动的只是这台的副本，不会回到她的 iPad；要改题目请在她的 iPad 上改。
+        图片：她的 iPad 每次同步最多传 20 张，第一次要多打开几次才传完；没传到的图这里先不显示。{' '}
+        <button
+          className="ghost link small"
+          onClick={async () => {
+            if (!confirm('这台不再作为家长的设备？会清掉这台上的副本数据、草稿和 token（不影响她的 iPad 和仓库）。')) return;
+            await db.delete();
+            setParentDevice(false);
+            location.reload();
+          }}
+        >
+          这台不再作为家长设备
+        </button>
+      </p>
+    </div>
+  );
+}
+// 总览点科目 → 错题页按这一科筛（跨组件传一下，免得再引入状态库）
+let pendingSub = '';
+function setFilterSub(s: string) {
+  pendingSub = s;
+}
+
+// ---------------- 第一次设置 ----------------
+function Setup({ parent, hasToken, localCount }: { parent: boolean; hasToken: boolean; localCount: number }) {
+  const [token, setToken] = useState('');
+  const [msg, setMsg] = useState('');
+  return (
+    <div className="page">
+      <h1>家长后台</h1>
+      <p>
+        在<b>你自己的</b>手机 / 电脑 / 平板上打开这个网址，就能看到妹妹的全部错题和 Notes，出变式题、打印给她，或者发到她的 iPad 上复习。
+      </p>
+      <Card title="怎么连到妹妹的数据">
+        <ol className="small">
+          <li>妹妹的 iPad 已经在自动同步文字数据到你的私有仓库（「用量与备份」里的「自动同步」）；图片也会跟着传（每次最多 20 张，慢慢传完）。</li>
+          <li>这台设备填一个 token：和 iPad 上那个一样的 fine-grained token 就行，权限要 <b>Contents: Read and write</b>（发题给 iPad 要写入）。token 只存在这台设备上。</li>
+          <li>标记「这台是家长的设备」：这台以后只从仓库<b>拉</b>数据来看，不会往回传，不会覆盖她 iPad 上的东西。</li>
+          <li>想用 DeepSeek 出题：在这台设备的「设置」里填 API Key（Key 也只存在本机）。用 Claude 出题不需要。</li>
+        </ol>
+      </Card>
+      {!hasToken && (
+        <div className="row wrap">
+          <input type="password" aria-label="GitHub token" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" autoComplete="off" style={{ flex: 1, minWidth: 260 }} />
+          <button
+            disabled={!token.trim()}
+            onClick={async () => {
+              await setTbSource({ token: token.trim() });
+              setMsg('token 存好了');
+            }}
+          >
+            保存 token
+          </button>
+        </div>
+      )}
+      {hasToken && <p className="small">✓ token 已经填好了</p>}
+      {!parent && (
+        <>
+          {localCount > 0 && (
+            <p className="pwarn small">
+              ⚠️ 这台设备上已经有 {localCount} 道错题。<b>如果这是妹妹自己的 iPad，千万不要标记</b>：标记以后这台不再上传，而且「拉取」会用仓库里的数据替换本机的。
+            </p>
+          )}
+          <button
+            className="primary"
+            onClick={() => {
+              if (localCount > 0 && !confirm(`这台设备上有 ${localCount} 道错题。确定这是你（家长）的设备，不是妹妹的 iPad？`)) return;
+              setParentDevice(true);
+              location.reload();
+            }}
+          >
+            这台是家长的设备
+          </button>
+        </>
+      )}
+      {msg && <p className="small">{msg}</p>}
+    </div>
+  );
+}
+
+// ---------------- 总览 ----------------
+function Overview({ ms, ns, drafts, onPick }: { ms: Mistake[]; ns: Note[]; drafts: VariantDraft[]; onPick: (s: string) => void }) {
+  const now = Date.now();
+  const week = dayStart(now, -6);
+  const noteIds = new Set(ns.filter((n) => n.mistakeId && n.markdown.trim()).map((n) => n.mistakeId!));
+  const rows = SUBS.map((s) => {
+    const xs = ms.filter((m) => m.subject === s && !m.microOf);
+    return {
+      s,
+      n: xs.length,
+      week: xs.filter((m) => m.createdAt >= week).length,
+      due: xs.filter((m) => m.status !== '待复盘' && m.status !== '已掌握' && m.srs.nextReviewAt < dayStart(now, 1)).length,
+      todo: xs.filter((m) => m.status === '待复盘').length,
+      done: xs.filter((m) => m.status === '已掌握').length,
+      core: xs.filter((m) => m.core?.status === '待确认' || !m.core?.text).length,
+      note: xs.filter((m) => noteIds.has(m.id)).length,
+      v: xs.filter((m) => m.variants.length || drafts.some((d) => d.mistakeId === m.id)).length,
+    };
+  }).filter((r) => r.n);
+  const recent = [...ms].filter((m) => !m.microOf).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
+  const own = ns.filter((n) => !n.mistakeId).length;
+  if (!ms.length) return <p className="muted">还没有数据：点右上角「拉取最新」。</p>;
+  return (
+    <>
+      <div className="table-wrap">
+        <table className="ptable">
+          <thead>
+            <tr>
+              <th>科目</th>
+              <th>错题</th>
+              <th>近 7 天新增</th>
+              <th>没复盘</th>
+              <th>今天该复习</th>
+              <th>已掌握</th>
+              <th>一句话没写 / 待确认</th>
+              <th>写了笔记</th>
+              <th>有变式</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.s}>
+                <td>
+                  <button className="ghost link" onClick={() => onPick(r.s)}>
+                    {r.s}
+                  </button>
+                </td>
+                <td>{r.n}</td>
+                <td>{r.week}</td>
+                <td>{r.todo}</td>
+                <td>{r.due}</td>
+                <td>{r.done}</td>
+                <td>{r.core}</td>
+                <td>{r.note}</td>
+                <td>{r.v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">另外还有 {own} 篇她自己整理的 Notes（不对应错题）。点科目名看这一科的错题。</p>
+      <h3>最近录的题</h3>
+      <ul className="plain">
+        {recent.map((m) => (
+          <li key={m.id} className="small">
+            <span className="muted">{new Date(m.createdAt).toLocaleDateString('zh-CN')} · {m.subject} · </span>
+            <FigMd text={mistakeTitle(m)} inline />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+// ---------------- 错题：筛选、勾选、出变式 ----------------
+function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[]; ns: Note[]; drafts: VariantDraft[]; sel: Set<string>; setSel: (s: Set<string>) => void; go: (r: string) => void; onMade: () => void }) {
+  const [sub, setSub] = useState(() => {
+    const s = pendingSub;
+    pendingSub = '';
+    return s;
+  });
+  const [status, setStatus] = useState('');
+  const [q, setQ] = useState('');
+  const [noV, setNoV] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const [perQ, setPerQ] = useState(1);
+  const [ask, setAsk] = useState('');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [stop, setStop] = useState<AbortController | null>(null);
+  const noteOf = useMemo(() => new Map(ns.map((n) => [n.id, n])), [ns]);
+  const list = useMemo(() => {
+    const k = q.trim().toLowerCase();
+    return ms
+      .filter((m) => !m.microOf && (!sub || m.subject === sub) && (!status || m.status === status))
+      .filter((m) => !noV || (!m.variants.length && !drafts.some((d) => d.mistakeId === m.id)))
+      .filter((m) => !k || [m.stem.markdown, m.core?.text, noteOf.get(mistakeNoteId(m.id))?.markdown, placeOf(m.subject, m.nodeIds[0]).title].join(' ').toLowerCase().includes(k))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }, [ms, sub, status, q, noV, drafts, noteOf]);
+  const picked = ms.filter((m) => sel.has(m.id));
+  const toggle = (id: string) => {
+    const s = new Set(sel);
+    if (s.has(id)) s.delete(id);
+    else s.add(id);
+    setSel(s);
+  };
+  const deepseek = async () => {
+    if (!(await loadSettings()).apiKey) return setMsg('这台设备还没填 DeepSeek 的 API Key：到「设置」里填（只存在本机）。或者用「复制给 Claude」。');
+    const ac = new AbortController();
+    setStop(ac);
+    setMsg('');
+    let ok = 0;
+    const fail: string[] = [];
+    try {
+      for (const [i, m] of picked.entries()) {
+        const avoid = [...m.variants.map((v) => v.stem), ...drafts.filter((d) => d.mistakeId === m.id).map((d) => d.stem)];
+        for (let k = 0; k < perQ; k++) {
+          if (ac.signal.aborted) break;
+          setBusy(`第 ${i + 1}/${picked.length} 题${perQ > 1 ? ` 第 ${k + 1} 道` : ''}：出题、独立校验中…`);
+          const v = await makeVariant(m, { signal: ac.signal, note: noteOf.get(mistakeNoteId(m.id))?.markdown, ask, avoid }).catch((e) => {
+            if (!ac.signal.aborted) fail.push(`${mistakeTitle(m).slice(0, 16)}（${explainError(e)}）`);
+            return null;
+          });
+          if (v) {
+            await addDrafts([{ mistakeId: m.id, stem: v.stem, options: v.options, answer: v.answer, solution: v.solution, changed: v.changed, source: 'DeepSeek', checked: true, ask: ask.trim() || undefined }]);
+            avoid.push(v.stem);
+            ok++;
+          } else if (!ac.signal.aborted && !fail.some((f) => f.startsWith(mistakeTitle(m).slice(0, 16)))) fail.push(`${mistakeTitle(m).slice(0, 16)}（两次解出来答案对不上，没出）`);
+        }
+      }
+    } finally {
+      setBusy('');
+      setStop(null);
+    }
+    setMsg(`出好 ${ok} 道，放在「变式题」里等你看。${fail.length ? `没出成：${fail.join('；')}` : ''}`);
+    if (ok && !fail.length) onMade();
+  };
+  const subs = SUBS.filter((s) => ms.some((m) => m.subject === s));
+  return (
+    <>
+      <div className="row wrap">
+        <div className="seg wrap">
+          <button className={!sub ? 'on' : ''} onClick={() => setSub('')}>
+            全部
+          </button>
+          {subs.map((s) => (
+            <button key={s} className={sub === s ? 'on' : ''} onClick={() => setSub(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="状态">
+          <option value="">全部状态</option>
+          {STATUSES.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+        <label className="check small">
+          <input type="checkbox" checked={noV} onChange={(e) => setNoV(e.target.checked)} /> 只看还没出过变式的
+        </label>
+      </div>
+      <input type="search" aria-label="搜错题" placeholder="搜题目、一句话、笔记、专题" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%' }} />
+      <div className="row wrap small" style={{ margin: '8px 0' }}>
+        <span>{list.length} 道</span>
+        <button className="ghost" onClick={() => setSel(new Set([...sel, ...list.map((m) => m.id)]))}>
+          全选这些
+        </button>
+        {sel.size > 0 && (
+          <button className="ghost" onClick={() => setSel(new Set())}>
+            清空（已选 {sel.size}）
+          </button>
+        )}
+      </div>
+      <ul className="plist">
+        {list.map((m) => {
+          const p = placeOf(m.subject, m.nodeIds[0]);
+          const n = noteOf.get(mistakeNoteId(m.id));
+          const dn = drafts.filter((d) => d.mistakeId === m.id).length;
+          return (
+            <li key={m.id} className={sel.has(m.id) ? 'on' : ''}>
+              <input type="checkbox" className="pick" aria-label="选这题" checked={sel.has(m.id)} onChange={() => toggle(m.id)} />
+              <div className="pmain">
+                <button className="ghost prow" onClick={() => setOpen(open === m.id ? null : m.id)}>
+                  <span className="kb-where">
+                    {m.subject} · {[p.title, p.detail].filter(Boolean).join(' › ') || '没挂知识点'}
+                  </span>
+                  <span className="kb-title">
+                    <FigMd text={mistakeTitle(m)} inline />
+                  </span>
+                  <span className="pmeta">
+                    {m.source.kind} {m.source.date} · {m.status}
+                    {n?.markdown.trim() ? ' · 📝 有笔记' : ''}
+                    {m.variants.length ? ` · 已有变式 ${m.variants.length}` : ''}
+                    {dn ? ` · 草稿 ${dn}` : ''}
+                  </span>
+                </button>
+                {open === m.id && (
+                  <div className="pdetail">
+                    <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
+                    <div className="small">
+                      <b>答案：</b>
+                      <AnswerKey m={m} />
+                    </div>
+                    {m.core?.text && <p className="small">💡 {m.core.text}</p>}
+                    {n?.markdown.trim() && (
+                      <div className="small">
+                        <b>📝 她的笔记</b>
+                        <NoteView markdown={n.markdown} />
+                      </div>
+                    )}
+                    <a className="small" href={`#/m/${m.id}`}>
+                      ↗ 在应用里打开这题
+                    </a>
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {sel.size > 0 && (
+        <div className="pbar">
+          <b>已选 {sel.size} 题</b>
+          <label className="small">
+            每题
+            <select value={perQ} onChange={(e) => setPerQ(+e.target.value)} aria-label="每题几道">
+              {[1, 2, 3].map((x) => (
+                <option key={x} value={x}>
+                  {x}
+                </option>
+              ))}
+            </select>
+            道
+          </label>
+          <input aria-label="出题要求" placeholder="要求（可不填）：难一点 / 换成大题 / 考易错点…" value={ask} onChange={(e) => setAsk(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          {stop ? (
+            <button onClick={() => stop.abort()}>停</button>
+          ) : (
+            <button className="primary" onClick={deepseek}>
+              DeepSeek 出变式
+            </button>
+          )}
+          <button
+            disabled={!!busy}
+            onClick={async () => {
+              const t = claudeBrief(picked, ns, { perQ, ask });
+              setMsg((await copy(t)) ? `复制好了（${t.length} 字，含 ${picked.length} 道题和她的笔记）：粘到 claude.ai 里发送，再把 Claude 回的整段贴到「用 Claude 出题」页。` : '浏览器不让复制：点「下载」存成文件，再拖进 claude.ai。');
+            }}
+          >
+            复制给 Claude
+          </button>
+          <button onClick={() => download(`给Claude-${picked.length}题.md`, claudeBrief(picked, ns, { perQ, ask }))}>下载</button>
+          <button
+            onClick={() => {
+              setPrintIds(picked.map((m) => m.id));
+              go('print');
+            }}
+          >
+            打印原题
+          </button>
+          {busy && <span className="small">{busy}</span>}
+        </div>
+      )}
+      {msg && <p className="small">{msg}</p>}
+    </>
+  );
+}
+
+// ---------------- 变式题：看、改、打印、发到 iPad ----------------
+function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]; onPrint: () => void }) {
+  const [edit, setEdit] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState<'待发' | '全部'>('待发');
+  const byId = new Map(ms.map((m) => [m.id, m]));
+  const list = drafts.filter((d) => show === '全部' || !d.sentAt).sort((a, b) => b.createdAt - a.createdAt);
+  const picked = drafts.filter((d) => d.pick);
+  const setAll = (on: boolean) => saveDrafts(drafts.map((d) => (list.includes(d) ? { ...d, pick: on } : d)));
+  if (!drafts.length) return <p className="muted">还没有变式题。到「错题」里勾题，用 DeepSeek 出，或者到「用 Claude 出题」把 Claude 出的贴进来。</p>;
+  return (
+    <>
+      <div className="row wrap">
+        <div className="seg">
+          {(['待发', '全部'] as const).map((s) => (
+            <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>
+              {s === '待发' ? `还没发（${drafts.filter((d) => !d.sentAt).length}）` : `全部（${drafts.length}）`}
+            </button>
+          ))}
+        </div>
+        <button className="ghost" onClick={() => setAll(!list.every((d) => d.pick))}>
+          {list.length && list.every((d) => d.pick) ? '取消全选' : '全选'}
+        </button>
+        <button className="primary" disabled={!picked.length} onClick={onPrint}>
+          打印所选（{picked.length}）
+        </button>
+        <button
+          disabled={!picked.length || busy}
+          onClick={async () => {
+            setBusy(true);
+            setMsg('');
+            try {
+              const n = await sendDrafts(picked);
+              setMsg(`发好了 ${n} 道。妹妹的 iPad 下次打开（联网）会收到，到「待变式验证」复习那一步就做这道题。`);
+            } catch (e) {
+              setMsg('发送失败：' + explainError(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          发到她的 iPad（{picked.length}）
+        </button>
+      </div>
+      {msg && <p className="small">{msg}</p>}
+      <p className="muted small">DeepSeek 出的题出完会另开一次独立解一遍，答案对得上才留下（标「已校验」）；Claude 出的和你自己改过的，发之前请自己看一眼答案。</p>
+      <ol className="plist drafts">
+        {list.map((d) => {
+          const m = byId.get(d.mistakeId);
+          return (
+            <li key={d.id} className={d.pick ? 'on' : ''}>
+              <input type="checkbox" className="pick" aria-label="选这道" checked={!!d.pick} onChange={(e) => patchDraft(d.id, { pick: e.target.checked })} />
+              <div className="pmain">
+                <div className="kb-where">
+                  原题：{m ? <FigMd text={`${m.subject} · ${mistakeTitle(m)}`} inline /> : '（原题不在了）'}
+                </div>
+                <div className="row wrap small">
+                  <Badge>{d.source}</Badge>
+                  {d.checked && <Badge tone="ok">已校验</Badge>}
+                  {d.sentAt && <Badge>已发 {fmt(d.sentAt)}</Badge>}
+                  {d.ask && <span className="muted">要求：{d.ask}</span>}
+                </div>
+                {edit === d.id ? (
+                  <DraftEditor d={d} onDone={() => setEdit(null)} />
+                ) : (
+                  <>
+                    <QuestionView stem={d.stem} options={d.options} />
+                    <details>
+                      <summary className="small">答案和解析</summary>
+                      <p>
+                        <b>答案：</b>
+                        <FigMd text={d.answer} inline />
+                      </p>
+                      <FigMd text={d.solution} />
+                      {d.changed && <p className="muted small">改了什么：{d.changed}</p>}
+                    </details>
+                    <div className="row small">
+                      <button className="ghost" onClick={() => setEdit(d.id)}>
+                        改
+                      </button>
+                      <button className="ghost" onClick={() => confirm('删掉这道变式题？') && patchDraft(d.id, null)}>
+                        删
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+function DraftEditor({ d, onDone }: { d: VariantDraft; onDone: () => void }) {
+  const [stem, setStem] = useState(d.stem);
+  const [opts, setOpts] = useState((d.options || []).join('\n'));
+  const [answer, setAnswer] = useState(d.answer);
+  const [solution, setSolution] = useState(d.solution);
+  return (
+    <div className="pedit">
+      <label className="small">
+        题干（Markdown，公式 $…$）
+        <textarea rows={5} value={stem} onChange={(e) => setStem(e.target.value)} />
+      </label>
+      <label className="small">
+        选项（一行一个，不是选择题就空着）
+        <textarea rows={4} value={opts} onChange={(e) => setOpts(e.target.value)} />
+      </label>
+      <label className="small">
+        答案
+        <input value={answer} onChange={(e) => setAnswer(e.target.value)} />
+      </label>
+      <label className="small">
+        解析
+        <textarea rows={5} value={solution} onChange={(e) => setSolution(e.target.value)} />
+      </label>
+      <div className="row">
+        <button
+          className="primary"
+          disabled={!stem.trim() || !answer.trim()}
+          onClick={async () => {
+            const o = opts.split('\n').map((x) => x.trim()).filter(Boolean);
+            const changedText = stem !== d.stem || answer !== d.answer;
+            // 改了题干或答案：DeepSeek 的校验就不算数了
+            await patchDraft(d.id, { stem, options: o.length ? o : undefined, answer, solution, checked: d.checked && !changedText, sentAt: undefined });
+            onDone();
+          }}
+        >
+          保存
+        </button>
+        <button onClick={onDone}>取消</button>
+      </div>
+      <p className="muted small">改好的题如果已经发过，要再点一次「发到她的 iPad」（会作为新的一道发过去）。</p>
+    </div>
+  );
+}
+
+// ---------------- 打印 ----------------
+function DraftPrint({ drafts, ms, onBack }: { drafts: VariantDraft[]; ms: Mistake[]; onBack: () => void }) {
+  const [title, setTitle] = useState(`变式练习 · ${new Date().toLocaleDateString('zh-CN')}`);
+  const [space, setSpace] = useState(true);
+  const [answers, setAnswers] = useState(true);
+  const [origin, setOrigin] = useState(true);
+  const byId = new Map(ms.map((m) => [m.id, m]));
+  return (
+    <div className="page print-paper">
+      <div className="no-print">
+        <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+          <h1>打印变式题 <span className="muted small">{drafts.length} 道</span></h1>
+          <div className="row">
+            <button onClick={onBack}>回家长后台</button>
+            <button className="primary" onClick={() => window.print()}>
+              打印 / 存 PDF
+            </button>
+          </div>
+        </div>
+        <div className="row wrap small">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="卷子标题" style={{ flex: 1, minWidth: 240 }} />
+          <label className="check">
+            <input type="checkbox" checked={space} onChange={(e) => setSpace(e.target.checked)} /> 每题后留作答空白
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={answers} onChange={(e) => setAnswers(e.target.checked)} /> 最后附答案页
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={origin} onChange={(e) => setOrigin(e.target.checked)} /> 答案页写上对应哪道错题
+          </label>
+        </div>
+        <hr />
+      </div>
+      <h2 className="print-title">{title}</h2>
+      <ol className="print-qs">
+        {drafts.map((d, i) => (
+          <li key={d.id} className="print-q">
+            <div className="small muted">{byId.get(d.mistakeId)?.subject}</div>
+            <QuestionView number={i + 1} stem={d.stem} options={d.options} />
+            {space && <div className="print-space" />}
+          </li>
+        ))}
+      </ol>
+      {answers && (
+        <section className="print-answers">
+          <h2>答案与解析</h2>
+          {drafts.map((d, i) => {
+            const m = byId.get(d.mistakeId);
+            return (
+              <div key={d.id} className="print-ans">
+                <b>{i + 1}.</b> <b><FigMd text={d.answer} inline /></b>
+                <FigMd text={d.solution} />
+                {origin && m && (
+                  <p className="small muted">
+                    对应错题：<FigMd text={mistakeTitle(m)} inline />（{m.source.kind} {m.source.date}）
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+    </div>
+  );
+}
+
+// ---------------- 用 Claude 出题 ----------------
+function ClaudeTab({ ms, ns, st, onImported }: { ms: Mistake[]; ns: Note[]; st: { kbAt?: number }; onImported: () => void }) {
+  const [paste, setPaste] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState('');
+  const known = new Set(ms.map((m) => m.id));
+  const all = () => {
+    const files = kbFiles(ms, ns, 'chat');
+    return [`# 妹妹的全部错题和 Notes（${new Date().toLocaleDateString('zh-CN')}）`, '', ...files.map((f) => f.text)].join('\n\n');
+  };
+  const run = async (label: string, fn: () => Promise<string>) => {
+    setBusy(label);
+    setMsg('');
+    try {
+      setMsg(await fn());
+    } catch (e) {
+      setMsg(`${label}失败：${explainError(e)}`);
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <>
+      <Card title="① 在 claude.ai 里聊天出题（最简单）">
+        <ol className="small">
+          <li>到「错题」里勾几道题 → 「复制给 Claude」：复制的内容包括题目、答案、错因、核心一句话、她的笔记、同专题的 Notes，以及出题要求和输出格式。</li>
+          <li>粘到 claude.ai 发送。可以接着跟它说「第 2 题再难一点」之类的。</li>
+          <li>把 Claude 最后的回答整段复制，贴到下面，点「导入这段」。</li>
+        </ol>
+        <textarea rows={6} aria-label="贴 Claude 的回答" placeholder="把 Claude 的回答整段贴在这里（里面要有 ```json 那一段）" value={paste} onChange={(e) => setPaste(e.target.value)} style={{ width: '100%' }} />
+        <button
+          className="primary"
+          disabled={!paste.trim()}
+          onClick={async () => {
+            const r = parseVariants(paste, known);
+            if (r.ok.length) await addDrafts(r.ok);
+            setMsg(r.ok.length ? `导入了 ${r.ok.length} 道，在「变式题」里。${r.bad.length ? `有 ${r.bad.length} 道没认出来：${r.bad.join('；')}` : ''}` : `没认出题目。${r.bad.join('；') || '要有 ```json 那一段（复制给 Claude 的内容里写了格式）。'}`);
+            if (r.ok.length) {
+              setPaste('');
+              if (!r.bad.length) onImported();
+            }
+          }}
+        >
+          导入这段
+        </button>
+      </Card>
+      <Card title="② 把全部错题 + Notes 给 Claude">
+        <p className="small">
+          一个文件装下全部 {ms.filter((m) => !m.microOf).length} 道错题和 {ns.filter((n) => !n.mistakeId).length} 篇 Notes（按科目、知识结构分组，带解析和她的笔记）。拖进 claude.ai 的对话或者 Project，让 Claude 自己挑薄弱点出题，回答照样贴到上面导入。
+        </p>
+        <button onClick={() => download(`妹妹的知识库-${new Date().toISOString().slice(0, 10)}.md`, all())}>下载完整知识库（.md）</button>
+        <button onClick={async () => setMsg((await copy(all())) ? '完整知识库复制好了' : '浏览器不让复制，用「下载」')}>复制</button>
+      </Card>
+      <Card title="③ 放进私有仓库，给 Claude 项目 / Claude Code 用">
+        <p className="small">
+          写进私有仓库的 <code>kb/</code> 文件夹（每科一个 Markdown，图片指向仓库里同步的原图）。claude.ai 的 Project 可以连这个 GitHub 仓库直接读；Claude Code 打开这个仓库也能读（仓库里的 CLAUDE.md 写了怎么出题）。
+          Claude 出的题按格式写到 <code>parent/claude/</code>，点「从仓库导入」。
+        </p>
+        <div className="row wrap">
+          <button disabled={!!busy} onClick={() => run('写进仓库', async () => `写好了 ${await pushKb()} 个科目文件（kb/）。`)}>
+            {busy === '写进仓库' ? '写入中…' : '把知识库写进仓库'}
+          </button>
+          <button
+            disabled={!!busy}
+            onClick={() =>
+              run('从仓库导入', async () => {
+                const r = await importFromRepo();
+                if (r.added && !r.bad.length) setTimeout(onImported, 800);
+                return r.files ? `读了 ${r.files} 个新文件，导入 ${r.added} 道。${r.bad.length ? `没认出：${r.bad.join('；')}` : ''}` : 'parent/claude/ 里没有新文件。';
+              })
+            }
+          >
+            {busy === '从仓库导入' ? '导入中…' : '从仓库导入'}
+          </button>
+          <span className="muted small">上次写入：{fmt(st.kbAt)}</span>
+        </div>
+      </Card>
+      {msg && <p className="small">{msg}</p>}
+      <p className="muted small">内容会发给 Claude（Anthropic）。课本原文和她的作业只给 Claude 用来出题，别公开分享。</p>
+    </>
+  );
+}

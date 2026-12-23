@@ -338,10 +338,17 @@ export async function draftAltSolution(m: Mistake, signal?: AbortSignal) {
  */
 export async function makeVariant(
   m: Mistake,
-  opts: { signal?: AbortSignal; onStatus?: (s: string) => void } = {},
+  opts: { signal?: AbortSignal; onStatus?: (s: string) => void; note?: string; ask?: string; avoid?: string[] } = {},
 ): Promise<Variant | null> {
   const core = m.core?.status === '已确认' ? m.core.text : m.core?.text || '';
-  const user = [`【核心一句话】${core || '（无）'}`, `【原题】\n${stemText(m)}`, `【原题答案】\n${answerKeyText(m)}`].join('\n');
+  const user = [
+    `【核心一句话】${core || '（无）'}`,
+    `【原题】\n${stemText(m)}`,
+    `【原题答案】\n${answerKeyText(m)}`,
+    opts.note?.trim() ? `【她的笔记】\n${opts.note.replace(/!\[[^\]]*\]\([^)]*\)/g, '[图]').replace(/\[[^\]]*\]\(#orig:[^)]*\)/g, '').trim().slice(0, 1500)}` : '',
+    opts.avoid?.length ? `【已经出过的变式（别重复）】\n${opts.avoid.map((x) => '- ' + x.replace(/\s+/g, ' ').slice(0, 100)).join('\n')}` : '',
+    opts.ask?.trim() ? `【家长要求】${opts.ask.trim()}` : '',
+  ].filter(Boolean).join('\n');
   for (let attempt = 1; attempt <= 3; attempt++) {
     opts.onStatus?.(`第 ${attempt} 次：出题中…`);
     const { value: v } = await callJSON(

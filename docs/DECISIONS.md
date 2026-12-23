@@ -305,3 +305,12 @@ SPEC 写的是「数据只在本机和 API 平台，不经过任何第三方服�
   - 旧数据：错题里的 `note` 在打开应用、恢复同步文件、导入备份后搬进 `mn_` Note，一题一个事务，图片的 `mistakeId` 改成 Note 的 id（不然清理错题图片会删掉）。已有这篇 Note 时不覆盖：空的就填、不同就接在后面。
   - 列表按知识结构专题分组、组里编号（和原来知识库页一样），组里自己的归纳 Note 在前，错题按录入先后（编号稳定）。没挂知识点的自己的 Note 按分类放最后。自己新建的 Note 必须先选知识点。
   - Note 复习遇到错题 Note：标题就是答案，所以回想时先显示题目，揭开时再显示一句话。
+- **家长后台**（Berry 2026-12-23：统一管理错题、出变式、打印、能用 Claude 出题，错题和 Notes 都要给 Claude）。
+  - 不加服务器：复用自动同步已经在用的私有仓库。iPad → 仓库（文字快照 + 新增 `sync/images/`）；家长设备「拉取」= `restoreSnapshot`；家长 → iPad 只有一个通道 `parent/outbox.json`（变式题），iPad 同步时 `applyOutbox` 合并。这是「数据只在本机和 API 平台」的第三个例外，README 隐私一节写明。
+  - **家长设备只读**：标记存在 localStorage（`deviceRole=parent`，不进备份和同步）。家长设备上 `syncData`、报告上传、图片同步、收件箱处理、`applyOutbox` 都不跑，所以家长那边的副本永远不会覆盖 iPad。没做双向编辑：两台设备改同一道题要做合并，风险大，Berry 要的也只是出题。标记时本机已有错题会强提醒（防止在妹妹的 iPad 上误点）；取消标记会删掉整个本地库，免得副本变成会上传的数据。
+  - **图片**：只传错题（照片、题图、答案图、草图）和 Notes 引用的图，不传重做照片、作文照片。每次最多 20 张，用 git data API（blob → tree → commit → 移动分支）一次提交；分支被别处刚移动过就重试。已传的 id 记在 kv `imageSync`（不进快照）。家长设备 `useImageURL` 本机没图就按 id 去仓库下载，存进 images 表（`mistakeId: '_remote'`，不会被错题图片清理误删）。
+  - **变式题来源**：`Variant.source`（AI / DeepSeek / Claude / 家长）和 `pid`。iPad 记下已合并的 outbox id（kv `outboxApplied`，进快照），学生删了的不会再加回来。家长发来的题在 `reviewKindFor` 里优先于配图规则（有家长的题就出「变式」），因为家长看过了，配图问题由人把关。
+  - **DeepSeek 出题**复用 `makeVariant`（生成 + 换路径独立校验），提示词 v4 加了【她的笔记】【已经出过的变式（别重复）】【家长要求】。
+  - **Claude**：没有接 Claude API（不想再管一个 Key，Berry 本来就在用 claude.ai）。三条路：复制材料到 claude.ai、下载完整知识库、写进仓库 `kb/` 给 Claude Project（GitHub 同步）或 Claude Code 读。输出约定一个 JSON 格式（`gaokao-variants`），导入时用同一个 `vVariant` 校验，ID 必须对得上镜像里的错题。知识库 Markdown 只有一份实现（`kbFiles`，TS），没在私有仓库再写一个 Python 版。
+  - 草稿存在家长设备的 kv `parentDrafts`（不进快照）。改了题干或答案就去掉「已校验」。
+

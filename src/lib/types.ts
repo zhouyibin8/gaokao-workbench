@@ -133,7 +133,12 @@ export interface Variant {
   changed: string;
   verified: boolean;
   createdAt: number;
+  /** 谁出的：AI（复习时自动出）/ 家长后台用 DeepSeek / Claude / 家长自己写。不填就是 AI */
+  source?: VariantSource;
+  /** 家长后台发来的题的 id（防止重复加） */
+  pid?: string;
 }
+export type VariantSource = 'AI' | 'DeepSeek' | 'Claude' | '家长';
 
 export interface Review {
   at: number;

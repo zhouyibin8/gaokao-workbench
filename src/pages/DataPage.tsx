@@ -5,6 +5,7 @@ import { db, type UsageLog } from '../lib/db';
 import { exportBackup, importBackup } from '../lib/backup';
 import { costOf } from '../lib/cost';
 import { useLive } from '../lib/mistakes';
+import { getImageSync } from '../lib/imageSync';
 import { reloadSettings, useSettings } from '../lib/settings';
 import { pullAllForward } from '../lib/srs';
 import { fetchSnapshot, getDataSync, restoreSnapshot, setDataSync, syncData } from '../lib/sync';
@@ -20,6 +21,7 @@ function ago(t?: number) {
 function AutoSyncCard() {
   const st = useLive(() => getDataSync(), []);
   const src = useLive(() => getTbSource(), []);
+  const img = useLive(() => getImageSync(), []);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   if (!st || !src) return null;
@@ -49,7 +51,7 @@ function AutoSyncCard() {
   return (
     <Card title="自动同步到私有仓库">
       <p className="muted small">
-        错题（文字）、单词本、作文、成绩、笔记、复习进度和设置会压缩后自动存到私有仓库 <code>{src.repo}</code> 的 <code>sync/</code>：打开应用和切到后台时检查，有变化才传。<b>不含图片</b>（图片还是靠上面的 zip 备份），不含 API Key 和 token。
+        错题（文字）、单词本、作文、成绩、笔记、复习进度和设置会压缩后自动存到私有仓库 <code>{src.repo}</code> 的 <code>sync/</code>：打开应用和切到后台时检查，有变化才传。不含 API Key 和 token。错题和 Notes 用到的图片也会慢慢传到 <code>sync/images/</code>（每次最多 20 张），给「家长后台」看；完整备份还是靠上面的 zip。
       </p>
       <label className="row small">
         <input type="checkbox" checked={st.enabled} onChange={(e) => setDataSync({ enabled: e.target.checked })} /> 打开自动同步
@@ -61,6 +63,13 @@ function AutoSyncCard() {
           上次同步：{ago(st.lastAt)}
           {st.lastBytes ? `（${(st.lastBytes / 1024).toFixed(0)} KB）` : ''}
           {st.lastError && <span className="warn-text"> · 上次失败：{st.lastError}</span>}
+          {img && (
+            <>
+              <br />
+              图片：已传 {img.done.length} 张{img.left ? `，还有 ${img.left} 张下次接着传` : ''}
+              {img.lastError && <span className="warn-text"> · 上次失败：{img.lastError}</span>}
+            </>
+          )}
         </p>
       )}
       <div className="row wrap">

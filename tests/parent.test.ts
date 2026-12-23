@@ -1,0 +1,156 @@
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { db } from '../src/lib/db';
+import { imagesToSync, syncImages, getImageSync, fetchRemoteImage, resetRemoteImages } from '../src/lib/imageSync';
+import { addDrafts, applyOutbox, claudeBrief, getDrafts, importFromRepo, kbFiles, OUTBOX_PATH, parseVariants, pullMirror, pushKb, sendDrafts } from '../src/lib/parent';
+import { packSnapshot, buildSnapshot, syncData, SYNC_PATH } from '../src/lib/sync';
+import { reviewKindFor } from '../src/lib/srs';
+import { putRepoFiles } from '../src/lib/repo';
+import type { Mistake, Note } from '../src/lib/types';
+import { fakeGithub } from './fakeGithub';
+
+const mk = (p: Partial<Mistake>): Mistake =>
+  ({
+    id: 'q1',
+    subject: '数学',
+    status: '待变式验证',
+    createdAt: 1,
+    updatedAt: 1,
+    outcome: '错题',
+    nodeIds: [],
+    stem: { markdown: '等比数列 $a_n$ 前 $n$ 项和，求 $S_n$。' },
+    images: { photos: ['p1'], figures: [] },
+    reviews: [],
+    variants: [],
+    srs: { step: 0, nextReviewAt: 0, consecutiveCorrect: 0 },
+    source: { kind: '作业', date: '2026-12-20' },
+    answerKey: { status: '已录入', markdown: '$S_n=2^n-1$' },
+    core: { text: '错位相减最后除以 1-q', status: '已确认' },
+    reflection: { causeCodes: [], nextTime: '乘公比后对齐', at: 1 },
+    ...p,
+  }) as unknown as Mistake;
+const mnote = (mid: string, md: string): Note => ({ id: 'mn_' + mid, mistakeId: mid, subject: '数学', category: '错题', title: '', markdown: md, status: '已修改', createdAt: 1, updatedAt: 1, images: [] });
+const own: Note = { id: 'own1', subject: '数学', category: '方法与模型', title: '数列求和方法汇总', markdown: '裂项、错位相减、分组', status: '已修改', createdAt: 2, updatedAt: 2 };
+
+const store = new Map<string, string>();
+beforeEach(async () => {
+  await Promise.all(db.tables.map((t) => t.clear()));
+  await db.kv.put({ key: 'tbSource', value: { repo: 'a/b', token: 'github_pat_x', shas: {} } });
+  store.clear();
+  (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
+  resetRemoteImages();
+});
+afterEach(() => {
+  delete (globalThis as { localStorage?: unknown }).localStorage;
+});
+
+describe('家长后台：给 Claude 的材料', () => {
+  it('复制给 Claude：有出题要求、输出格式、每题 ID、她的笔记、同专题的 Notes；图片换成占位', () => {
+    const m = mk({ nodeIds: ['ma.adv.seq.t05'] });
+    const t = claudeBrief([m], [mnote('q1', '先**乘公比**\n\n![草稿](img:i9)\n\n[📷 原截图](#orig:i8)'), { ...own, nodeId: 'ma.adv.seq.t05' }], { perQ: 2, ask: '难一点' });
+    expect(t).toContain('每道错题出 2 道变式');
+    expect(t).toContain('家长的要求：难一点');
+    expect(t).toContain('"format":"gaokao-variants"');
+    expect(t).toContain('ID：`q1`');
+    expect(t).toContain('先**乘公比**');
+    expect(t).toContain('[图片]（草稿）');
+    expect(t).not.toContain('img:i9');
+    expect(t).not.toContain('原截图');
+    expect(t).toContain('数列求和方法汇总');
+    expect(t).toContain('核心一句话**：错位相减最后除以 1-q');
+  });
+
+  it('完整知识库：每科一个文件，全部错题（没写笔记的也有）+ 自己的 Notes；回收站里的不算', () => {
+    const files = kbFiles([mk({}), mk({ id: 'q2', core: undefined }), mk({ id: 'q3', deletedAt: 5 }), mk({ id: 'c1', subject: '化学' })], [own], 'repo');
+    expect(files.map((f) => f.name)).toEqual(['数学.md', '化学.md']);
+    const math = files[0].text;
+    expect(math).toContain('`q1`');
+    expect(math).toContain('`q2`');
+    expect(math).not.toContain('`q3`');
+    expect(math).toContain('数列求和方法汇总');
+    expect(math).toContain('2 道错题、1 篇');
+  });
+
+  it('认 Claude 的回答：```json 代码块；ID 对不上、缺答案的列出来', () => {
+    const reply = '好的，题目如下：\n```json\n{"format":"gaokao-variants","items":[{"mistakeId":"q1","stem":"求 $S_n$","answer":"$3^n-1$","solution":"错位相减"},{"mistakeId":"zz","stem":"x","answer":"1"},{"mistakeId":"q1","stem":"只有题干"}]}\n```\n有问题再说。';
+    const r = parseVariants(reply, new Set(['q1']));
+    expect(r.ok).toHaveLength(1);
+    expect(r.ok[0]).toMatchObject({ mistakeId: 'q1', stem: '求 $S_n$', answer: '$3^n-1$', source: 'Claude', checked: false });
+    expect(r.bad).toHaveLength(2);
+    // 直接贴一个数组也行
+    expect(parseVariants('[{"mistakeId":"q1","stem":"a","answer":"b","options":["A. 1","B. 2"]}]', new Set(['q1'])).ok[0].options).toEqual(['1', '2']);
+  });
+});
+
+describe('家长后台：仓库往返', () => {
+  it('家长发题 → outbox；iPad 同步时加进那道错题，只加一次；学生删了也不会再加回来', async () => {
+    const gh = fakeGithub();
+    await db.mistakes.put(mk({ images: { photos: [], figures: ['f1'] } }));
+    const [d] = await addDrafts([{ mistakeId: 'q1', stem: '新题', answer: '3', solution: '解', source: 'Claude', checked: false }]);
+    expect(await sendDrafts([d], gh.f)).toBe(1);
+    expect(JSON.parse(gh.text(OUTBOX_PATH)!).items[0]).toMatchObject({ mistakeId: 'q1', variant: { stem: '新题', source: 'Claude', pid: d.id } });
+    expect((await getDrafts())[0].sentAt).toBeTruthy();
+    expect(await sendDrafts([d], gh.f)).toBe(0); // 同一道不重复发
+
+    // 有配图的题原来走「同类题」；家长发来的题就用它出变式
+    expect(reviewKindFor(await db.mistakes.get('q1') as Mistake)).toBe('同类题');
+    expect(await applyOutbox(gh.f)).toBe(1);
+    const m = (await db.mistakes.get('q1'))!;
+    expect(m.variants.map((v) => v.stem)).toEqual(['新题']);
+    expect(reviewKindFor(m)).toBe('变式');
+    expect(await applyOutbox(gh.f)).toBe(0);
+    await db.mistakes.update('q1', { variants: [] });
+    expect(await applyOutbox(gh.f)).toBe(0);
+  });
+
+  it('家长的设备：不上传同步数据、不传图片、不收 outbox；拉取会换成仓库里的数据', async () => {
+    const gh = fakeGithub();
+    await db.mistakes.put(mk({}));
+    gh.files.set(SYNC_PATH, packSnapshot(await buildSnapshot()));
+    await db.mistakes.clear();
+    await db.mistakes.put(mk({ id: 'local' }));
+    store.set('deviceRole', 'parent');
+    expect(await syncData({ force: true, fetchImpl: gh.f })).toBe('skipped');
+    expect(await syncImages(gh.f)).toBe(0);
+    expect(await applyOutbox(gh.f)).toBe(0);
+    expect(gh.log.filter((x) => x.method !== 'GET')).toHaveLength(0);
+    const r = await pullMirror(gh.f);
+    expect(r.mistakes).toBe(1);
+    expect((await db.mistakes.toArray()).map((m) => m.id)).toEqual(['q1']);
+    // 草稿、token 不受拉取影响
+    expect(((await db.kv.get('tbSource'))!.value as { token: string }).token).toBe('github_pat_x');
+  });
+
+  it('图片同步：错题和 Notes 用到的图一次提交传上去；家长设备按需下载', async () => {
+    const gh = fakeGithub();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    await db.mistakes.put(mk({ images: { photos: ['p1'], figures: ['f1'] }, reviews: [{ workImage: 'w1' } as never] }));
+    await db.notes.put(mnote('q1', '![](img:n1)'));
+    for (const id of ['p1', 'f1', 'n1', 'w1']) await db.images.put({ id, mistakeId: 'q1', blob: new Blob([png], { type: 'image/png' }), createdAt: 1 });
+    expect(imagesToSync(await db.mistakes.toArray(), await db.notes.toArray()).sort()).toEqual(['f1', 'n1', 'p1']);
+    expect(await syncImages(gh.f)).toBe(3);
+    expect(gh.commits()).toBe(1);
+    expect([...gh.files.keys()].sort()).toEqual(['sync/images/f1.png', 'sync/images/n1.png', 'sync/images/p1.png']);
+    expect((await getImageSync()).done.sort()).toEqual(['f1', 'n1', 'p1']);
+    expect(await syncImages(gh.f)).toBe(0);
+
+    await db.images.clear();
+    const b = await fetchRemoteImage('f1', gh.f);
+    expect(b?.type).toBe('image/png');
+    expect((await db.images.get('f1'))?.mistakeId).toBe('_remote');
+    expect(await fetchRemoteImage('nope', gh.f)).toBeUndefined();
+  });
+
+  it('知识库写进仓库 kb/，Claude 写到 parent/claude/ 的题一键导入，导过的不再导', async () => {
+    const gh = fakeGithub();
+    await db.mistakes.put(mk({}));
+    await db.notes.put(own);
+    expect(await pushKb(gh.f)).toBe(1);
+    expect(gh.text('kb/数学.md')).toContain('数列求和方法汇总');
+    expect(gh.text('kb/README.md')).toContain('parent/claude/');
+    await putRepoFiles([{ path: 'parent/claude/1.json', bytes: new TextEncoder().encode(JSON.stringify({ format: 'gaokao-variants', items: [{ mistakeId: 'q1', stem: 'S', answer: 'A' }] })) }], 't', gh.f);
+    expect(await importFromRepo(gh.f)).toMatchObject({ files: 1, added: 1 });
+    expect(await importFromRepo(gh.f)).toMatchObject({ files: 0, added: 0 });
+    expect((await getDrafts())[0]).toMatchObject({ stem: 'S', source: 'Claude' });
+  });
+});

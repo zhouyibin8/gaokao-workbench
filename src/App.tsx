@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { isParentDevice } from './lib/device';
 import TextInk from './ui/TextInk';
 import ClipHost, { PasteToNote } from './ui/Clip';
 import { purgeTrash } from './lib/mistakes';
@@ -32,6 +33,7 @@ const NoteEditor = lazy(() => import('./pages/NotesPage').then((m) => ({ default
 const NoteReviewPage = lazy(() => import('./pages/NotesPage').then((m) => ({ default: m.NoteReviewPage })));
 const NotesPrint = lazy(() => import('./pages/NotesPage').then((m) => ({ default: m.NotesPrint })));
 const PrintPage = lazy(() => import('./pages/PrintPage'));
+const ParentPage = lazy(() => import('./pages/ParentPage'));
 const CurriculumPage = lazy(() => import('./phase0/CurriculumPage'));
 const DeployPage = lazy(() => import('./phase0/DeployPage'));
 const ConnPage = lazy(() => import('./phase0/ConnPage'));
@@ -65,9 +67,10 @@ const MAIN: { id: string; label: string; el: (go: Go) => ReactNode }[] = [
   { id: 'curriculum', label: '🌳 知识树', el: () => <CurriculumPage /> },
   { id: 'settings', label: '设置', el: () => <SettingsPage /> },
   { id: 'data', label: '用量与备份', el: () => <DataPage /> },
+  { id: 'parent', label: '家长后台', el: (go) => <ParentPage go={go} /> },
 ];
 /** 侧栏：主目录 + 子目录。只有一项的组直接是一个按钮；有子目录的组点开 / 收起，当前页面所在的组自动展开 */
-const NAV: { label: string; ids: string[] }[] = [
+const NAV_BASE: { label: string; ids: string[] }[] = [
   { label: '今日', ids: ['home'] },
   { label: '错题', ids: ['add', 'inbox', 'sheet', 'list', 'dictation', 'trash'] },
   { label: '英语单词', ids: ['vocab', 'tbvocab'] },
@@ -76,8 +79,10 @@ const NAV: { label: string; ids: string[] }[] = [
   { label: '考试', ids: ['exams'] },
   { label: '看板 · 周报', ids: ['board', 'reports'] },
   { label: '资料', ids: ['textbook', 'curriculum'] },
-  { label: '设置', ids: ['settings', 'data'] },
+  { label: '设置', ids: ['settings', 'data', 'parent'] },
 ];
+/** 家长的设备：家长后台放最上面 */
+const NAV = isParentDevice() ? [{ label: '家长后台', ids: ['parent'] }, ...NAV_BASE.map((g) => ({ ...g, ids: g.ids.filter((x) => x !== 'parent') }))] : NAV_BASE;
 const SUB_LABEL: Record<string, string> = { trash: '回收站', board: '看板', reports: '日报 / 周报', settings: '设置' };
 const SIDE_KEY = 'sideHidden';
 const OPEN_KEY = 'navOpen';
@@ -117,7 +122,12 @@ export default function App() {
       // 文字数据自动同步到私有仓库（有变化才传；切到后台时不受 10 分钟间隔限制）
       import('./lib/sync').then((m) => m.syncData({ urgent })).catch(() => {});
       // 收件箱里没处理完的照片继续处理
-      if (!urgent) import('./lib/inbox').then((m) => m.processInbox()).catch(() => {});
+      if (!urgent && !isParentDevice()) import('./lib/inbox').then((m) => m.processInbox()).catch(() => {});
+      // 家长后台：错题 / Notes 的图片传上去给家长看；家长发来的变式题加进对应错题（家长设备上这两个都不做）
+      if (!urgent && !isParentDevice()) {
+        import('./lib/imageSync').then((m) => m.syncImages()).catch(() => {});
+        import('./lib/parent').then((m) => m.applyOutbox()).catch(() => {});
+      }
     };
     const t = setTimeout(() => sync(), 3000);
     const onHide = () => document.visibilityState === 'hidden' && sync(true);
@@ -179,8 +189,10 @@ export default function App() {
   } else {
     const main = MAIN.find((p) => p.id === head);
     const tool = TOOLS.find((p) => p.id === head);
-    el = main ? main.el(go) : tool ? tool.el : MAIN[0].el(go);
-    if (!main && !tool) navId = 'home';
+    // 家长的设备：首页就是家长后台
+    const fallback = isParentDevice() ? MAIN.find((p) => p.id === 'parent')! : MAIN[0];
+    el = main ? main.el(go) : tool ? tool.el : fallback.el(go);
+    if (!main && !tool) navId = fallback.id;
   }
   return (
     <div className={`shell ${hidden ? 'side-hidden' : ''}`}>
@@ -194,6 +206,7 @@ export default function App() {
               </button>
             </div>
             <Countdown />
+            {isParentDevice() && <div className="small muted">家长设备 · 妹妹数据的只读副本</div>}
           </div>
           <PasteToNote />
           {NAV.map((g) => {
