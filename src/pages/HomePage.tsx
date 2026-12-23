@@ -1,17 +1,143 @@
-/** 首页 · 今日（SPEC 4.6） */
+/**
+ * 首页 · 今日：看板。
+ * - 倒计时：高考 + 自己加的（月考、期末…），存在 kv `countdowns`，跟着同步和备份走。
+ * - 今天的提醒：复习、单词、Notes、复盘、变式、快拍、核心句、周日晚上备份。都不是强制的，「忽略」今天就不再提醒（只在这台设备记）。
+ * - 看板数字：连续学习、本周复习和正确率、本周新增、已掌握、本周最常见错因。
+ */
 import { parentVariants } from '../lib/variantTodo';
 import { liveNotes } from '../lib/kb';
-import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { LAST_BACKUP_KEY } from '../lib/backup';
 import { alive, useLive } from '../lib/mistakes';
 import { inDailyReview, isLight, useSettings } from '../lib/settings';
 import { DAY, dayStart, dueQueue } from '../lib/srs';
+import { causeClusters } from '../lib/stats';
+import { gaokaoTime } from '../lib/settings';
+import { useState } from 'react';
 import { MISTAKE_SUBJECTS } from '../lib/types';
+import type { Mistake } from '../lib/types';
 
 function ymdLocal(t: number) {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 自己加的倒计时 */
+export interface CountdownItem {
+  id: string;
+  name: string;
+  /** yyyy-mm-dd */
+  date: string;
+}
+export const COUNTDOWN_KEY = 'countdowns';
+
+/** 还有几天（按日历天算，今天 = 0） */
+export function daysUntil(target: number, now: number): number {
+  return Math.round((dayStart(target) - dayStart(now)) / DAY);
+}
+
+/** 连续学习天数：今天（或到昨天为止）往前，每天至少复习过一次或录过一道题 */
+export function studyStreak(ms: Mistake[], now: number): number {
+  const days = new Set<string>();
+  for (const m of ms) {
+    days.add(ymdLocal(m.createdAt));
+    for (const r of m.reviews) days.add(ymdLocal(r.at));
+  }
+  let t = days.has(ymdLocal(now)) ? now : now - DAY;
+  let n = 0;
+  while (days.has(ymdLocal(t))) {
+    n++;
+    t -= DAY;
+  }
+  return n;
+}
+
+const DISMISS_KEY = 'homeDismiss';
+function useDismiss(): [(k: string) => boolean, (k: string) => void] {
+  const today = ymdLocal(Date.now());
+  const [map, setMap] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(DISMISS_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  });
+  return [
+    (k) => map[k] === today,
+    (k) => {
+      const next = Object.fromEntries(Object.entries({ ...map, [k]: today }).filter(([, d]) => d === today));
+      localStorage.setItem(DISMISS_KEY, JSON.stringify(next));
+      setMap(next);
+    },
+  ];
+}
+
+function Countdowns({ items, gaokao, now }: { items: CountdownItem[]; gaokao: number; now: number }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [date, setDate] = useState('');
+  const save = (xs: CountdownItem[]) => db.kv.put({ key: COUNTDOWN_KEY, value: xs });
+  const shown = items
+    .map((c) => ({ ...c, left: daysUntil(new Date(`${c.date}T00:00:00`).getTime(), now) }))
+    .filter((c) => c.left >= 0)
+    .sort((a, b) => a.left - b.left);
+  // 和侧栏的高考倒计时一致（按满 24 小时算）
+  const gk = Math.floor((gaokao - now) / DAY);
+  return (
+    <div className="cd-row">
+      <div className="cd-tile main">
+        <span className="small">距离 {new Date(gaokao).getFullYear()} 高考</span>
+        <b>{Math.max(0, gk)}</b>
+        <span className="small">天</span>
+      </div>
+      {shown.map((c) => (
+        <div key={c.id} className={`cd-tile ${c.left <= 7 ? 'soon' : ''}`}>
+          <span className="small">{c.name}</span>
+          <b>{c.left === 0 ? '今天' : c.left}</b>
+          <span className="small">{c.left === 0 ? '加油！' : `天 · ${c.date.slice(5).replace('-', '/')}`}</span>
+          <button className="ghost cd-x" aria-label={`删掉倒计时「${c.name}」`} onClick={() => confirm(`删掉「${c.name}」的倒计时？`) && save(items.filter((x) => x.id !== c.id))}>
+            ×
+          </button>
+        </div>
+      ))}
+      {adding ? (
+        <div className="cd-tile cd-add">
+          <input placeholder="考试名，比如 期末考" value={name} onChange={(e) => setName(e.target.value)} aria-label="倒计时名称" />
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="倒计时日期" />
+          <div className="row">
+            <button
+              className="primary"
+              disabled={!name.trim() || !date}
+              onClick={async () => {
+                await save([...items, { id: `cd${Date.now().toString(36)}`, name: name.trim(), date }]);
+                setName('');
+                setDate('');
+                setAdding(false);
+              }}
+            >
+              加上
+            </button>
+            <button className="ghost" onClick={() => setAdding(false)}>
+              取消
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className="cd-tile cd-new" onClick={() => setAdding(true)}>
+          ＋ 加倒计时
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface Reminder {
+  key: string;
+  text: React.ReactNode;
+  action: string;
+  go: string;
+  tone?: 'warn';
+  ignore?: string;
 }
 
 export default function HomePage({ go }: { go: (r: string) => void }) {
@@ -19,12 +145,6 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
   const all = useLive(() => db.mistakes.filter(alive).toArray(), []);
   // 只数数，不引 dict.ts（它会把 AI 调用代码带进首屏包）
   const vocab = useLive(async () => ({ total: await db.vocab.count(), due: await db.vocab.where('srs.nextReviewAt').belowOrEqual(Date.now()).count() }), []);
-  // 昨天的日报、上周的周报出来了还没看 → 首页提醒
-  const unseen = useLive(async () => {
-    const t = Date.now();
-    const keys = [`日报:${ymdLocal(t - DAY)}`, `周报:${ymdLocal(dayStart(t, -((new Date(t).getDay() + 6) % 7) - 7))}`];
-    return (await db.reports.bulkGet(keys)).filter((r) => r && !r.seenAt).map((r) => r!.kind);
-  }, []);
   const inboxCount = useLive(() => db.inbox.count(), []);
   // 家长后台发来、还没做的变式题
   const varTodo = useLive(async () => parentVariants(await db.mistakes.toArray()).filter((x) => !x.v.doneAt).length, []);
@@ -35,132 +155,208 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
     return { total: xs.length, due: xs.filter((n) => n.review!.nextReviewAt <= Date.now()).length };
   }, []);
   const lastBackup = useLive(() => db.kv.get(LAST_BACKUP_KEY).then((r) => (r?.value as number) || 0), []);
+  const cds = useLive(() => db.kv.get(COUNTDOWN_KEY).then((r) => (r?.value as CountdownItem[]) || []), []);
+  const [dismissed, dismiss] = useDismiss();
   if (!all || !s || !vocab) return <p className="muted">加载中…</p>;
   const now = Date.now();
   const looped = all.filter((m) => !isLight(m.subject, s));
   const { queue, overflow } = dueQueue(all.filter((m) => inDailyReview(m, s)), now, s.dailyReviewCap);
   const words = { queue: Math.min(vocab.due, s.dailyVocabCap), overflow: Math.max(0, vocab.due - s.dailyVocabCap) };
-  const pending = looped.filter((m) => m.status === '待复盘');
+  const pending = looped.filter((m) => m.status === '待复盘').sort((a, b) => a.createdAt - b.createdAt);
   const coreTodo = all.filter((m) => m.core && m.core.status !== '已确认');
   const weekStart = dayStart(now, -((new Date(now).getDay() + 6) % 7));
   const weekNew = all.filter((m) => m.createdAt >= weekStart).length;
+  const weekReviews = all.flatMap((m) => m.reviews.filter((r) => r.at >= weekStart));
+  const weekRight = weekReviews.filter((r) => r.correct).length;
+  const mastered = all.filter((m) => m.status === '已掌握').length;
+  const streak = studyStreak(all, now);
+  const topCause = causeClusters(all, now, 7, 1)
+    .flatMap((g) => g.items.map((c) => ({ ...c, subject: g.subject })))
+    .sort((a, b) => b.n - a.n)[0];
   const inboxN = inboxCount || 0;
-  const needBackup = all.length > 0 && now - (lastBackup || 0) > 7 * DAY;
+  const d = new Date(now);
+  // 备份：只在周日晚上提醒一次（这几天备份过就不提醒）
+  const backupTime = all.length > 0 && d.getDay() === 0 && d.getHours() >= 18 && now - (lastBackup || 0) > 3 * DAY;
   const bySubject = (xs: typeof all) => MISTAKE_SUBJECTS.map((sub) => [sub, xs.filter((m) => m.subject === sub).length] as const).filter(([, n]) => n);
+  const subj = (xs: typeof all) => bySubject(xs).map(([sub, n]) => `${sub} ${n}`).join(' · ');
+
+  const reminders: Reminder[] = [];
+  if (queue.length)
+    reminders.push({
+      key: 'review',
+      text: (
+        <>
+          今天有 <b>{queue.length}</b> 道错题该复习了<span className="muted small">（{subj(queue)}{overflow > 0 ? `；另有 ${overflow} 道顺延` : ''}）</span>
+        </>
+      ),
+      action: '开始复习',
+      go: 'review',
+      ignore: '今天先不复习',
+    });
+  if (words.queue)
+    reminders.push({
+      key: 'vocab',
+      text: (
+        <>
+          今天要复习 <b>{words.queue}</b> 个单词{words.overflow > 0 && <span className="muted small">（另有 {words.overflow} 个顺延）</span>}
+        </>
+      ),
+      action: '复习单词',
+      go: 'vocab-review',
+    });
+  if (noteRev?.due)
+    reminders.push({
+      key: 'notes',
+      text: (
+        <span>
+          今天要复习 <b>{noteRev.due}</b> 篇 Note
+        </span>
+      ),
+      action: '复习 Notes',
+      go: 'note-review',
+    });
+  if (pending.length)
+    reminders.push({
+      key: 'reflect',
+      text: (
+        <>
+          有 <b>{pending.length}</b> 道错题还没复盘，有空的时候做一下就好<span className="muted small">（{subj(pending)}）</span>
+        </>
+      ),
+      action: '去复盘',
+      go: `m/${pending[0].id}`,
+    });
+  if (varTodo)
+    reminders.push({
+      key: 'variants',
+      text: (
+        <>
+          家长发来的变式题还有 <b>{varTodo}</b> 道没做
+        </>
+      ),
+      action: '去做',
+      go: 'variants',
+    });
+  if (inboxN)
+    reminders.push({
+      key: 'inbox',
+      text: (
+        <>
+          快拍收件箱里有 <b>{inboxN}</b> 张还没整理
+        </>
+      ),
+      action: '去整理',
+      go: 'inbox',
+    });
+  if (coreTodo.length)
+    reminders.push({
+      key: 'core',
+      text: (
+        <>
+          有 <b>{coreTodo.length}</b> 条核心一句话待确认
+        </>
+      ),
+      action: '去确认',
+      go: `m/${coreTodo[0].id}`,
+    });
+  if (backupTime)
+    reminders.push({
+      key: 'backup',
+      text: <>周日晚上了，导出一份备份吧（数据只存在这台 iPad 上）</>,
+      action: '去备份',
+      go: 'data',
+      tone: 'warn',
+    });
+  const shown = reminders.filter((r) => !dismissed(r.key));
 
   return (
-    <div className="page">
+    <div className="page home">
       <h1>今日</h1>
       {!s.apiKey && (
         <p className="warnbox">
           还没有填 API Key：AI 识别和诊断用不了。<button className="ghost" onClick={() => go('settings')}>去设置</button>
         </p>
       )}
-      {!!unseen?.length && (
-        <p className="infobox">
-          {unseen.map((k) => (k === '日报' ? '昨天的日报' : '上周的周报')).join('、')}出来了。
-          <button className="ghost" onClick={() => go('reports')}>
-            去看看
-          </button>
-        </p>
-      )}
-      {needBackup && (
-        <p className="warnbox">
-          {lastBackup ? '距离上次备份已超过 7 天' : '还没有备份过'}。数据只存在这台 iPad 上，建议导出一份。
-          <button className="ghost" onClick={() => go('data')}>去备份</button>
-        </p>
-      )}
-      <div className="stats">
-        <Card>
-          <div className="stat">
-            <span className="muted">今天要复习</span>
-            <b>{queue.length}</b>
-            <div className="row wrap small">
-              {bySubject(queue).map(([sub, n]) => (
-                <Badge key={sub}>
-                  {sub} {n}
-                </Badge>
-              ))}
-              {overflow > 0 && <span className="muted">另有 {overflow} 题顺延</span>}
-            </div>
-            <button className="primary" disabled={!queue.length} onClick={() => go('review')}>
-              开始复习
-            </button>
-          </div>
-        </Card>
-        <Card>
-          <div className="stat">
-            <span className="muted">待复盘</span>
-            <b>{pending.length}</b>
-            <div className="row wrap small">
-              {bySubject(pending).map(([sub, n]) => (
-                <Badge key={sub} tone="warn">
-                  {sub} {n}
-                </Badge>
-              ))}
-            </div>
-            {pending.length > 0 && <button onClick={() => go(`m/${pending.sort((a, b) => a.createdAt - b.createdAt)[0].id}`)}>去复盘最早的一道</button>}
-          </div>
-        </Card>
-        <Card>
-          <div className="stat">
-            <span className="muted">本周新增</span>
-            <b>{weekNew}</b>
-            <button className="primary" onClick={() => go('add')}>
-              ＋ 录题
-            </button>
-            <button onClick={() => go('inbox')}>📥 快拍{inboxN ? ` · ${inboxN} 张待整理` : ''}</button>
-            {varTodo ? <button onClick={() => go('variants')}>📝 变式待做 · {varTodo} 道</button> : null}
-          </div>
-        </Card>
-      </div>
-      {vocab.total > 0 && (
-        <Card title="单词">
-          <div className="row wrap">
-            <span>
-              今天要复习 <b>{words.queue}</b> 个词{words.overflow > 0 && <span className="muted small">（另有 {words.overflow} 个顺延）</span>} · 单词本共 {vocab.total} 个
-            </span>
-            <button className="primary" disabled={!words.queue} onClick={() => go('vocab-review')}>
-              复习单词
-            </button>
-            <button className="ghost" onClick={() => go('vocab')}>
-              单词本
-            </button>
-          </div>
-        </Card>
-      )}
-      {!!noteRev?.total && (
-        <Card title="Notes">
-          <div className="row wrap">
-            <span>
-              {noteRev.due ? (
-                <>
-                  今天要复习 <b>{noteRev.due}</b> 篇 Note
-                </>
-              ) : (
-                '今天没有要复习的 Note'
-              )}
-              <span className="muted small"> · 复习中共 {noteRev.total} 篇</span>
-            </span>
-            <button className="primary" disabled={!noteRev.due} onClick={() => go('note-review')}>
-              复习 Notes
-            </button>
-          </div>
-        </Card>
-      )}
-      {coreTodo.length > 0 && (
-        <Card title={<>核心一句话待确认 <Badge tone="warn">{coreTodo.length}</Badge></>}>
-          <ul className="plain">
-            {coreTodo.slice(0, 5).map((m) => (
-              <li key={m.id}>
-                <button className="ghost" onClick={() => go(`m/${m.id}`)}>
-                  {m.subject} · {m.core!.text.slice(0, 40)}
+      <Countdowns items={cds || []} gaokao={gaokaoTime(s)} now={now} />
+
+      <h2 className="home-h">今天的提醒</h2>
+      {shown.length ? (
+        <ul className="reminders">
+          {shown.map((r) => (
+            <li key={r.key} className={r.tone === 'warn' ? 'warn' : ''}>
+              <span className="rem-text">{r.text}</span>
+              <span className="row">
+                <button className="primary" onClick={() => go(r.go)}>
+                  {r.action}
                 </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
+                <button className="ghost" onClick={() => dismiss(r.key)} title="今天不再提醒这一条">
+                  {r.ignore || '忽略'}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{reminders.length ? '今天的提醒都处理过了。' : '今天没有要做的事，录题或者自己翻翻 Notes 吧。'}</p>
       )}
+
+      <h2 className="home-h">看板</h2>
+      <div className="kpis">
+        <div className="kpi">
+          <span className="muted small">连续学习</span>
+          <b>{streak}</b>
+          <span className="small">天</span>
+        </div>
+        <div className="kpi">
+          <span className="muted small">本周复习</span>
+          <b>{weekReviews.length}</b>
+          <span className="small">次{weekReviews.length ? ` · 对 ${Math.round((weekRight / weekReviews.length) * 100)}%` : ''}</span>
+        </div>
+        <div className="kpi">
+          <span className="muted small">本周新增</span>
+          <b>{weekNew}</b>
+          <span className="small">道错题</span>
+        </div>
+        <div className="kpi">
+          <span className="muted small">已掌握</span>
+          <b>{mastered}</b>
+          <span className="small">/ {all.length} 道</span>
+        </div>
+        <button
+          className="kpi kpi-btn"
+          disabled={!topCause}
+          onClick={() => {
+            if (!topCause) return;
+            sessionStorage.setItem('listFilter', JSON.stringify({ subject: topCause.subject, cause: topCause.code }));
+            go('list');
+          }}
+        >
+          <span className="muted small">本周最常见错因</span>
+          {topCause ? (
+            <>
+              <b className="kpi-text">{topCause.name}</b>
+              <span className="small">
+                {topCause.subject} · {topCause.n} 道 →
+              </span>
+            </>
+          ) : (
+            <span className="small">这周还没有</span>
+          )}
+        </button>
+      </div>
+
+      <div className="row wrap home-actions">
+        <button className="primary" onClick={() => go('add')}>
+          ＋ 录题
+        </button>
+        <button onClick={() => go('inbox')}>📥 快拍{inboxN ? ` · ${inboxN} 张待整理` : ''}</button>
+        {varTodo ? <button onClick={() => go('variants')}>📝 变式待做 · {varTodo} 道</button> : null}
+        <button onClick={() => go('review')} disabled={!queue.length}>
+          🔁 复习错题{queue.length ? `（${queue.length}）` : ''}
+        </button>
+        {vocab.total > 0 && <button onClick={() => go('vocab')}>🔤 单词本 · {vocab.total}</button>}
+        <button onClick={() => go('board')}>📈 看板 · 周报</button>
+      </div>
     </div>
   );
 }
