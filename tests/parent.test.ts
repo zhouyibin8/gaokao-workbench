@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
 import { imagesToSync, syncImages, getImageSync, fetchRemoteImage, resetRemoteImages } from '../src/lib/imageSync';
-import { parentVariants, markVariantDone } from '../src/lib/variantTodo';
+import { parentVariants, markVariantDone, requeueOriginal, spawnFromVariant, submitVariantWork } from '../src/lib/variantTodo';
 import { retractSent } from '../src/lib/parent';
 import { addDrafts, applyOutbox, claudeBrief, getDrafts, importFromRepo, kbFiles, OUTBOX_PATH, parseVariants, pullMirror, pushKb, sendDrafts } from '../src/lib/parent';
 import { packSnapshot, buildSnapshot, syncData, SYNC_PATH } from '../src/lib/sync';
@@ -237,6 +237,37 @@ describe('变式提示词：从根本出发', () => {
       expect(t).toContain('禁止**只改数字');
     }
     expect(claudeBrief([mk({})], [], { perQ: 2, ask: '' })).toContain('几道之间情境也要互不相同');
+  });
+});
+
+describe('变式做错了：和原题放一起 / 另记新错题', () => {
+  it('交作答存在原题名下；另记新错题带上题目、答案、作答（图复制一份），原题不动；和原题放一起原题进今天复习', async () => {
+    const gh = fakeGithub();
+    await db.mistakes.put(mk({ status: '巩固中', nodeIds: ['n1'], srs: { step: 2, nextReviewAt: Date.now() + 9e8, consecutiveCorrect: 1 } }));
+    const [d] = await addDrafts([{ mistakeId: 'q1', stem: '新情境的题', options: ['1', '2', '3', '4'], answer: 'C', solution: '因为…', source: 'Claude', checked: false }]);
+    await sendDrafts([d], gh.f);
+    await applyOutbox(gh.f);
+    const work = await submitVariantWork('q1', d.id, [new Blob([new Uint8Array([1, 2])], { type: 'image/png' })], ['B']);
+    expect((await db.images.get(work[0]))?.mistakeId).toBe('q1');
+    await markVariantDone('q1', d.id, false, false);
+    expect((await db.mistakes.get('q1'))!.srs.nextReviewAt).toBeGreaterThan(Date.now());
+
+    const nid = (await spawnFromVariant('q1', d.id))!;
+    const n = (await db.mistakes.get(nid))!;
+    expect(n).toMatchObject({ status: '待复盘', subject: '数学', nodeIds: ['n1'], myChoice: ['B'], fromVariant: { mistakeId: 'q1', pid: d.id } });
+    expect(n.stem).toEqual({ markdown: '新情境的题', options: ['1', '2', '3', '4'] });
+    expect(n.answerKey).toMatchObject({ choice: ['C'], status: '已录入' });
+    expect(n.images.mine).toBeTruthy();
+    expect(n.images.mine).not.toBe(work[0]);
+    expect((await db.images.get(n.images.mine!))?.mistakeId).toBe(nid);
+    expect((await db.mistakes.get('q1'))!.variants[0].spawned).toBe(nid);
+    expect(await spawnFromVariant('q1', d.id)).toBe(nid); // 不重复建
+
+    await requeueOriginal('q1');
+    expect((await db.mistakes.get('q1'))!.srs.nextReviewAt).toBeLessThanOrEqual(Date.now());
+    // 作答图要传给家长后台看
+    const { imagesToSync } = await import('../src/lib/imageSync');
+    expect(imagesToSync(await db.mistakes.toArray(), [])).toContain(work[0]);
   });
 });
 

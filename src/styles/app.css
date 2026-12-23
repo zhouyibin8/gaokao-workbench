@@ -1007,3 +1007,5 @@ em.qual { font-style: normal; font-weight: 600; color: #9a4a00; text-decoration:
 .pfig-pick:disabled { opacity: .35; }
 .btn-like { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; }
 .nav-ic { display: inline-block; width: 1.6em; text-align: center; margin-right: 4px; }
+.vwork { display: flex; flex-direction: column; gap: 10px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.vfile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }

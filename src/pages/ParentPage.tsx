@@ -593,6 +593,26 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
                       <FigMd text={d.solution} />
                       {d.changed && <p className="muted small">改了什么：{d.changed}</p>}
                     </details>
+                    {(() => {
+                      const v = theirs(d);
+                      if (!v?.work?.length && !v?.aiCheck) return null;
+                      return (
+                        <details className="small" open={v.doneCorrect === false}>
+                          <summary>她的作答{v.myChoice?.length ? `（选 ${v.myChoice.join('')}）` : ''}</summary>
+                          <div className="pimgs">
+                            {(v.work || []).map((id, i) => (
+                              <RemoteImg key={id} id={id} label={`作答 ${i + 1}`} />
+                            ))}
+                          </div>
+                          {v.aiCheck && (
+                            <p>
+                              🤖 {v.aiCheck.correct ? '过程没问题' : '过程有问题'}：<FigMd text={v.aiCheck.comment} inline />
+                            </p>
+                          )}
+                          {v.filed && <p className="muted">她记成了：{v.filed === '原题' ? '和原题放一起' : v.filed === '新题' ? '一道新错题' : '和原题放一起，也另记了新错题'}</p>}
+                        </details>
+                      );
+                    })()}
                     <div className="row small">
                       <button className="ghost" onClick={() => setEdit(d.id)}>
                         改

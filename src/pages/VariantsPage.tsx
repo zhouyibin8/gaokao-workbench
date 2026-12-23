@@ -1,15 +1,20 @@
 /**
  * 变式待做（学生）：家长后台发来的变式题，可以自己找时间做，不用等复习排到。
- * - 选择题点选项自动判；其他题做完看答案，自己判对错。
- * - 做错了：这道错题放进今天的复习。
+ * - 大题小题都要交作答（拍照 / 草稿板），交了才看答案；AI 对照答案看过程；自己判对错。
+ * - 做错了自己选：和原题放一起（原题今天复习）/ 另记一道新错题（错因不一样）/ 两个都要。
  * - 做过的会同步给家长后台（家长能看到做没做、对没对）。
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Badge } from '../components';
 import { mistakeTitle } from '../lib/kb';
-import { alive, patchMistake, useLive } from '../lib/mistakes';
+import { alive, patchMistake, useImageURL, useLive } from '../lib/mistakes';
+import { checkRedo } from '../lib/ai';
+import { compressImage } from '../lib/image';
+import { stackBlobs } from '../lib/imageproc';
+import { explainError } from '../lib/llm';
+import ScratchBoard, { type ScratchBoardHandle } from '../ui/ScratchBoard';
 import { db } from '../lib/db';
-import { markVariantDone, parentVariants } from '../lib/variantTodo';
+import { markVariantDone, parentVariants, patchVariant, requeueOriginal, spawnFromVariant, submitVariantWork } from '../lib/variantTodo';
 import type { Mistake, Variant } from '../lib/types';
 import QuestionView, { FigMd, LETTERS, Options } from '../ui/QuestionView';
 
@@ -65,23 +70,80 @@ export default function VariantsPage({ go }: { go: (r: string) => void }) {
   );
 }
 
+/** 一张作答图（存进 images 表的） */
+function WorkImg({ id }: { id: string }) {
+  const url = useImageURL(id);
+  return url ? <img src={url} alt="我的作答" className="work-photo" /> : null;
+}
+
+const FILED_TEXT = {
+  原题: '记在原题下了，原题已经放进今天的复习。',
+  新题: '另记成了一道新错题，去把错因复盘一下。',
+  都要: '原题放进了今天的复习，也另记成了一道新错题。',
+} as const;
+
 function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: number; go: (r: string) => void; onDone: () => void }) {
-  const [picked, setPicked] = useState<string[]>([]);
-  const [shown, setShown] = useState(!!v.doneAt);
+  const [picked, setPicked] = useState<string[]>(v.myChoice || []);
+  const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
+  const [boardOn, setBoardOn] = useState(false);
+  const [ink, setInk] = useState(false);
+  const board = useRef<ScratchBoardHandle>(null);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const submitted = !!v.work?.length || !!v.doneAt;
   const keyLetters = v.options?.length && /^[A-H]+$/.test(v.answer.replace(/[\s,，、]/g, '')) ? v.answer.replace(/[\s,，、]/g, '').split('') : null;
-  const autoRight = keyLetters ? picked.length === keyLetters.length && picked.every((l) => keyLetters.includes(l)) : null;
+  const mine = v.myChoice || picked;
+  const choiceRight = keyLetters ? mine.length === keyLetters.length && mine.every((l) => keyLetters.includes(l)) : null;
   const marks =
-    shown && keyLetters && v.options
-      ? (Object.fromEntries(v.options.map((_, j) => [j, keyLetters.includes(LETTERS[j]) ? 'ok' : picked.includes(LETTERS[j]) ? 'bad' : undefined]).filter((x) => x[1])) as Record<number, 'ok' | 'bad'>)
+    submitted && keyLetters && v.options
+      ? (Object.fromEntries(v.options.map((_, j) => [j, keyLetters.includes(LETTERS[j]) ? 'ok' : mine.includes(LETTERS[j]) ? 'bad' : undefined]).filter((x) => x[1])) as Record<number, 'ok' | 'bad'>)
       : (Object.fromEntries(picked.map((l) => [LETTERS.indexOf(l), 'sel'])) as Record<number, 'sel'>);
-  const finish = async (correct: boolean) => {
-    onDone();
-    await markVariantDone(m.id, v.pid!, correct);
+
+  /** AI 对照答案看过程 */
+  const check = async (blobs?: Blob[]) => {
+    setBusy('AI 正在对照答案看你的过程…');
+    setErr('');
+    try {
+      const bs = blobs || (await db.images.bulkGet(v.work || [])).flatMap((r) => (r ? [r.blob] : []));
+      if (!bs.length) throw new Error('作答图片不见了');
+      const r = await checkRedo(m, await stackBlobs(bs), v);
+      await patchVariant(m.id, v.pid!, { aiCheck: r });
+    } catch (e) {
+      setErr(`AI 判卷没成功：${explainError(e)}。自己对照答案判断，或者稍后点「再让 AI 看一次」。`);
+    } finally {
+      setBusy('');
+    }
   };
+  const submit = async () => {
+    const blobs = photos.map((p) => p.blob);
+    if (boardOn && board.current?.hasInk()) {
+      const b = await board.current.exportImage();
+      if (b) blobs.push(b);
+    }
+    if (!blobs.length) return;
+    onDone();
+    await submitVariantWork(m.id, v.pid!, blobs, keyLetters ? picked : undefined);
+    photos.forEach((p) => URL.revokeObjectURL(p.url));
+    setPhotos([]);
+    setBoardOn(false);
+    await check(blobs);
+  };
+  const file = async (how: '原题' | '新题' | '都要') => {
+    setBusy('记下来…');
+    try {
+      if (how !== '新题') await requeueOriginal(m.id);
+      if (how !== '原题') await spawnFromVariant(m.id, v.pid!);
+      await patchVariant(m.id, v.pid!, { filed: how });
+    } finally {
+      setBusy('');
+    }
+  };
+  const canSubmit = (photos.length > 0 || (boardOn && ink)) && (!keyLetters || picked.length > 0);
+
   return (
     <li className="vitem card">
-      {/* 做之前不给任何提示（原题是哪道、考什么都不显示），做完才出来 */}
-      {shown ? (
+      {/* 做之前不给任何提示（原题是哪道、考什么都不显示），交了才出来 */}
+      {submitted ? (
         <div className="row wrap small" style={{ justifyContent: 'space-between' }}>
           <span className="muted">
             {n}. {m.subject} · 原题：<FigMd text={mistakeTitle(m)} inline />
@@ -98,58 +160,149 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
       )}
       <QuestionView stem={v.stem} figures={v.figures} />
       {v.options?.length ? <Options options={v.options} figures={v.figures} marks={marks} /> : null}
-      {keyLetters && !v.doneAt && !shown && (
-        <div className="row wrap">
-          {v.options!.map((_, j) => (
-            <button
-              key={j}
-              className={picked.includes(LETTERS[j]) ? 'primary' : ''}
-              // 单选多选都能点多个（不提示是不是多选）
-              onClick={() => setPicked((p) => (p.includes(LETTERS[j]) ? p.filter((x) => x !== LETTERS[j]) : [...p, LETTERS[j]].sort()))}
-            >
-              {LETTERS[j]}
+
+      {!submitted && (
+        <div className="vwork">
+          {keyLetters && (
+            <div className="row wrap">
+              <span className="small">我选：</span>
+              {v.options!.map((_, j) => (
+                <button
+                  key={j}
+                  className={picked.includes(LETTERS[j]) ? 'primary' : ''}
+                  // 单选多选都能点多个（不提示是不是多选）
+                  onClick={() => setPicked((p) => (p.includes(LETTERS[j]) ? p.filter((x) => x !== LETTERS[j]) : [...p, LETTERS[j]].sort()))}
+                >
+                  {LETTERS[j]}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="row wrap">
+            <label className="btn-like">
+              📷 {photos.length ? '再加一张' : '拍照 / 选图片'}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                aria-label="上传作答"
+                onChange={async (e) => {
+                  const fs = [...(e.target.files || [])];
+                  e.target.value = '';
+                  const add: { blob: Blob; url: string }[] = [];
+                  for (const f of fs) {
+                    const blob = await compressImage(f, 2000);
+                    add.push({ blob, url: URL.createObjectURL(blob) });
+                  }
+                  setPhotos((p) => [...p, ...add]);
+                }}
+              />
+            </label>
+            <button className={boardOn ? 'on' : ''} onClick={() => setBoardOn(!boardOn)}>
+              ✍️ {boardOn ? '收起草稿板' : '在草稿板上写'}
             </button>
-          ))}
-          <button
-            className="primary"
-            disabled={!picked.length}
-            onClick={async () => {
-              setShown(true);
-              await finish(!!autoRight);
-            }}
-          >
-            交卷
-          </button>
+          </div>
+          {photos.length > 0 && (
+            <div className="row wrap">
+              {photos.map((p, i) => (
+                <figure key={p.url} className="pimg">
+                  <img src={p.url} alt="" className="work-photo" />
+                  <figcaption>
+                    <button className="ghost link small" onClick={() => setPhotos(photos.filter((_, j) => j !== i))}>
+                      去掉
+                    </button>
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
+          {boardOn && <ScratchBoard ref={board} onInk={setInk} />}
+          <div>
+            <button className="primary" disabled={!canSubmit} onClick={submit}>
+              交卷
+            </button>
+          </div>
         </div>
       )}
-      {!keyLetters && !shown && (
-        <div className="row">
-          <button className="primary" onClick={() => setShown(true)}>
-            做完了，看答案
-          </button>
-        </div>
-      )}
-      {shown && (
+
+      {submitted && (
         <div className="vans">
-          {keyLetters && picked.length > 0 && <p>{autoRight ? '✓ 做对了' : `✗ 你选了 ${picked.join('')}`}</p>}
+          {v.work?.length ? (
+            <div className="row wrap">
+              {v.work.map((id) => (
+                <WorkImg key={id} id={id} />
+              ))}
+            </div>
+          ) : null}
+          {keyLetters && mine.length > 0 && <p>{choiceRight ? `✓ 选对了（${mine.join('')}）` : `✗ 你选了 ${mine.join('')}，答案是 ${keyLetters.join('')}`}</p>}
           <p>
             <b>答案：</b>
             <FigMd text={v.answer} inline />
           </p>
           {v.solution && <FigMd text={v.solution} />}
+          <div className="vai">
+            {busy ? (
+              <p className="small muted">{busy}</p>
+            ) : v.aiCheck ? (
+              <p className="small">
+                🤖 {v.aiCheck.correct ? <Badge tone="ok">过程没问题</Badge> : <Badge tone="warn">过程有问题</Badge>} <FigMd text={v.aiCheck.comment} inline />
+              </p>
+            ) : null}
+            {err && <p className="small">{err}</p>}
+            {!busy && v.work?.length ? (
+              <button className="ghost small" onClick={() => check()}>
+                {v.aiCheck ? '再让 AI 看一次' : '让 AI 看过程'}
+              </button>
+            ) : null}
+          </div>
           {m.core?.text && <p className="small">💡 原题的一句话：{m.core.text}</p>}
-          {!keyLetters && !v.doneAt && (
-            <div className="row">
-              <button className="primary" onClick={() => finish(true)}>
+
+          {!v.doneAt && (
+            <div className="row wrap">
+              <span className="small">对照答案和过程，这道：</span>
+              <button className="primary" onClick={() => markVariantDone(m.id, v.pid!, true, false)}>
                 做对了
               </button>
-              <button onClick={() => finish(false)}>做错了</button>
+              <button onClick={() => markVariantDone(m.id, v.pid!, false, false)}>做错了</button>
             </div>
           )}
-          {v.doneAt && v.doneCorrect === false && <p className="small muted">原题已经放进今天的复习。</p>}
+          {v.doneAt && v.doneCorrect === false && !v.filed && (
+            <div className="vfile">
+              <b>做错了，怎么记？</b>
+              <p className="small muted">错的地方和原题一样，就记在原题下；是新的问题（别的知识点、别的坑），就另记一道新错题。</p>
+              <div className="row wrap">
+                <button disabled={!!busy} onClick={() => file('原题')}>
+                  📎 和原题放一起
+                </button>
+                <button disabled={!!busy} onClick={() => file('新题')}>
+                  ➕ 另记一道新错题
+                </button>
+                <button disabled={!!busy} onClick={() => file('都要')}>
+                  两个都要
+                </button>
+              </div>
+            </div>
+          )}
+          {v.filed && (
+            <p className="small">
+              {FILED_TEXT[v.filed]}{' '}
+              {v.spawned && (
+                <a href={`#/m/${v.spawned}`}>
+                  去复盘新错题 →
+                </a>
+              )}
+            </p>
+          )}
           <div className="row small">
             {v.doneAt && (
-              <button className="ghost" onClick={() => { setPicked([]); setShown(false); markVariantDone(m.id, v.pid!, null); }}>
+              <button
+                className="ghost"
+                onClick={() => {
+                  setPicked([]);
+                  markVariantDone(m.id, v.pid!, null);
+                }}
+              >
                 再做一次
               </button>
             )}
@@ -162,7 +315,7 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
             >
               题目有问题
             </button>
-            {v.doneCorrect === false && (
+            {(v.filed === '原题' || v.filed === '都要') && (
               <button className="ghost" onClick={() => go('review')}>
                 去复习
               </button>

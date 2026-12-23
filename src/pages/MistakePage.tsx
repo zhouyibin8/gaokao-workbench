@@ -451,6 +451,12 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         {m.source.kind} · {m.source.date} {m.source.note && `· ${m.source.note}`} · {m.outcome}
         {m.questionTypeId ? ` · ${typeLabel(m.questionTypeId)}` : ''}
         {m.difficulty ? ` · 难度 ${m.difficulty}` : ''}
+        {m.fromVariant && (
+          <>
+            {' · '}
+            <a href={`#/m/${m.fromVariant.mistakeId}`}>看原来那道错题 →</a>
+          </>
+        )}
       </p>
       {m.nodeIds.length > 0 && (
         <div className="row wrap small">
@@ -693,15 +699,36 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
           {m.variants.map((v, i) => (
             <details key={i} className="variant">
               <summary>
-                变式 {i + 1} <Badge tone="info">AI 生成</Badge> {v.verified && <Badge tone="ok">答案已独立校验</Badge>} <span className="small muted">{v.changed}</span>
+                变式 {i + 1} <Badge tone="info">{v.source && v.source !== 'AI' ? `家长后台 · ${v.source === '家长' ? '手写' : v.source}` : 'AI 生成'}</Badge> {v.verified && !v.source && <Badge tone="ok">答案已独立校验</Badge>}{' '}
+                {v.doneAt && <Badge tone={v.doneCorrect ? 'ok' : 'bad'}>{v.doneCorrect ? '做对' : '做错'} · {new Date(v.doneAt).toLocaleDateString('zh-CN')}</Badge>} <span className="small muted">{v.changed}</span>
               </summary>
               <div className="paper">
-                <QuestionView stem={v.stem} options={v.options} />
+                <QuestionView stem={v.stem} options={v.options} figures={v.figures} />
               </div>
               <p>
                 答案：<b>{v.answer}</b>
               </p>
               <FigMd text={v.solution} />
+              {(v.work?.length || v.aiCheck) && (
+                <div className="vans">
+                  <b className="small">我的作答{v.myChoice?.length ? `（选 ${v.myChoice.join('')}）` : ''}</b>
+                  <div className="row wrap">
+                    {(v.work || []).map((id) => (
+                      <Img key={id} id={id} alt="我的作答" />
+                    ))}
+                  </div>
+                  {v.aiCheck && (
+                    <p className="small">
+                      🤖 {v.aiCheck.correct ? '过程没问题' : '过程有问题'}：<FigMd text={v.aiCheck.comment} inline />
+                    </p>
+                  )}
+                </div>
+              )}
+              {v.spawned && (
+                <p className="small">
+                  这道变式另记成了新错题：<a href={`#/m/${v.spawned}`}>去看 →</a>
+                </p>
+              )}
             </details>
           ))}
         </Card>

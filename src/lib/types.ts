@@ -142,6 +142,16 @@ export interface Variant {
   /** 做过了（「变式待做」里主动做，或复习时做）：时间、对没对 */
   doneAt?: number;
   doneCorrect?: boolean;
+  /** 她交的作答（照片 / 草稿板截图，images 表 id，挂在原题下） */
+  work?: string[];
+  /** 选择题她选的 */
+  myChoice?: string[];
+  /** AI 对照答案看她的过程 */
+  aiCheck?: { correct: boolean; comment: string };
+  /** 做错了另记成的新错题 id */
+  spawned?: string;
+  /** 做错了怎么记：和原题放一起（原题进今天复习）/ 另记新错题 / 两个都要 */
+  filed?: '原题' | '新题' | '都要';
 }
 export type VariantSource = 'AI' | 'DeepSeek' | 'Claude' | '家长';
 
@@ -201,6 +211,8 @@ export interface Mistake {
   track?: '解题' | '背诵';
   /** 语文 / 英语轻量模式下，这道题仍加入每日复习（按背诵方式，不出变式） */
   inReview?: boolean;
+  /** 由变式题做错另记的新错题：原题 id 和那道变式的 pid */
+  fromVariant?: { mistakeId: string; pid: string };
   /** 学生标记「题目疑有误」的变式题（题干开头） */
   variantFlags?: string[];
   /** 旧版：错题笔记原来存在这里，现在搬进 Notes（id mn_错题id），打开应用时自动搬，见 lib/kb.ts */
