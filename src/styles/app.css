@@ -501,7 +501,15 @@ mark.unclear { background: var(--bad); color: #fff; border-radius: 4px; padding:
 }
 
 @media print {
-  .hide-zh .vzh { color: transparent; }
+  .vocab-print > h2 { font-size: 14pt; margin: 0 0 2mm; }
+  .vocab-print .vgroup h3 { font-size: 10.5pt; margin: 2mm 0 1mm; padding: 0; break-after: avoid; }
+  .vocab-print .vtable { table-layout: fixed; font-size: 10pt; line-height: 1.25; }
+  .vocab-print .vtable th, .vocab-print .vtable td { padding: 0.8mm 1.5mm; overflow-wrap: anywhere; }
+  .vocab-print .vtable th:first-child { width: 32%; }
+  .vocab-print .vw { font-size: 10.5pt; }
+  .vocab-print .vocab-phonetic { display: inline; margin-left: 1.5mm; font-size: 8.5pt; }
+  .vocab-print.hide-zh .vzh > span { display: none; }
+  .vocab-print.hide-zh .vtable td { height: 6mm; }
   .vtable tr { break-inside: avoid; }
   .lookup-area { display: block; }
   .essay-page h1 .badge, .prompt-box { display: none; }

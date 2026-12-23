@@ -196,7 +196,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
                   <tr>
                     <th>单词</th>
                     <th>中文</th>
-                    <th>课本</th>
+                    <th className="no-print">课本</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -204,8 +204,8 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
                     <tr key={e.lemma} onClick={() => setOpen(e.lemma)}>
                       <td className="vw">
                         <b>{e.card.lemma}</b>
-                        {e.card.phonetic?.uk && <div className="muted small">/{e.card.phonetic.uk}/</div>}
-                        <div className="small" style={{ marginTop: 2 }}>
+                        {e.card.phonetic?.uk && <div className="muted small vocab-phonetic">/{e.card.phonetic.uk}/</div>}
+                        <div className="small no-print" style={{ marginTop: 2 }}>
                           <span className={`badge ${LEVEL_TONE[e.level]}`}>{e.level}</span>
                           {rareSenseOf(e) && <span className="badge rare-sense">熟词生义</span>}
                           {senseTracks(e).length > 1 && <span className="badge info">{senseTracks(e).length} 个意思</span>}
@@ -221,7 +221,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
                           </span>
                         ))}
                       </td>
-                      <td className="vb">{tbWhere(e) || '…'}</td>
+                      <td className="vb no-print">{tbWhere(e) || '…'}</td>
                     </tr>
                   ))}
                 </tbody>
