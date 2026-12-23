@@ -3,14 +3,15 @@
  * 平时不挡手指（可以照常点选项、滚动）；点「圈画」打开后才接笔。笔迹按题目框的比例存，旋转屏幕也对得上。
  * 只在这一屏有效，不保存。
  */
+import { fillPen } from '../lib/ink';
 import { useFingerInk } from './penGate';
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 type Tool = 'pen' | 'hl' | 'eraser';
 interface Stroke {
   tool: 'pen' | 'hl';
-  /** 相对题目框的坐标（0–1） */
-  pts: [number, number][];
+  /** 相对题目框的坐标（0–1），第三个数是笔的压力 */
+  pts: [number, number, number?][];
 }
 const STYLE = {
   pen: { color: '#d23a3a', w: 2.4, alpha: 1 },
@@ -44,6 +45,11 @@ export default function InkOverlay({ children, hint }: { children: ReactNode; hi
     ctx.lineJoin = 'round';
     for (const s of [...strokes, ...(cur.current ? [cur.current] : [])]) {
       const st = STYLE[s.tool];
+      if (s.tool === 'pen') {
+        // 钢笔：压力变粗细、带笔锋
+        fillPen(ctx, s.pts.map(([x, y, p]) => [x * W, y * H, p]), st.color, { size: st.w * 1.4, pressure: s.pts.some((q) => q[2] !== undefined && q[2] !== 0.5), done: s !== cur.current });
+        continue;
+      }
       ctx.globalAlpha = st.alpha;
       ctx.strokeStyle = st.color;
       ctx.lineWidth = st.w;
@@ -79,12 +85,12 @@ export default function InkOverlay({ children, hint }: { children: ReactNode; hi
     };
   }, [on, finger]);
 
-  const rel = (e: PointerEvent): [number, number] => {
+  const rel = (e: PointerEvent): [number, number, number] => {
     const r = wrap.current!.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5];
   };
   const accepts = (e: PointerEvent) => e.pointerType === 'pen' || e.pointerType === 'mouse' || finger;
-  const eraseAt = (p: [number, number]) => {
+  const eraseAt = (p: [number, number, number]) => {
     const r = wrap.current!.getBoundingClientRect();
     const near = (s: Stroke) => s.pts.some(([x, y]) => Math.hypot((x - p[0]) * r.width, (y - p[1]) * r.height) < 14);
     setStrokes((ss) => (ss.some(near) ? ss.filter((s) => !near(s)) : ss));
@@ -106,7 +112,10 @@ export default function InkOverlay({ children, hint }: { children: ReactNode; hi
     if (!cur.current) return;
     const p = rel(e);
     if (tool === 'eraser') return eraseAt(p);
-    cur.current.pts.push(p);
+    // Pencil 一帧有好几个点，全收进来线条才顺
+    const evs = (e.nativeEvent as globalThis.PointerEvent).getCoalescedEvents?.() || [];
+    if (evs.length > 1) for (const ce of evs) cur.current.pts.push(rel(ce as unknown as PointerEvent));
+    else cur.current.pts.push(p);
     draw();
   };
   const up = () => {

@@ -5,6 +5,7 @@
  * - 橡皮擦整笔擦掉；撤销；清空
  * - 交卷时只截有字的范围，白底 JPEG，最长边 1600，体积小
  */
+import { fillPen } from '../lib/ink';
 import { useFingerInk } from './penGate';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 
@@ -60,7 +61,7 @@ function chainTemplate(): Stroke[] {
 }
 
 /** 把一组笔画画到 ctx 上（ctx 已经设好纸张坐标→像素的变换） */
-function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
+function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[], liveRef?: Stroke | null) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const s of strokes) {
@@ -76,22 +77,8 @@ function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
       ctx.stroke();
       continue;
     }
-    if (s.pts.length === 1) {
-      const [x, y, p] = s.pts[0];
-      ctx.beginPath();
-      ctx.arc(x, y, (s.w * (0.6 + p * 0.8)) / 2, 0, Math.PI * 2);
-      ctx.fill();
-      continue;
-    }
-    for (let i = 1; i < s.pts.length; i++) {
-      const [x0, y0, p0] = s.pts[i - 1];
-      const [x1, y1, p1] = s.pts[i];
-      ctx.lineWidth = s.w * (0.6 + ((p0 + p1) / 2) * 0.8);
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.stroke();
-    }
+    // 钢笔：按 Pencil 压力变粗细、起笔收笔带尖（没有压力的输入按速度模拟）
+    fillPen(ctx, s.pts, s.color, { size: s.w * 1.3, pressure: s.pts.some((q) => q[2] !== 0.5), done: s !== liveRef });
   }
   ctx.globalAlpha = 1;
 }
@@ -168,7 +155,7 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
         ctx.stroke();
       }
       ctx.setLineDash([]);
-      paint(ctx, [...strokesRef.current, ...(cur.current ? [cur.current] : [])]);
+      paint(ctx, [...strokesRef.current, ...(cur.current ? [cur.current] : [])], cur.current);
     });
   }, [pages]);
 

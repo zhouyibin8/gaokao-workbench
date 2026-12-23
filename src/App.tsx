@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { isParentDevice } from './lib/device';
 import TextInk from './ui/TextInk';
+import DraftPaper from './ui/DraftPaper';
 import ClipHost, { PasteToNote } from './ui/Clip';
 import { purgeTrash } from './lib/mistakes';
 import { useHashRoute } from './lib/useHashRoute';
@@ -283,6 +284,7 @@ export default function App() {
         <Suspense fallback={<p className="muted">加载中…</p>}>{el}</Suspense>
       </main>
       <TextInk />
+      <DraftPaper route={route} />
       <ClipHost go={go} />
     </div>
   );

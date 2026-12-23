@@ -329,4 +329,9 @@ SPEC 写的是「数据只在本机和 API 平台，不经过任何第三方服�
   - 只点「看答案」再自评，学生容易「看了答案觉得自己会」；所以大题小题都要先交作答（照片多张 / 草稿板），交了才显示答案。AI 用复习判卷那一套（`checkRedo`，多张图 `stackBlobs` 拼成一张）对照答案看过程，结果存在 `Variant.aiCheck`；判对错仍由她自己点（AI 只是参考，选择题选对了过程错也算她自己判断）。
   - 作答图挂在原题名下（`Variant.work`），随传图同步给家长后台。
   - 做错了三选一（`Variant.filed`）：同一个问题 → 原题提前到今天复习；新问题 → `spawnFromVariant` 建一道待复盘的新错题（题目、选项、答案、配图和作答都复制一份挂在新错题名下，`fromVariant` 链回原题，原题变式上记 `spawned`），原题不动；或者两个都要。因为变式换了情境，错因可能和原题不同，强行算进原题会让原题的复习节奏失真。
+- **草稿纸**（Berry：随时一按整个界面不动，在原题上打草稿，只认 Pencil，像 GoodNotes）。
+  - 全局组件 `ui/DraftPaper.tsx`：打开时 `html{overflow:hidden}`，拦掉 touchmove / wheel / gesturestart / selectstart / contextmenu，一层 `touch-action:none` 的全屏透明层接住所有指针，下面的页面点不到。
+  - 防误触：只有 `pointerType` 为 pen（和电脑上的 mouse）出笔迹；Pencil 悬停（buttons=0）不算；笔落下期间所有手指触摸作废，接触面大的（手掌）直接忽略；手指只认两指 / 三指轻点（撤销 / 重做，同 GoodNotes 手势）。
+  - 笔迹用 perfect-freehand（MIT，2KB）：压力 → 粗细，起笔收笔收尖，平滑；`getCoalescedEvents` 收全 Pencil 高频采样点；已完成笔迹一张画布、正在写的一笔另一张画布，写的时候只重画一笔。草稿板、圈画层也换成同一套（`lib/ink.ts`）。
+  - 坐标存页面坐标（含滚动），完成后滚动重画，草稿跟着原题走；换路由清掉，不保存（草稿是一次性的，要留就用复习里的草稿板交作答）。
 
