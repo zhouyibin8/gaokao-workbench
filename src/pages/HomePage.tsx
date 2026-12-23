@@ -1,4 +1,5 @@
 /** 首页 · 今日（SPEC 4.6） */
+import { parentVariants } from '../lib/variantTodo';
 import { liveNotes } from '../lib/kb';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
@@ -25,6 +26,8 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
     return (await db.reports.bulkGet(keys)).filter((r) => r && !r.seenAt).map((r) => r!.kind);
   }, []);
   const inboxCount = useLive(() => db.inbox.count(), []);
+  // 家长后台发来、还没做的变式题
+  const varTodo = useLive(async () => parentVariants(await db.mistakes.toArray()).filter((x) => !x.v.doneAt).length, []);
   // Note 复习：加入复习的篇数、今天到期的篇数
   const noteRev = useLive(async () => {
     // 错题在回收站里的 Note 不算
@@ -107,6 +110,7 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
               ＋ 录题
             </button>
             <button onClick={() => go('inbox')}>📥 快拍{inboxN ? ` · ${inboxN} 张待整理` : ''}</button>
+            {varTodo ? <button onClick={() => go('variants')}>📝 变式待做 · {varTodo} 道</button> : null}
           </div>
         </Card>
       </div>

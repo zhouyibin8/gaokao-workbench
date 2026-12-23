@@ -47,9 +47,24 @@ export function imagesToSync(mistakes: Mistake[], notes: Note[]): string[] {
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
 export const imagePath = (id: string, type: string) => `${IMAGE_DIR}/${id}.${EXT[type] || 'jpg'}`;
 
-/** iPad：把还没传的图传上去（每次最多 20 张）。返回这次传了几张 */
-export async function syncImages(f: typeof fetch = fetch): Promise<number> {
-  if (isParentDevice() || !(await getTbSource()).token || !(await getDataSync()).enabled) return 0;
+let busy = false;
+/** iPad：把还没传的图传上去，每批最多 20 张一次提交，一次最多连着传 maxBatches 批。返回这次传了几张 */
+export async function syncImages(f: typeof fetch = fetch, maxBatches = 10): Promise<number> {
+  if (busy || isParentDevice() || !(await getTbSource()).token || !(await getDataSync()).enabled) return 0;
+  busy = true;
+  try {
+    let n = 0;
+    for (let i = 0; i < maxBatches; i++) {
+      const k = await syncBatch(f);
+      if (!k) break;
+      n += k;
+    }
+    return n;
+  } finally {
+    busy = false;
+  }
+}
+async function syncBatch(f: typeof fetch): Promise<number> {
   const st = await getImageSync();
   const done = new Set(st.done);
   const want = imagesToSync(await db.mistakes.toArray(), await db.notes.toArray()).filter((id) => !done.has(id));
@@ -64,7 +79,7 @@ export async function syncImages(f: typeof fetch = fetch): Promise<number> {
     // 本机找不到的图（早就删了）也算处理过，免得每次都重试
     const handled = want.slice(0, BATCH);
     await setImageSync({ done: [...done, ...handled], lastAt: Date.now(), lastError: undefined, left: want.length - handled.length });
-    return rows.length;
+    return handled.length;
   } catch (e) {
     await setImageSync({ lastError: e instanceof Error ? e.message : String(e), left: want.length });
     throw e;
@@ -73,10 +88,12 @@ export async function syncImages(f: typeof fetch = fetch): Promise<number> {
 
 // ---------------- 家长的设备：按需下载 ----------------
 let listing: Promise<Map<string, string>> | null = null;
+let listedAt = 0;
 const inflight = new Map<string, Promise<Blob | undefined>>();
 /** 重新拉数据以后清掉目录缓存（iPad 可能又传了新图） */
 export function resetRemoteImages() {
   listing = null;
+  inflight.clear();
 }
 function sniff(b: Uint8Array): string {
   if (b[0] === 0x89 && b[1] === 0x50) return 'image/png';
@@ -90,6 +107,9 @@ export function fetchRemoteImage(id: string, f: typeof fetch = fetch): Promise<B
   const cur = inflight.get(id);
   if (cur) return cur;
   const p = (async () => {
+    // 目录最多缓存 1 分钟：iPad 那边可能刚传了新图
+    if (listing && Date.now() - listedAt > 60000) listing = null;
+    if (!listing) listedAt = Date.now();
     listing ??= listRepoDir(IMAGE_DIR, f).catch((e) => {
       listing = null;
       throw e;

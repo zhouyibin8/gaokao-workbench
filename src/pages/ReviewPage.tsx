@@ -33,6 +33,7 @@ import QuestionView, { FigMd, LETTERS, Options } from '../ui/QuestionView';
 import { AnswerKey } from './MistakePage';
 import { CutToNote } from '../ui/Clip';
 import { mistakeSource } from '../lib/clipBuilders';
+import { markVariantDone } from '../lib/variantTodo';
 
 /** 变式题在后台预先生成（进入「待变式验证」时），复习时就不用等 */
 export function prefetchVariant(m: Mistake) {
@@ -96,7 +97,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const s = useSettings();
   const track: Track = trackOf(m);
   const [kind, setKind] = useState<ReviewKind>(reviewKindFor(m, track));
-  const [variant, setVariant] = useState<Variant | null>(kind === '变式' ? m.variants[m.variants.length - 1] || null : null);
+  // 变式：家长后台发来、还没做过的优先；都做过了用最新一道
+  const [variant, setVariant] = useState<Variant | null>(kind === '变式' ? [...m.variants].reverse().find((v) => v.pid && !v.doneAt) || m.variants[m.variants.length - 1] || null : null);
   const [vMsg, setVMsg] = useState('');
   const [vRetry, setVRetry] = useState(0);
   const [peer, setPeer] = useState<Mistake | null>(null);
@@ -262,6 +264,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
       recall: recall.trim() || undefined,
       aiCheck: ai || undefined,
     });
+    if (kind === '变式' && variant?.pid) await markVariantDone(m.id, variant.pid, correct, false);
     // 做错（或选了不会）：当场重学——看完解析，合上再回忆一遍核心句
     if (!correct || rating === '不会') setPhase('relearn');
     else onDone();

@@ -56,7 +56,7 @@ export async function setDataSync(p: Partial<DataSync>) {
 }
 
 /** 这些 kv 不同步：密钥、同步自身的状态、本机备份时间 */
-const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe', 'imageSync', 'parentDrafts', 'parentState']);
+const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe', 'parentDrafts', 'parentState']);
 
 export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
   const [mistakes, vocab, essayPrompts, essays, exams, notes, reports, kv, inbox] = await Promise.all([
@@ -113,6 +113,8 @@ export async function syncData(opts: { force?: boolean; urgent?: boolean; fetchI
   busy = true;
   try {
     const snap = await buildSnapshot();
+    // 这台从来没同步过、本机又一道题都没有（比如家长的设备刚填了 token、还没标记）：不传，免得空数据盖掉仓库里妹妹的数据
+    if (!st.lastHash && !snap.mistakes.length && !snap.notes.length && !snap.vocab.length) return 'skipped';
     const hash = await snapshotHash(snap);
     if (!opts.force && hash === st.lastHash) return 'unchanged';
     const bytes = packSnapshot(snap);

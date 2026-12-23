@@ -137,6 +137,9 @@ export interface Variant {
   source?: VariantSource;
   /** 家长后台发来的题的 id（防止重复加） */
   pid?: string;
+  /** 做过了（「变式待做」里主动做，或复习时做）：时间、对没对 */
+  doneAt?: number;
+  doneCorrect?: boolean;
 }
 export type VariantSource = 'AI' | 'DeepSeek' | 'Claude' | '家长';
 

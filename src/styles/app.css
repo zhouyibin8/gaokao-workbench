@@ -994,3 +994,11 @@ em.qual { font-style: normal; font-weight: 600; color: #9a4a00; text-decoration:
 .parent select { width: auto; }
 .pbar label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pbar input { min-height: 40px; }
+.pimgs { display: flex; flex-wrap: wrap; gap: 10px; }
+.pimgs:empty { display: none; }
+.pimg { margin: 0; max-width: min(100%, 520px); }
+.pimg img { max-width: 100%; max-height: 480px; border: 1px solid var(--line); border-radius: 8px; display: block; }
+.pimg-none { width: 220px; height: 120px; border: 1px dashed var(--line); border-radius: 8px; display: grid; place-items: center; }
+.vlist { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 12px; }
+.vitem { display: flex; flex-direction: column; gap: 8px; }
+.vans { border-top: 1px dashed var(--line); padding-top: 8px; }

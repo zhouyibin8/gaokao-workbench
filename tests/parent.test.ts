@@ -2,6 +2,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
 import { imagesToSync, syncImages, getImageSync, fetchRemoteImage, resetRemoteImages } from '../src/lib/imageSync';
+import { parentVariants, markVariantDone } from '../src/lib/variantTodo';
+import { retractSent } from '../src/lib/parent';
 import { addDrafts, applyOutbox, claudeBrief, getDrafts, importFromRepo, kbFiles, OUTBOX_PATH, parseVariants, pullMirror, pushKb, sendDrafts } from '../src/lib/parent';
 import { packSnapshot, buildSnapshot, syncData, SYNC_PATH } from '../src/lib/sync';
 import { reviewKindFor } from '../src/lib/srs';
@@ -90,7 +92,7 @@ describe('家长后台：仓库往返', () => {
     expect(await sendDrafts([d], gh.f)).toBe(1);
     expect(JSON.parse(gh.text(OUTBOX_PATH)!).items[0]).toMatchObject({ mistakeId: 'q1', variant: { stem: '新题', source: 'Claude', pid: d.id } });
     expect((await getDrafts())[0].sentAt).toBeTruthy();
-    expect(await sendDrafts([d], gh.f)).toBe(0); // 同一道不重复发
+    expect(await sendDrafts(await getDrafts(), gh.f)).toBe(0); // 同一道（没改过）不重复发
 
     // 有配图的题原来走「同类题」；家长发来的题就用它出变式
     expect(reviewKindFor(await db.mistakes.get('q1') as Mistake)).toBe('同类题');
@@ -153,4 +155,57 @@ describe('家长后台：仓库往返', () => {
     expect(await importFromRepo(gh.f)).toMatchObject({ files: 0, added: 0 });
     expect((await getDrafts())[0]).toMatchObject({ stem: 'S', source: 'Claude' });
   });
+
+  it('图片多的时候一次连着传几批；传图进度跟着同步数据给家长看；空设备不会把空数据传上去', async () => {
+    const gh = fakeGithub();
+    const ids = Array.from({ length: 45 }, (_, i) => 'p' + i);
+    await db.mistakes.put(mk({ images: { photos: ids, figures: [] } }));
+    for (const id of ids) await db.images.put({ id, mistakeId: 'q1', blob: new Blob([new Uint8Array([0xff, 0xd8, 1])], { type: 'image/jpeg' }), createdAt: 1 });
+    expect(await syncImages(gh.f)).toBe(45);
+    expect(gh.commits()).toBe(3); // 20 + 20 + 5
+    expect((await getImageSync()).left).toBe(0);
+    expect((await buildSnapshot()).kv.find((r) => r.key === 'imageSync')).toBeTruthy();
+
+    await Promise.all([db.mistakes.clear(), db.notes.clear(), db.kv.delete('dataSync')]);
+    const before = gh.commits();
+    expect(await syncData({ force: true, fetchImpl: gh.f })).toBe('skipped');
+    expect(gh.commits()).toBe(before);
+  });
+
+  it('家长改了再发 → iPad 上替换；家长删掉发过的 → iPad 上拿掉；学生主动做了记下来，做错原题进今天复习', async () => {
+    const gh = fakeGithub();
+    await db.mistakes.put(mk({ status: '巩固中', srs: { step: 2, nextReviewAt: Date.now() + 9e8, consecutiveCorrect: 1 } }));
+    const [a, b] = await addDrafts([
+      { mistakeId: 'q1', stem: '第一道', answer: '1', solution: '', source: 'Claude', checked: false },
+      { mistakeId: 'q1', stem: '第二道', answer: '2', solution: '', source: 'DeepSeek', checked: true },
+    ]);
+    await sendDrafts([a, b], gh.f);
+    await applyOutbox(gh.f);
+    expect(parentVariants(await db.mistakes.toArray()).map((x) => x.v.stem)).toEqual(['第一道', '第二道']);
+
+    // 学生在「变式待做」里做错了第一道
+    await markVariantDone('q1', a.id, false);
+    let m = (await db.mistakes.get('q1'))!;
+    expect(m.variants[0]).toMatchObject({ doneCorrect: false });
+    expect(m.srs.nextReviewAt).toBeLessThanOrEqual(Date.now());
+
+    // 家长改了第一道（sentAt 清掉）再发：替换，要重新做
+    await sendDrafts([{ ...a, stem: '第一道（改）', sentAt: undefined }], gh.f);
+    expect(await applyOutbox(gh.f)).toBe(1);
+    m = (await db.mistakes.get('q1'))!;
+    expect(m.variants.map((v) => v.stem)).toEqual(['第一道（改）', '第二道']);
+    expect(m.variants[0].doneAt).toBeUndefined();
+
+    // 家长删掉发过的第二道
+    await retractSent([b.id], gh.f);
+    expect(await applyOutbox(gh.f)).toBe(1);
+    expect((await db.mistakes.get('q1'))!.variants.map((v) => v.stem)).toEqual(['第一道（改）']);
+    expect(await applyOutbox(gh.f)).toBe(0);
+    // 删掉以后不会因为再发别的又回来
+    const [c] = await addDrafts([{ mistakeId: 'q1', stem: '第三道', answer: '3', solution: '', source: 'Claude', checked: false }]);
+    await sendDrafts([c], gh.f);
+    await applyOutbox(gh.f);
+    expect((await db.mistakes.get('q1'))!.variants.map((v) => v.stem)).toEqual(['第一道（改）', '第三道']);
+  });
 });
+

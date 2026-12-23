@@ -62,12 +62,18 @@ export interface OutboxItem {
   mistakeId: string;
   variant: Variant;
   sentAt: number;
+  /** 发过以后又改了再发：版本号变了，iPad 就用新的替换 */
+  rev?: number;
 }
 interface Outbox {
   format: typeof OUTBOX_FORMAT;
   version: 1;
   items: OutboxItem[];
+  /** 家长删掉的题（发过的也删）：iPad 上对应的变式拿掉 */
+  removed?: string[];
 }
+const emptyBox = (): Outbox => ({ format: OUTBOX_FORMAT, version: 1, items: [], removed: [] });
+const appliedKey = (x: Pick<OutboxItem, 'id' | 'rev'>) => `${x.id}:${x.rev || 0}`;
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -110,39 +116,64 @@ export function draftToVariant(d: VariantDraft): Variant {
 }
 export async function sendDrafts(ds: VariantDraft[], f: typeof fetch = fetch): Promise<number> {
   if (!ds.length) return 0;
-  const cur = (await getRepoJSON<Outbox>(OUTBOX_PATH, f)) || { format: OUTBOX_FORMAT, version: 1, items: [] };
-  const have = new Set(cur.items.map((x) => x.id));
+  const cur = (await getRepoJSON<Outbox>(OUTBOX_PATH, f)) || emptyBox();
+  const byId = new Map(cur.items.map((x) => [x.id, x]));
   const now = Date.now();
-  const add = ds.filter((d) => !have.has(d.id)).map((d) => ({ id: d.id, mistakeId: d.mistakeId, variant: draftToVariant(d), sentAt: now }));
+  // 新的发过去；发过又改了（sentAt 被清掉）的换成新版本
+  const add = ds.filter((d) => !byId.has(d.id) || !d.sentAt).map((d) => ({ id: d.id, mistakeId: d.mistakeId, variant: draftToVariant(d), sentAt: now, rev: byId.has(d.id) ? now : undefined }));
+  if (!add.length) return 0;
+  const ids = new Set(add.map((x) => x.id));
   // 只留最近 300 条（iPad 早就收过的旧题不用一直留着）
-  const next: Outbox = { format: OUTBOX_FORMAT, version: 1, items: [...cur.items, ...add].slice(-300) };
+  const next: Outbox = { ...cur, items: [...cur.items.filter((x) => !ids.has(x.id)), ...add].slice(-300), removed: (cur.removed || []).filter((x) => !ids.has(x)) };
   await putRepoFile(OUTBOX_PATH, JSON.stringify(next, null, 1), `家长后台：发 ${add.length} 道变式题`, f);
   const sent = new Set(ds.map((d) => d.id));
   await saveDrafts((await getDrafts()).map((d) => (sent.has(d.id) ? { ...d, sentAt: d.sentAt || now } : d)));
   return add.length;
 }
 
+/** 家长删掉已经发过的题：从 outbox 拿掉，记进 removed，iPad 下次同步时删掉 */
+export async function retractSent(ids: string[], f: typeof fetch = fetch): Promise<void> {
+  if (!ids.length) return;
+  const cur = (await getRepoJSON<Outbox>(OUTBOX_PATH, f)) || emptyBox();
+  const del = new Set(ids);
+  const next: Outbox = { ...cur, items: cur.items.filter((x) => !del.has(x.id)), removed: [...new Set([...(cur.removed || []), ...ids])].slice(-500) };
+  await putRepoFile(OUTBOX_PATH, JSON.stringify(next, null, 1), `家长后台：删 ${ids.length} 道变式题`, f);
+}
+
 /**
- * iPad：把家长发来的变式题加进对应错题（同步时调用）。
- * 加过的记下来：学生删掉（比如标了「题目疑有误」）以后不会又加回来。
+ * iPad：把家长发来的变式题加进对应错题（同步时调用）；家长改过的换成新版本；家长删掉的拿掉。
+ * 加过的记下来：学生删掉（比如标了「题目疑有误」）以后不会又加回来。返回有变动的题数。
  */
 export async function applyOutbox(f: typeof fetch = fetch): Promise<number> {
   if (isParentDevice() || !(await getTbSource()).token) return 0;
   const box = await getRepoJSON<Outbox>(OUTBOX_PATH, f);
-  if (!box?.items?.length) return 0;
+  if (!box?.items?.length && !box?.removed?.length) return 0;
   const applied = new Set(((await db.kv.get(OUTBOX_APPLIED))?.value as string[] | undefined) || []);
-  const todo = box.items.filter((x) => !applied.has(x.id));
-  if (!todo.length) return 0;
+  // 旧版本只记了 id
+  const done = (x: OutboxItem) => applied.has(appliedKey(x)) || (!x.rev && applied.has(x.id));
+  const todo = box.items.filter((x) => !done(x));
+  const removed = new Set(box.removed || []);
   let n = 0;
   await db.transaction('rw', db.mistakes, db.kv, async () => {
     for (const it of todo) {
       const m = await db.mistakes.get(it.mistakeId);
-      applied.add(it.id);
-      if (!m || m.deletedAt || m.variants.some((v) => v.pid === it.id)) continue;
-      await db.mistakes.put({ ...m, variants: [...m.variants, { ...it.variant, pid: it.id }], variantSkipped: false, updatedAt: Date.now() });
+      applied.add(appliedKey(it));
+      if (!m || m.deletedAt) continue;
+      const v = { ...it.variant, pid: it.id };
+      const has = m.variants.some((x) => x.pid === it.id);
+      if (has && !it.rev) continue;
+      const variants = has ? m.variants.map((x) => (x.pid === it.id ? v : x)) : [...m.variants, v];
+      await db.mistakes.put({ ...m, variants, variantSkipped: false, updatedAt: Date.now() });
       n++;
     }
-    await db.kv.put({ key: OUTBOX_APPLIED, value: [...applied] });
+    if (removed.size) {
+      const hit = (await db.mistakes.toArray()).filter((m) => m.variants.some((v) => v.pid && removed.has(v.pid)));
+      for (const m of hit) {
+        await db.mistakes.put({ ...m, variants: m.variants.filter((v) => !v.pid || !removed.has(v.pid)), updatedAt: Date.now() });
+        n++;
+      }
+    }
+    if (todo.length) await db.kv.put({ key: OUTBOX_APPLIED, value: [...applied] });
   });
   return n;
 }

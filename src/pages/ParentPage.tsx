@@ -2,14 +2,15 @@
  * 家长后台（Berry 用）：统一看妹妹的全部错题和 Notes → 出变式（DeepSeek / Claude / 自己写）→ 看过改过 → 打印 / 发到 iPad。
  * 数据流见 lib/parent.ts。家长设备只读：在这里不改妹妹的错题，只出题。
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge, Card } from '../components';
 import { makeVariant } from '../lib/ai';
 import { db } from '../lib/db';
 import { isParentDevice, setParentDevice } from '../lib/device';
 import { mistakeNoteId, mistakeTitle, placeOf } from '../lib/kb';
+import { fetchRemoteImage, IMAGE_SYNC_KEY, type ImageSyncState } from '../lib/imageSync';
 import { explainError } from '../lib/llm';
-import { alive, useLive } from '../lib/mistakes';
+import { alive, useImageURL, useLive } from '../lib/mistakes';
 import {
   addDrafts,
   claudeBrief,
@@ -20,6 +21,7 @@ import {
   parseVariants,
   patchDraft,
   pullMirror,
+  retractSent,
   pushKb,
   saveDrafts,
   sendDrafts,
@@ -58,8 +60,8 @@ async function copy(text: string): Promise<boolean> {
 export default function ParentPage({ go }: { go: (r: string) => void }) {
   const parent = isParentDevice();
   const data = useLive(async () => {
-    const [ms, ns, drafts, st, src] = await Promise.all([db.mistakes.toArray(), db.notes.toArray(), getDrafts(), getParentState(), getTbSource()]);
-    return { ms: ms.filter(alive), ns, drafts, st, hasToken: !!src.token };
+    const [ms, ns, drafts, st, src, img] = await Promise.all([db.mistakes.toArray(), db.notes.toArray(), getDrafts(), getParentState(), getTbSource(), db.kv.get(IMAGE_SYNC_KEY)]);
+    return { ms: ms.filter(alive), ns, drafts, st, hasToken: !!src.token, img: img?.value as ImageSyncState | undefined };
   }, []);
   const [tab, setTab] = useState<Tab>('总览');
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -85,6 +87,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
     }
   };
   const waiting = drafts.filter((d) => !d.sentAt).length;
+  const img = data.img;
   return (
     <div className="page parent">
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
@@ -99,6 +102,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
         </div>
       </div>
       {msg && <p className="small">{msg}</p>}
+      {st.pulledAt && <ImageStatus img={img} />}
       {!st.pulledAt && <p className="pwarn small">第一次用：先点右上角「拉取最新」，把妹妹 iPad 同步上来的错题和 Notes 拉到这台设备。</p>}
       <div className="seg wrap" role="tablist">
         {(['总览', '错题', '变式', 'Claude'] as Tab[]).map((t) => (
@@ -114,7 +118,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
       <hr />
       <p className="muted small">
         这台是家长的设备：只从仓库拉数据来看，不上传。在这里打开错题、做复习改动的只是这台的副本，不会回到她的 iPad；要改题目请在她的 iPad 上改。
-        图片：她的 iPad 每次同步最多传 20 张，第一次要多打开几次才传完；没传到的图这里先不显示。{' '}
+        图片：她的 iPad 打开时会把错题和 Notes 用到的图传上来（每批 20 张）；进度看页面上方的 📷 那一行。{' '}
         <button
           className="ghost link small"
           onClick={async () => {
@@ -391,6 +395,13 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
                 </button>
                 {open === m.id && (
                   <div className="pdetail">
+                    <div className="pimgs">
+                      {(m.images.stem ? [m.images.stem] : m.images.photos).map((id) => (
+                        <RemoteImg key={id} id={id} label="原题照片" />
+                      ))}
+                      {m.images.mine && <RemoteImg id={m.images.mine} label="她的作答" />}
+                      {m.images.key && <RemoteImg id={m.images.key} label="答案图" />}
+                    </div>
                     <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
                     <div className="small">
                       <b>答案：</b>
@@ -466,19 +477,39 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
   const [edit, setEdit] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [show, setShow] = useState<'待发' | '全部'>('待发');
+  const [show, setShow] = useState<'待发' | '已发' | '全部'>('待发');
   const byId = new Map(ms.map((m) => [m.id, m]));
-  const list = drafts.filter((d) => show === '全部' || !d.sentAt).sort((a, b) => b.createdAt - a.createdAt);
+  const list = drafts.filter((d) => show === '全部' || (show === '待发' ? !d.sentAt : !!d.sentAt)).sort((a, b) => b.createdAt - a.createdAt);
   const picked = drafts.filter((d) => d.pick);
+  /** 删掉：发过的同时从她的 iPad 上拿掉 */
+  const remove = async (ds: VariantDraft[]) => {
+    const sent = ds.filter((d) => d.sentAt || byId.get(d.mistakeId)?.variants.some((v) => v.pid === d.id));
+    const q = sent.length ? `删掉这 ${ds.length} 道？其中 ${sent.length} 道已经发到她的 iPad，会一起从她 iPad 上拿掉（她下次打开时）。` : `删掉这 ${ds.length} 道变式题？`;
+    if (!confirm(q)) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      await retractSent(sent.map((d) => d.id));
+      const del = new Set(ds.map((d) => d.id));
+      await saveDrafts((await getDrafts()).filter((d) => !del.has(d.id)));
+      setMsg(sent.length ? `删好了。她的 iPad 下次打开会拿掉那 ${sent.length} 道。` : '删好了。');
+    } catch (e) {
+      setMsg('删除失败：' + explainError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** 她那边的情况（按最近一次拉取的数据） */
+  const theirs = (d: VariantDraft) => byId.get(d.mistakeId)?.variants.find((v) => v.pid === d.id);
   const setAll = (on: boolean) => saveDrafts(drafts.map((d) => (list.includes(d) ? { ...d, pick: on } : d)));
   if (!drafts.length) return <p className="muted">还没有变式题。到「错题」里勾题，用 DeepSeek 出，或者到「用 Claude 出题」把 Claude 出的贴进来。</p>;
   return (
     <>
       <div className="row wrap">
         <div className="seg">
-          {(['待发', '全部'] as const).map((s) => (
+          {(['待发', '已发', '全部'] as const).map((s) => (
             <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>
-              {s === '待发' ? `还没发（${drafts.filter((d) => !d.sentAt).length}）` : `全部（${drafts.length}）`}
+              {s === '待发' ? `还没发（${drafts.filter((d) => !d.sentAt).length}）` : s === '已发' ? `已发（${drafts.filter((d) => d.sentAt).length}）` : `全部（${drafts.length}）`}
             </button>
           ))}
         </div>
@@ -487,6 +518,9 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
         </button>
         <button className="primary" disabled={!picked.length} onClick={onPrint}>
           打印所选（{picked.length}）
+        </button>
+        <button disabled={!picked.length || busy} onClick={() => remove(picked)}>
+          删除所选（{picked.length}）
         </button>
         <button
           disabled={!picked.length || busy}
@@ -521,7 +555,13 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
                 <div className="row wrap small">
                   <Badge>{d.source}</Badge>
                   {d.checked && <Badge tone="ok">已校验</Badge>}
-                  {d.sentAt && <Badge>已发 {fmt(d.sentAt)}</Badge>}
+                  {(() => {
+                    const v = theirs(d);
+                    if (v?.doneAt) return <Badge tone={v.doneCorrect ? 'ok' : 'bad'}>她做了 · {v.doneCorrect ? '✓ 对' : '✗ 错'} · {fmt(v.doneAt)}</Badge>;
+                    if (v) return <Badge tone="info">她已收到，还没做</Badge>;
+                    if (d.sentAt) return <Badge>已发 {fmt(d.sentAt)} · 她下次打开 iPad 收到</Badge>;
+                    return null;
+                  })()}
                   {d.ask && <span className="muted">要求：{d.ask}</span>}
                 </div>
                 {edit === d.id ? (
@@ -542,7 +582,7 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
                       <button className="ghost" onClick={() => setEdit(d.id)}>
                         改
                       </button>
-                      <button className="ghost" onClick={() => confirm('删掉这道变式题？') && patchDraft(d.id, null)}>
+                      <button className="ghost" disabled={busy} onClick={() => remove([d])}>
                         删
                       </button>
                     </div>
@@ -595,7 +635,7 @@ function DraftEditor({ d, onDone }: { d: VariantDraft; onDone: () => void }) {
         </button>
         <button onClick={onDone}>取消</button>
       </div>
-      <p className="muted small">改好的题如果已经发过，要再点一次「发到她的 iPad」（会作为新的一道发过去）。</p>
+      <p className="muted small">改好的题如果已经发过，再点一次「发到她的 iPad」，会替换她 iPad 上的那道（她要重新做）。</p>
     </div>
   );
 }
@@ -748,3 +788,42 @@ function ClaudeTab({ ms, ns, st, onImported }: { ms: Mistake[]; ns: Note[]; st: 
     </>
   );
 }
+
+// ---------------- 图片 ----------------
+/** 她的 iPad 传图的进度（随同步数据一起过来） */
+function ImageStatus({ img }: { img?: ImageSyncState }) {
+  if (!img) return <p className="pwarn small">📷 她的 iPad 还没开始传图片：在她的 iPad 上打开一次工作台（联网），等十几秒会自动更新到新版，再关掉重新打开一次。传完之后这里点「拉取最新」。</p>;
+  if (img.lastError) return <p className="pwarn small">📷 她的 iPad 传图片失败：{img.lastError}（已传 {img.done.length} 张{img.left ? `，还有 ${img.left} 张` : ''}）</p>;
+  if (img.left) return <p className="muted small">📷 她的 iPad 已传 {img.done.length} 张图片，还有 {img.left} 张，下次打开会接着传。</p>;
+  return <p className="muted small">📷 图片已全部同步（{img.done.length} 张，{fmt(img.lastAt)}）。</p>;
+}
+/** 显示一张图：本机没有就去仓库下载，仓库里也没有就说明原因 */
+function RemoteImg({ id, label }: { id: string; label: string }) {
+  const url = useImageURL(id);
+  const [missing, setMissing] = useState(false);
+  // 每次「拉取最新」后再试一次（iPad 可能刚传上来）
+  const pulledAt = useLive(async () => (await getParentState()).pulledAt, []);
+  useEffect(() => {
+    let alive = true;
+    setMissing(false);
+    db.images.get(id).then((x) => {
+      if (!x) fetchRemoteImage(id).then((b) => alive && setMissing(!b));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [id, pulledAt]);
+  return (
+    <figure className="pimg">
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer">
+          <img src={url} alt={label} />
+        </a>
+      ) : (
+        <div className="pimg-none small muted">{missing ? '这张图还没传上来' : '加载中…'}</div>
+      )}
+      <figcaption className="small muted">{label}</figcaption>
+    </figure>
+  );
+}
+

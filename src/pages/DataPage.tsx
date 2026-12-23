@@ -5,7 +5,7 @@ import { db, type UsageLog } from '../lib/db';
 import { exportBackup, importBackup } from '../lib/backup';
 import { costOf } from '../lib/cost';
 import { useLive } from '../lib/mistakes';
-import { getImageSync } from '../lib/imageSync';
+import { getImageSync, syncImages } from '../lib/imageSync';
 import { reloadSettings, useSettings } from '../lib/settings';
 import { pullAllForward } from '../lib/srs';
 import { fetchSnapshot, getDataSync, restoreSnapshot, setDataSync, syncData } from '../lib/sync';
@@ -75,6 +75,24 @@ function AutoSyncCard() {
       <div className="row wrap">
         <button disabled={busy || !src.token} onClick={now}>
           立即同步
+        </button>
+        <button
+          className="ghost"
+          disabled={busy || !src.token}
+          onClick={async () => {
+            setBusy(true);
+            setMsg('正在传图片…');
+            try {
+              const n = await syncImages();
+              setMsg(n ? `传了 ${n} 张图片` : '图片都传过了');
+            } catch (e) {
+              setMsg('传图片失败：' + (e instanceof Error ? e.message : String(e)));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          立即传图片
         </button>
         <button className="ghost" disabled={busy || !src.token} onClick={restore}>
           从私有仓库恢复…
