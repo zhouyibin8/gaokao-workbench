@@ -234,7 +234,7 @@ function PencilSetting() {
         Apple Pencil 点文字框时直接用 iPad「随手写」写进去
       </label>
       <p className="small muted" style={{ marginBottom: 0 }}>
-        默认关：Pencil 点文字框也弹出系统键盘。要手写时点框右上角的 ✍️，写完转成文字。单词拼写框一直可以用 Pencil 直接写。手写板、草稿板默认只认 Pencil，手掌放在屏幕上不会画上去（没有 Pencil 时勾「用手指写」）。
+        默认关：Pencil 点文字框也弹出系统键盘。要手写时点框右上角的 ✍️，写完转成文字。查词、单词本、单词复习的框只走系统键盘，不受这个开关影响（这里要的是打字）。手写板、草稿板默认只认 Pencil，手掌放在屏幕上不会画上去（没有 Pencil 时勾「用手指写」）。
       </p>
     </>
   );
