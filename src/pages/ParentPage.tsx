@@ -810,6 +810,22 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
   const [selected,setSelected]=useState(()=>new Set(drafts.filter(d=>!daily||!d.options?.length).map(d=>d.id)));
   const words=(useLive(async()=>dueVocab(await db.vocab.toArray(),Date.now(),Infinity).queue,[])||[]);
   const kept=includeWords?words.filter(w=>!omit.includes(w.lemma)):[];
+  const [pageBreaks, setPageBreaks] = useState<Set<string>>(() => new Set());
+  function breakButton(id: string) {
+    const active = pageBreaks.has(id);
+    return (
+      <button type="button" className="no-print" aria-pressed={active} onClick={() => {
+        setPageBreaks(previous => {
+          const next = new Set(previous);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          return next;
+        });
+      }}>
+        {active ? '取消在此分页' : '从这里另起一页'}
+      </button>
+    );
+  }
   const paper=drafts.filter(d=>selected.has(d.id));
   const empty=!paper.length&&!kept.length;
   const [origin, setOrigin] = useState(true);
@@ -867,14 +883,15 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
       <h2 className="print-title">{title}</h2>
       <ol className="print-qs">
         {paper.map((d, i) => (
-          <li key={d.id} className="print-q">
+          <li key={d.id} className="print-q" style={{ breakBefore: pageBreaks.has(d.id) ? 'page' : undefined }}>
+            {breakButton(d.id)}
             <div className="small muted">{byId.get(d.mistakeId)?.subject}</div>
             <QuestionView number={i + 1} stem={d.stem} options={d.options} figures={d.figures} />
             {space && <div className="print-space" />}
           </li>
         ))}
       </ol>
-      {kept.map(w=><p key={w.lemma}>{reverse?w.card.senses[dueSense(w).sense]?.zh:w.lemma} __________________</p>)}
+      {kept.map(w=><p key={w.lemma} style={{ breakBefore: pageBreaks.has('word:'+w.lemma) ? 'page' : undefined }}>{breakButton('word:'+w.lemma)} {reverse?w.card.senses[dueSense(w).sense]?.zh:w.lemma} __________________</p>)}
       {answers && (
         <section className="print-answers">
           <h2>家长版 · 答案与解析</h2>
