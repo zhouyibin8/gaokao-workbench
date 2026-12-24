@@ -1,4 +1,5 @@
-import { questionScopes } from './QuestionUnderstanding';
+import { FollowUpScopes } from './FollowUpFields';
+import { followUpMarkdown } from '../lib/followUpText';
 import StudyExcerpt from './StudyExcerpt';
 import {answerOrigin} from '../lib/entryAnswers';
 import { useState } from 'react';
@@ -43,7 +44,7 @@ export default function Tutor({
   const [includeScan, setIncludeScan] = useState(false);
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState('');
-  const [scope, setScope] = useState('');
+  const [scopes, setScopes] = useState<string[]>([]);
   const [ask, setAsk] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,13 +61,14 @@ export default function Tutor({
     setOpen(true);
   };
   async function send(hint: boolean) {
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
       const question =
         (hint ? '只给下一步提示' : variant ? '结合已有解析回答追问，不重新讲整题' : '先搞懂这题，指出我的出错步骤') +
         ' · 焦点：' +
-        ([scope, focus].filter(Boolean).join(' · ') || '当前内容') +
+        ([scopes.join('、'), focus].filter(Boolean).join(' · ') || '当前内容') +
         (crop ? '（最后一张图为选区）' : '') +
         ' ' +
         ask;
@@ -97,7 +99,7 @@ export default function Tutor({
       });
       if (!result.text.trim()) throw Error('没有返回讲解');
       onHelp?.();
-      const turn = { question, text: result.text, at: Date.now() };
+      const turn = { question, text: followUpMarkdown(result.text), at: Date.now() };
       if (m && variant) {
         const next = [...history, turn];
         await patchMistake(m.id, x => ({ ...x, variants: x.variants.map(v =>
@@ -140,14 +142,11 @@ export default function Tutor({
         {variant ? '基于现有解析追问 · ' : m ? '先搞懂这题 · ' : ''}选中提问{onHelp ? '（仅提示，使用后不升档）' : ''}
       </button>
       {open && (
-        <section className="card" style={{ maxHeight: '65vh', overflow: 'auto' }}>
+        <section className="card follow-up-panel">
           <button onClick={() => setOpen(false)}>收起</button>
           <small>仅发送本题或当前篇页、下列选区和最近追问，AI 回答请核对。</small>
-          {m && <select aria-label="追问范围" value={scope} onChange={e => setScope(e.target.value)}>
-            <option value="">整题</option>
-            {questionScopes(variant ? variant.options : m.stem.options).map(key => <option key={key}>{key}</option>)}
-          </select>}
-          <textarea
+          {m && <FollowUpScopes options={variant ? variant.options : m.stem.options} value={scopes} onChange={setScopes} />}
+          <textarea className="follow-up-input" rows={2}
             aria-label="问题焦点"
             placeholder="选中文字后点选中提问，或填写焦点"
             value={focus}
@@ -186,7 +185,7 @@ export default function Tutor({
           {history.map((t) => (
             <article key={t.at}>
               <b>{t.question}</b>
-              {m ? <StudyExcerpt mistake={m}><FigMd text={t.text} figures={figures} /></StudyExcerpt> : <FigMd text={t.text} figures={figures} />}
+              {m ? <StudyExcerpt mistake={m}><FigMd text={followUpMarkdown(t.text)} figures={figures} /></StudyExcerpt> : <FigMd text={followUpMarkdown(t.text)} figures={figures} />}
               {m && <button onClick={() => clip(t.question, t.text)}>加入此题的笔记</button>}
             </article>
           ))}
@@ -207,7 +206,14 @@ export default function Tutor({
               撤回摘录
             </button>
           )}
-          <input value={ask} placeholder="为什么？继续追问…" onChange={(e) => setAsk(e.target.value)} />
+          <textarea className="follow-up-input" rows={3} aria-label="追问内容" value={ask}
+            readOnly={busy} placeholder="为什么？继续追问…" onChange={e => setAsk(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void send(!!onHelp);
+              }
+            }} />
           <button disabled={busy} onClick={() => send(true)}>
             提示一步
           </button>

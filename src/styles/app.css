@@ -792,9 +792,6 @@ details.card.spot-wrap { padding: 12px 16px; }
 .sheet-explain { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--brand) 6%, #fff); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); }
 .sheet-explain-h { font-weight: 600; margin-bottom: 4px; color: var(--brand); }
 .sheet-qa { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 6px; }
-.sheet-ask { margin-top: 8px; gap: 6px; flex-wrap: nowrap; }
-.sheet-ask input { min-width: 0; }
-.sheet-ask button { flex: none; }
 .sheet-q { margin: 10px 0 4px; font-weight: 600; }
 .sheet-rights { margin-top: 18px; }
 .sheet-rights > summary { cursor: pointer; padding: 8px 0; }
@@ -1124,3 +1121,20 @@ body.drafting { -webkit-user-select: none; user-select: none; -webkit-touch-call
 .paper-picker-item > span { min-width: 0; overflow-wrap: anywhere; }
 
 .vocab-writing-board { margin: 12px 0; padding: 0; border: 0; min-inline-size: 0; }
+
+.follow-up-form { display: grid; gap: 8px; margin-top: 12px; }
+.follow-up-form > button { justify-self: end; }
+.follow-up-scopes { margin-block: 8px; }
+.follow-up-scopes > .row { margin-top: 6px; }
+.follow-up-scopes button, .follow-up-form > button { min-height: 44px; }
+.follow-up-form textarea, .follow-up-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 88px;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.follow-up-input { margin-block: 8px; }
+.follow-up-panel { min-width: 0; overflow-wrap: anywhere; }
