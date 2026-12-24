@@ -96,8 +96,8 @@ export function inkBounds(strokes: { pts: Pt[]; w: number }[]): { x: number; y: 
   return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => void; height?: string; scaffold?: Scaffold; onDone?: () => void; doneDisabled?: boolean }>(function ScratchBoard(
-  { onInk, height = 'min(62vh, 680px)', scaffold, onDone, doneDisabled },
+const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => void; height?: string; scaffold?: Scaffold; onDone?: () => void; doneDisabled?: boolean; pencilFirst?: boolean }>(function ScratchBoard(
+  { onInk, height = 'min(62vh, 680px)', scaffold, onDone, doneDisabled, pencilFirst = false },
   ref,
 ) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -110,7 +110,11 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
   const [tool, setTool] = useState<'pen' | 'eraser' | 'hl'>('pen');
   const [color, setColor] = useState(COLORS[0].c);
   const [penSeen, setPenSeen] = useState(false);
-  const [fingerDraw, setFingerDraw] = useFingerInk(); // 全站记住
+  const [globalFinger, setGlobalFinger] = useFingerInk();
+  const [localFinger, setLocalFinger] = useState(false);
+  const fingerDraw = pencilFirst ? localFinger : globalFinger;
+  const setFingerDraw = pencilFirst ? setLocalFinger : setGlobalFinger;
+  const writingPointer = useRef<number | null>(null);
   // 视图：scale = 每个纸张单位多少 CSS 像素；ox / oy = 纸张左上角在画布上的位置
   const view = useRef({ scale: 1, ox: 0, oy: 0 });
   const [zoomPct, setZoomPct] = useState(100);
@@ -230,9 +234,11 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
 
   const down = (e: PointerEvent<HTMLCanvasElement>) => {
     e.preventDefault();
+    if (pencilFirst && (writingPointer.current !== null || (e.pointerType === 'touch' && (!fingerDraw || penSeen)))) return;
     if (e.pointerType === 'pen' && !penSeen) setPenSeen(true);
     if (writes(e) && touches.current.size === 0) {
       cv.current!.setPointerCapture(e.pointerId);
+      writingPointer.current = e.pointerId;
       if (tool === 'eraser') {
         history.current.push(strokesRef.current);
         erasing.current = true;
@@ -254,6 +260,7 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
     }
   };
   const move = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (pencilFirst && writingPointer.current !== e.pointerId) return;
     if (cur.current && writes(e)) {
       const evs = (e.nativeEvent as globalThis.PointerEvent).getCoalescedEvents?.() || [];
       if (evs.length > 1) for (const ce of evs) cur.current.pts.push(toPaper(ce as unknown as PointerEvent));
@@ -288,6 +295,8 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
     }
   };
   const up = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (pencilFirst && writingPointer.current !== e.pointerId) return;
+    writingPointer.current = null;
     if (cur.current) {
       const s = cur.current;
       cur.current = null;
@@ -401,10 +410,10 @@ const ScratchBoard = forwardRef<ScratchBoardHandle, { onInk?: (has: boolean) => 
       <div className="sb-body">
         {thumbBar}
         <div ref={wrap} className="sb-wrap" style={{ height }}>
-          <canvas ref={cv} className="sb-canvas" aria-label="草稿板" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel} />
+          <canvas ref={cv} className="sb-canvas" aria-label="草稿板" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={pencilFirst ? up : undefined} onWheel={wheel} />
         </div>
       </div>
-      <p className="muted small sb-hint">{penSeen ? 'Apple Pencil 写字，手指拖动、双指缩放。' : fingerDraw ? '手指写字；拖动纸张用两指，或右上角缩放。' : '用 Apple Pencil 写（或勾「用手指写」）；手指拖动、双指缩放。'}</p>
+      <p className="muted small sb-hint">{pencilFirst && (!fingerDraw || penSeen) ? 'Apple Pencil 写字，手指触碰画布不会移动纸张。可用工具栏缩放。' : penSeen ? 'Apple Pencil 写字，手指拖动、双指缩放。' : fingerDraw ? '手指写字；拖动纸张用两指，或右上角缩放。' : '用 Apple Pencil 写（或勾「用手指写」）；手指拖动、双指缩放。'}</p>
     </div>
   );
 });
