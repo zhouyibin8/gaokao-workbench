@@ -146,10 +146,10 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
 
   // 新建时自动保存草稿
   useEffect(() => {
-    if (!d || editId) return;
+    if (!d || editId || saving) return;
     const t = setTimeout(() => db.kv.put({ key: DRAFT_KEY, value: d }), 400);
     return () => clearTimeout(t);
-  }, [d, editId]);
+  }, [d, editId, saving]);
 
   const photoURL = useImageURL(d?.m.images.photos[page]);
   if (!d) return <p className="muted">加载中…</p>;
