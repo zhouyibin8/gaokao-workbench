@@ -1,4 +1,6 @@
-import QuestionUnderstanding, { questionScopes } from '../ui/QuestionUnderstanding';
+import { FollowUpScopes } from '../ui/FollowUpFields';
+import { followUpMarkdown } from '../lib/followUpText';
+import QuestionUnderstanding from '../ui/QuestionUnderstanding';
 import type { Mistake } from '../lib/types';
 import StudyExcerpt from '../ui/StudyExcerpt';
 import { db } from '../lib/db';
@@ -60,6 +62,8 @@ function Shot({ id, alt, highlight, show = true }: { id?: string; alt: string; h
   );
 }
 
+type FollowUpDraft = { ask: string; scopes: string[] };
+
 interface ItemProps {
   it: SheetItem;
   /** 正在出讲解 / 回答追问 */
@@ -68,12 +72,13 @@ interface ItemProps {
   onRecrop: () => void;
   excerpt: (text: string, onlyNotes: boolean) => Promise<unknown>;
   recorded?: Mistake;
+  followUp: FollowUpDraft;
+  onFollowUp: (draft: FollowUpDraft) => void;
   onExplain: (ask?: string) => Promise<void>;
 }
 
-function Explain({ it, working, onExplain, excerpt, recorded }: Pick<ItemProps, 'it' | 'working' | 'onExplain' | 'excerpt' | 'recorded'>) {
-  const [ask, setAsk] = useState('');
-  const [scope, setScope] = useState('');
+function Explain({ it, working, onExplain, excerpt, recorded, followUp, onFollowUp }: Pick<ItemProps, 'it' | 'working' | 'onExplain' | 'excerpt' | 'recorded' | 'followUp' | 'onFollowUp'>) {
+  const { ask, scopes } = followUp;
   const [err, setErr] = useState('');
   return (
     <div className="sheet-explain">
@@ -87,32 +92,30 @@ function Explain({ it, working, onExplain, excerpt, recorded }: Pick<ItemProps, 
             <b>我问：</b>
             {t.q}
           </p>
-          <FigMd text={t.a} figures={it.figureIds} />
+          <FigMd text={followUpMarkdown(t.a)} figures={it.figureIds} />
         </div>
       ))}
       </StudyExcerpt>
       <form
-        className="row sheet-ask"
+        className="follow-up-form"
         onSubmit={async (e) => {
           e.preventDefault();
           const q = ask.trim();
           if (!q || working) return;
           setErr('');
           try {
-            await onExplain(scope ? scope + '：' + q : q);
-            setAsk('');
+            await onExplain(scopes.length ? scopes.join('、') + '：' + q : q);
+            onFollowUp({ ask: '', scopes });
           } catch (x) {
             setErr(explainError(x));
           }
         }}
       >
-        <select aria-label="追问范围" value={scope} onChange={e => setScope(e.target.value)}>
-          <option value="">整题</option>
-          {questionScopes(it.options).map(key => <option key={key}>{key}</option>)}
-        </select>
-        <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="还有哪里不懂？问一句，比如「第二步为什么要平方」" aria-label={`追问第 ${it.no} 题`} style={{ flex: 1 }} />
-        <button type="submit" disabled={!ask.trim() || working}>
-          {working ? <span className="spinner" /> : '问'}
+        <FollowUpScopes options={it.options} value={scopes} onChange={next => onFollowUp({ ask, scopes: next })} />
+        <textarea value={ask} onChange={e => onFollowUp({ ask: e.target.value, scopes })}
+          readOnly={working} placeholder="写下哪里没懂…" aria-label={'追问第 ' + it.no + ' 题'} rows={3} />
+        <button className="primary" type="submit" disabled={!ask.trim() || working}>
+          {working ? '正在回答…' : '发送追问'}
         </button>
       </form>
       {err && <p className="small warn-text">{err}</p>}
@@ -120,7 +123,7 @@ function Explain({ it, working, onExplain, excerpt, recorded }: Pick<ItemProps, 
   );
 }
 
-function ItemCard({ it, working, onChange, onRecrop, onExplain, excerpt, recorded }: ItemProps) {
+function ItemCard({ it, working, onChange, onRecrop, onExplain, excerpt, recorded, followUp, onFollowUp }: ItemProps) {
   const [open, setOpen] = useState(false);
   const [mark, setMark] = useState(true);
   const wrong = needsExplain(it);
@@ -156,7 +159,7 @@ function ItemCard({ it, working, onChange, onRecrop, onExplain, excerpt, recorde
       )}
       {it.verdict === '不确定' && <p className="small warn-text">AI 拿不准，看完讲解自己定。</p>}
       <QuestionUnderstanding options={it.options} value={it.understanding} onChange={understanding => onChange({ ...it, understanding })} />
-      <Explain it={it} working={working} onExplain={onExplain} excerpt={excerpt} recorded={recorded} />
+      <Explain it={it} working={working} onExplain={onExplain} excerpt={excerpt} recorded={recorded} followUp={followUp} onFollowUp={onFollowUp} />
       {!wrong && !it.explain && !working && (
         <button className="ghost small" onClick={() => onExplain()}>
           💡 有疑问？看讲解
@@ -206,7 +209,7 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
   const [pos, setPos] = useState<string | null>(initialItem ?? null);
   const curRef = useRef<string | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const [followUps, setFollowUps] = useState<Record<string, FollowUpDraft>>({});
 
   useEffect(() => {
     loadSheet().then((x) => {
@@ -338,6 +341,8 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
         if (page) setRecrop({ it, page });
       }}
       onExplain={(ask) => explainOne(it.id, ask)}
+      followUp={followUps[it.id] || { ask: '', scopes: [] }}
+      onFollowUp={draft => setFollowUps(previous => ({ ...previous, [it.id]: draft }))}
       recorded={recorded?.get(sheetEntryId(it.id))}
       excerpt={(text, onlyNotes) => saveSheetExplanation(d!, it, text, onlyNotes)}
     />
@@ -459,7 +464,7 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
             )}
             {items.length > 0 && (
               <p className="small muted">
-                逐题看批改结果，点「加入错题」核对并录入这一题。左右滑可翻题。AI 判的对错供参考。
+                逐题看批改结果，点「加入错题」核对并录入这一题。用题号或上一题、下一题切换。AI 判的对错供参考。
               </p>
             )}
           </Card>
@@ -496,21 +501,7 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
             </div>
           )}
           {cur && (
-            <div
-              className="sheet-one"
-              onTouchStart={(e) => {
-                const t = e.touches[0];
-                swipe.current = e.touches.length === 1 && !(e.target as HTMLElement).closest('input, textarea, button, .katex-display') ? { x: t.clientX, y: t.clientY } : null;
-              }}
-              onTouchEnd={(e) => {
-                const s0 = swipe.current;
-                swipe.current = null;
-                if (!s0) return;
-                const t = e.changedTouches[0];
-                const dx = t.clientX - s0.x;
-                if (Math.abs(dx) > 90 && Math.abs(t.clientY - s0.y) < 50) step(dx < 0 ? 1 : -1);
-              }}
-            >
+            <div className="sheet-one">
               {card(cur)}
               <div className="row sheet-nav">
                 <button onClick={() => step(-1)}>← 上一题</button>
