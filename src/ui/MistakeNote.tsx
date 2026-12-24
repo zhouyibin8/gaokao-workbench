@@ -95,6 +95,8 @@ export function NoteView({ markdown }: { markdown: string }) {
 /** 错题页「📝 笔记 / 关键步骤」：内容就是这道题的错题 Note（Notes 里同一篇），在这里也能直接写 */
 export default function MistakeNoteCard({ m }: { m: Mistake }) {
   const id = mistakeNoteId(m.id);
+  const merged = useLive(()=>db.notes.filter(n=>!!n.mergedFrom?.some(r=>r.mistakeId===m.id)).toArray(),[m.id]);
+  const links=merged?.map(n=><p key={n.id}><a href={'#/note/'+n.id}>查看合并篇 · {n.title}</a></p>);
   const note = useLive(() => db.notes.get(id).then((n) => n ?? null), [id]);
   const [draft, setDraft] = useState<string | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -146,6 +148,7 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
   if (draft === null)
     return text ? (
       <>
+        {links}
         {preview}
         {dialog}
         <div className="row wrap no-print">
@@ -159,6 +162,7 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
       </>
     ) : (
       <div className="row wrap no-print">
+        {links}
         <span className="muted small">记下这题的关键步骤、老师讲的方法、易错点；可以高亮、插图片、贴截图。它就是 Notes 知识库里这道题的那一篇，标题是上面的核心一句话。</span>
         <button onClick={() => setDraft('')}>＋ 写笔记</button>
       </div>

@@ -448,6 +448,7 @@ export interface Exam {
 
 export type NoteSubject = '数学' | '物理' | '化学' | '生物' | '英语' | '语文';
 export interface Note {
+  archivedSources?: string[];
   mergedFrom?: {id:string; nodeId?:string; mistakeId?:string; virtual:boolean}[];
   studyGroup?: string;
   previousTitles?: string[];

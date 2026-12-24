@@ -30,7 +30,7 @@ export default function ReportPage() {
   return (
     <div className="page">
       <h1>汇总报告</h1>
-      <p className="muted">把所有测试结果汇总成一份 Markdown（不含 API Key），复制后发给 Claude Code，用来决定平台、transport 默认值和 vision 模型。</p>
+      <p className="muted">把所有测试结果汇总成一份 Markdown（不含 API Key），复制后发给 ChatGPT，用来决定平台、transport 默认值和 vision 模型。</p>
       <Card
         title={`共 ${count} 条记录`}
         actions={

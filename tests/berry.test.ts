@@ -157,5 +157,22 @@ it('queues once in private repo and imports reviewed candidates without publishi
   gh.files.set(path.replace('requests', 'results'), new TextEncoder().encode(JSON.stringify(result)));
   expect(await receive(p.requestId)).toBe(1);
   expect(await receive(p.requestId)).toBe(0);
+  await queueRequest(p);
+  expect((await db.kv.get('parentRequest:'+p.requestId))?.value).toMatchObject({state:'已导入'});
   expect(gh.files.has('parent/outbox.json')).toBe(false);
+});
+
+import {localDay,sourceLabel} from '../src/lib/variantDisplay';
+import {draftToVariant} from '../src/lib/parent';
+it('uses local calendar boundaries across year end',()=>{
+  const midnight=new Date(2027,0,1).getTime();
+  expect(localDay(midnight-1)).toBe('2026-12-31');
+  expect(localDay(midnight)).toBe('2027-01-01');
+});
+it('keeps request metadata private and historical source unchanged',()=>{
+  const v=draftToVariant({id:'d',mistakeId:'q1',source:'Claude',checked:true,stem:'原题',answer:'A',solution:'过程',createdAt:2,requestId:'secret',ask:'内部要求'});
+  expect(sourceLabel(v.source!)).toBe('历史外部出题');
+  expect(v.source).toBe('Claude');
+  expect(JSON.stringify(v)).not.toMatch(/secret|内部要求/);
+  expect(assignment([sample()],[],1,'').prompt).toContain('简体中文');
 });

@@ -95,7 +95,7 @@ export function kbEntries(notes: Note[], mistakes: Mistake[], subject?: NoteSubj
   for (const m of mistakes) {
     if (m.deletedAt || m.microOf || (subject && m.subject !== subject)) continue;
     const n = byId.get(mistakeNoteId(m.id));
-    if (!m.core?.text.trim() && !n?.markdown.trim()) continue;
+    if (!m.core?.text.trim() && !n?.markdown.trim() && !n?.images?.length) continue;
     const base = n || blankMistakeNote(m);
     out.push({ note: { ...base, updatedAt:n?.updatedAt ?? m.updatedAt, title: n?.title || mistakeTitle(m), nodeId: m.nodeIds[0] }, m, virtual: !n });
   }

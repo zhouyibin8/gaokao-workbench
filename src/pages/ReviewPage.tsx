@@ -1,3 +1,4 @@
+import {sourceLabel} from '../lib/variantDisplay';
 import Tutor from "../ui/Tutor";
 /**
  * 今日复习（SPEC 4.4、4.6；第二版见 docs/REVIEW_SCIENCE.md）：
@@ -259,7 +260,7 @@ function ReviewItem({ m, onDone, onSkip }: { onSkip:()=>void; m: Mistake; onDone
   const title = (
     <>
       {kind === '思路' ? '⚡ 思路抽测' : kind === '补全' ? `🧩 补全最后 ${fadeK} 步` : kind === '变式' ? '变式题' : kind === '同类题' ? '同知识点的另一道题' : kind === '抽查' ? '长间隔抽查' : m.status === '待变式验证' ? '隔 14 天独立重做原题' : '原题重做'} <Badge tone="info">{track}</Badge>{' '}
-      {isVariant && <Badge tone="info">{variant?.source && variant.source !== 'AI' ? `家长后台出的题（${variant.source === '家长' ? '手写' : variant.source}）` : 'AI 生成 · 答案已换路径校验'}</Badge>}
+      {isVariant && <Badge tone="info">{variant?.source && variant.source !== 'AI' ? `家长后台出的题（${variant.source === '家长' ? '手写' : sourceLabel(variant.source)}）` : 'AI 生成 · 答案已换路径校验'}</Badge>}
       {kind === '同类题' && peer && <Badge tone="info">错题库 · {peer.source.kind} {peer.source.date}</Badge>}
     </>
   );

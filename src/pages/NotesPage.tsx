@@ -1,7 +1,9 @@
 import MergeNotes from '../ui/MergeNotes'
-import {undoMerge} from '../lib/mergeNotes'
+import {isParentDevice} from '../lib/device';
+import {removeOriginal} from '../lib/originals';
+import {listedNotes,restoreSource,undoMerge} from '../lib/mergeNotes'
 import Tutor from "../ui/Tutor";
-import {combine,renameNotes} from '../lib/study';
+import {renameNotes} from '../lib/study';
 /**
  * 知识归纳 Notes（SPEC 8）：生物（按节）、英语、语文。
  * AI 起草（素材来自课本、错题、单词本、作文批注）→ 自己在编辑器里改（Markdown + 实时预览）→ A4 打印（右侧留手写批注栏，可批量）。
@@ -198,7 +200,15 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   const [tidyOpen, setTidyOpen] = useState(false);
   // 错题 Note：标题（核心一句话）、知识点都从这道题读
   const mk = useLive(() => (note?.mistakeId ? db.mistakes.get(note.mistakeId).then((x) => x ?? null) : null), [note?.mistakeId]);
-  const imgs = useNoteImgs(note, { hide: hide && view === 'read', editMasks: maskMode && view === 'read' ? setMaskId : undefined });
+  const imgs = useNoteImgs(note, {
+    removeOriginal: view==='read' && !isParentDevice() ? async imageId=>{
+      if(!note || flush.current || text!==note.markdown){alert('笔记正在更新，请保存后重新打开');return false}
+      try{
+        if(!await removeOriginal(note.id,imageId,note.markdown))return false;
+        setText((await db.notes.get(note.id))?.markdown??null);setUndo(null);return true;
+      }catch(e){alert(String(e));return false}
+    }:undefined,
+    hide: hide && view === 'read', editMasks: maskMode && view === 'read' ? setMaskId : undefined });
   const [tidying, setTidying] = useState('');
   const [undo, setUndo] = useState<string | null>(null);
   const [nodeOpen, setNodeOpen] = useState(false);
@@ -538,7 +548,8 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
   const [only, setOnly] = useState<KbFilter>('all');
   const allNotes = useLive(() => db.notes.toArray(), []);
   const mistakes = useLive(() => db.mistakes.toArray(), []);
-  const all = useMemo(() => (allNotes && mistakes ? kbEntries(allNotes, mistakes) : []), [allNotes, mistakes]);
+  const [archive,setArchive]=useState(false);
+  const all = useMemo(() => (allNotes && mistakes ? listedNotes(kbEntries(allNotes, mistakes),allNotes,archive) : []), [allNotes, mistakes,archive]);
   if (!allNotes || !mistakes) return <p className="muted">加载中…</p>;
   const now = Date.now();
   const due = dueNotes(liveNotes(allNotes, mistakes), now);
@@ -561,6 +572,7 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
       <div className="row wrap no-print" style={{ justifyContent: 'space-between' }}>
         {merging&&<MergeNotes items={merging} close={()=>setMerging(null)} created={id=>go('note/'+id)}/>}
         <h1>Notes · 知识库</h1>
+        {(archive||allNotes.some(n=>n.archivedSources?.length))&&<button onClick={()=>{setArchive(!archive);setPick(new Set());setGroupName('');setOnly('all')}}>{archive?'返回普通列表':'合并归档'}</button>}
         {mine.some(e=>e.note.studyGroup)&&<select aria-label="合并组" value={groupName} onChange={e=>setGroupName(e.target.value)}><option value="">全部合并组</option>{Array.from(new Set(mine.map(e=>e.note.studyGroup).filter(Boolean))).map(g=><option key={g}>{g}</option>)}</select>}
         <button onClick={()=>setChapter(!byChapter)}>{byChapter?'按最近更新':'按章节分组'}</button>
         <div className="row wrap">
@@ -575,9 +587,8 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
             </button>
           )}
           {selected.length>0&&<>
-           <button disabled={selected.length<2} onClick={()=>setMerging(selected)}>合并正文</button>
-           <button disabled={selected.length<2} onClick={()=>combine(selected)}>合并同类项</button>
-           <button onClick={()=>combine(selected,true)}>解除关联</button>
+           {archive?<button onClick={async()=>{for(const e of selected)await restoreSource(e.note.id);setPick(new Set())}}>恢复到列表</button>:
+           <button disabled={selected.length<2} onClick={()=>setMerging(selected)}>合并正文</button>}
            <button onClick={()=>confirm('为所选 '+selected.length+' 篇请求 AI 标题，预览后再保存？')&&renameNotes(selected)}>建议标题</button></>}
           <button onClick={() => window.print()} title="按知识点打印「编号 · 章节 · 一句话」目录">
             打印目录
@@ -587,7 +598,7 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
           </button>
         </div>
       </div>
-      <p className="muted small no-print">每道错题一篇：标题与核心一句话分别维护，正文是这道题的笔记，都跟着错题走，不用自己选知识点。自己新建的归纳 Note 选好挂在哪个知识点，也排在这里。</p>
+      <p className="muted small no-print">写过笔记的错题在这里显示。标题与核心一句话分别维护，正文是这道题的笔记，都跟着错题走，不用自己选知识点。自己新建的归纳 Note 选好挂在哪个知识点，也排在这里。</p>
       <div className="row wrap no-print">
         <div className="seg wrap">
           {SUBJECTS.map((s) => (
@@ -643,7 +654,7 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
         <>
           {!creating && !groups.length && (
             <p className="muted">
-              {only === 'all' ? `还没有${subject}的内容。错题写了核心一句话或笔记，就会自动出现在这里；也可以点「＋ 新建」自己记一篇（AI 可以用错题、${subject === '生物' ? '课本原文' : subject === '英语' ? '单词本和作文批注' : '作文批注'}起草）。` : '这一类还没有。'}
+              {only === 'all' ? `还没有${subject}的内容。错题写了笔记，就会自动出现在这里；也可以点「＋ 新建」自己记一篇（AI 可以用错题、${subject === '生物' ? '课本原文' : subject === '英语' ? '单词本和作文批注' : '作文批注'}起草）。` : '这一类还没有。'}
             </p>
           )}
           {subjMistakes.some((m) => m.reflection) && (

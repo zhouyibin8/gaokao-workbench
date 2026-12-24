@@ -47,6 +47,7 @@ export async function mergeNotes(entries: KbEntry[], title: string) {
         new Set(entries.flatMap(({ note: n }) => [...(n.fromMistakes || []), ...(n.mistakeId ? [n.mistakeId] : [])])),
       ),
       sources: entries.flatMap((e) => e.note.sources || []),
+      archivedSources: entries.filter(e => !e.virtual).map(e => e.note.id),
       mergedFrom: entries.map(({ note: n, virtual }) => ({ id: n.id, nodeId: n.nodeId, mistakeId: n.mistakeId, virtual })),
       images: [],
       imageText: {},
@@ -105,5 +106,20 @@ export async function undoMerge(id: string) {
       if ((await db.images.get(img))?.mistakeId === id) await db.images.delete(img);
     }
     await db.notes.delete(id);
+  });
+}
+
+export function listedNotes(entries: KbEntry[], notes: Note[], archive: boolean) {
+  const hidden = new Set(notes.flatMap(n => n.archivedSources || []));
+  return entries.filter(({note,virtual,m}) => !virtual && hidden.has(note.id) === archive &&
+    (archive || !m || !!note.images?.length || !!note.markdown.replace(/^#+\s*(待整理摘录|笔记)\s*$/gm,'').trim()));
+}
+
+export async function restoreSource(id: string) {
+  await db.transaction('rw',db.notes,async()=>{
+    const owners=await db.notes.filter(n=>!!n.archivedSources?.includes(id)).toArray();
+    for(const n of owners) await db.notes.update(n.id,{
+      archivedSources:n.archivedSources!.filter(x=>x!==id),updatedAt:Date.now()
+    });
   });
 }
