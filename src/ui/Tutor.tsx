@@ -1,3 +1,4 @@
+import {answerOrigin} from '../lib/entryAnswers';
 import { useState } from 'react';
 import { db } from '../lib/db';
 import { saveClip } from '../lib/clip';
@@ -13,7 +14,9 @@ export function tutorContext(m: Mistake) {
   return JSON.stringify({
     学科: m.subject,
     题目: m.stem,
-    我的回答: m.myChoice || m.myAnswerText,
+    我的选项: m.myChoice,
+    我的回答: m.myAnswerText,
+    答案依据:answerOrigin(m.answerKey),
     答案记录: m.answerKey,
     已有讲解: m.sheetExplain,
     解析: m.diagnosis?.fullSolution,

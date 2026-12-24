@@ -76,7 +76,7 @@ export function MaskedImg({ id, url, ctx, alt = '笔记图片' }: { id: string; 
 }
 
 /** 全屏看图。缩放到 1 倍时左右滑翻页 */
-export function ImageViewer({ ids, start, ctx, onClose }: { ids: string[]; start: number; ctx: NoteImgCtx; onClose: () => void }) {
+export function ImageViewer({ ids, start, ctx, remove, originals, onClose }: { remove?: (id:string)=>Promise<boolean>; originals:string[]; ids: string[]; start: number; ctx: NoteImgCtx; onClose: () => void }) {
   const [i, setI] = useState(Math.max(0, Math.min(start, ids.length - 1)));
   const id = ids[i];
   const url = useImageURL(id);
@@ -180,6 +180,7 @@ export function ImageViewer({ ids, start, ctx, onClose }: { ids: string[]; start
         <button aria-label="下一张" disabled={i === ids.length - 1} onClick={() => go(1)}>
           ›
         </button>
+        {remove && originals.includes(id) && <button onClick={async()=>{if(await remove(id))onClose()}}>删除原截图</button>}
         <button aria-label="关闭" onClick={onClose}>
           ✕
         </button>
@@ -426,7 +427,7 @@ export function ShotCropper({ files, onDone, onEdit, onCancel }: { files: Blob[]
   );
 }
 
-export function useNoteImgs(note: Pick<Note, 'markdown' | 'masks'> | null | undefined, opts: { hide: boolean; editMasks?: (id: string) => void }) {
+export function useNoteImgs(note: Pick<Note, 'markdown' | 'masks'> | null | undefined, opts: { removeOriginal?: (id:string)=>Promise<boolean>; hide: boolean; editMasks?: (id: string) => void }) {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [viewer, setViewer] = useState<string | null>(null);
   const isRevealed = (k: string) => revealed.has('*') || revealed.has(k);
@@ -447,6 +448,6 @@ export function useNoteImgs(note: Pick<Note, 'markdown' | 'masks'> | null | unde
       highlightTexts(note.markdown).filter((t) => !isRevealed(hlKey(t))).length
     : 0;
   const revealAll = () => setRevealed(new Set(['*']));
-  const viewerEl = viewer && ids.includes(viewer) ? <ImageViewer ids={ids} start={ids.indexOf(viewer)} ctx={ctx} onClose={() => setViewer(null)} /> : null;
+  const viewerEl = viewer && ids.includes(viewer) ? <ImageViewer originals={origImages(note?.markdown||"")} remove={opts.removeOriginal} ids={ids} start={ids.indexOf(viewer)} ctx={ctx} onClose={() => setViewer(null)} /> : null;
   return { ctx, viewerEl, hiddenLeft, revealAll, reset: () => setRevealed(new Set()) };
 }

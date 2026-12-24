@@ -1107,3 +1107,5 @@ body.drafting { -webkit-user-select: none; user-select: none; -webkit-touch-call
 .kpi .kpi-text { font-size: 17px; line-height: 1.3; }
 .kpi-btn { font: inherit; cursor: pointer; }
 .home-actions { margin-top: 16px; }
+.bx-key, .chip.bx-key.on { border-color: #8852bd; color: #8852bd; background: rgba(136,82,189,.09); }
+.bx-key span { background: #8852bd; color:white; }

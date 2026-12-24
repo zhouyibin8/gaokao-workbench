@@ -1,3 +1,4 @@
+import {answerOrigin} from '../lib/entryAnswers';
 /**
  * Phase 1 的 AI 任务。每个任务：拼 prompt → 调用 → 取 JSON → 校验；格式不对自动重试 1 次。
  */
@@ -225,7 +226,7 @@ export async function autoTag(m: Mistake, signal?: AbortSignal) {
 
 function answerKeyText(m: Mistake): string {
   if (m.answerKey.status === '稍后补') return '（暂无标准答案）';
-  const parts = [];
+  const parts = [answerOrigin(m.answerKey)];
   if (m.answerKey.choice?.length) parts.push(m.answerKey.choice.join(''));
   if (m.answerKey.markdown) parts.push(m.answerKey.markdown);
   return parts.join('\n') || '（暂无标准答案）';

@@ -17,6 +17,7 @@ export default function AnswerInput({
   stemHint = '',
   onPhoto,
   onKeyResult,
+  onBusy,
   placeholder,
   rows = 2,
   label,
@@ -27,7 +28,8 @@ export default function AnswerInput({
   kind: 'key' | 'mine';
   stemHint?: string;
   /** 拍照的图也保存下来 */
-  onPhoto?: (b: Blob) => void;
+  onPhoto?: (b: Blob) => void | Promise<void>;
+  onBusy?: (busy:boolean)=>void;
   /** 识别出标准答案后由上层决定怎么填（例如选择题直接点亮字母） */
   onKeyResult?: (r: KeyResult) => void;
   placeholder?: string;
@@ -42,8 +44,10 @@ export default function AnswerInput({
 
   const recognize = async (b: Blob) => {
     setBusy('识别照片…');
+    onBusy?.(true);
     setErr('');
     try {
+      await onPhoto?.(b);
       if (kind === 'key') {
         const r = await transcribeAnswer(b, stemHint);
         if (onKeyResult) onKeyResult(r);
@@ -53,6 +57,7 @@ export default function AnswerInput({
       setErr(explainError(e));
     } finally {
       setBusy('');
+      onBusy?.(false);
     }
   };
 
@@ -70,6 +75,7 @@ export default function AnswerInput({
               📷 拍照
               <input
                 type="file"
+                disabled={!!busy}
                 accept="image/*"
                 hidden
                 onChange={async (e) => {
@@ -91,7 +97,6 @@ export default function AnswerInput({
           onCancel={() => setPhoto(null)}
           onDone={(b) => {
             setPhoto(null);
-            onPhoto?.(b);
             recognize(b);
           }}
         />

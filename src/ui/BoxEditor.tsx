@@ -9,10 +9,11 @@ export interface Boxes {
   question: Box | null;
   figures: Box[];
   answer: Box | null;
+  key?: Box | null;
 }
-type Target = { kind: 'question' } | { kind: 'answer' } | { kind: 'figure'; i: number };
+type Target = { kind: 'question' } | { kind: 'answer' } | { kind: 'key' } | { kind: 'figure'; i: number };
 
-const label = (t: Target, figOffset = 0) => (t.kind === 'question' ? '题目' : t.kind === 'answer' ? '我的解答' : `图${t.i + 1 + figOffset}`);
+const label = (t: Target, figOffset = 0) => (t.kind === 'question' ? '题目' : t.kind === 'key' ? '标准答案/解析' : t.kind === 'answer' ? '我的解答' : `图${t.i + 1 + figOffset}`);
 const same = (a: Target, b: Target) => a.kind === b.kind && (a.kind !== 'figure' || (b.kind === 'figure' && a.i === b.i));
 
 export default function BoxEditor({
@@ -60,6 +61,7 @@ export default function BoxEditor({
     if (!b || b[2] - b[0] < 15 || b[3] - b[1] < 15) return;
     const rounded = b.map(Math.round) as Box;
     if (target.kind === 'question') onChange({ ...boxes, question: rounded });
+    else if (target.kind === 'key') onChange({ ...boxes, key: rounded });
     else if (target.kind === 'answer') onChange({ ...boxes, answer: rounded });
     else {
       const figs = [...boxes.figures];
@@ -71,6 +73,7 @@ export default function BoxEditor({
   const all: { t: Target; b: Box | null; cls: string }[] = [
     { t: { kind: 'question' }, b: boxes.question, cls: 'bx-q' },
     ...boxes.figures.map((b, i) => ({ t: { kind: 'figure', i } as Target, b, cls: 'bx-f' })),
+    { t: { kind: 'key' }, b: boxes.key??null, cls:'bx-key' },
     { t: { kind: 'answer' }, b: boxes.answer, cls: 'bx-a' },
   ];
   const removeFigure = (i: number) => {
@@ -99,6 +102,7 @@ export default function BoxEditor({
             删除图{target.i + 1 + figOffset}
           </button>
         )}
+        {target.kind === 'key' && boxes.key && <button className="chip danger" onClick={()=>onChange({...boxes,key:null})}>不要标准答案框</button>}
         {target.kind === 'answer' && boxes.answer && (
           <button className="chip danger" onClick={() => onChange({ ...boxes, answer: null })}>
             不要解答框

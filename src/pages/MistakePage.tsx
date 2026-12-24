@@ -1,3 +1,5 @@
+import {answerOrigin} from '../lib/entryAnswers';
+import {sourceLabel} from '../lib/variantDisplay';
 import Tutor,{tutorContext} from "../ui/Tutor";
 /**
  * 错题详情 + 复盘与诊断（SPEC 4.3）。
@@ -62,6 +64,7 @@ export function AnswerKey({ m }: { m: Mistake }) {
   if (m.answerKey.status === '稍后补') return <p className="muted">还没有录入标准答案（稍后补）。</p>;
   return (
     <div>
+      <small>{answerOrigin(m.answerKey)}</small>
       {m.answerKey.choice?.length ? <p>答案：<b>{m.answerKey.choice.join('')}</b></p> : null}
       {m.answerKey.markdown && <FigMd text={m.answerKey.markdown} figures={m.images.figures} />}
     </div>
@@ -693,7 +696,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
           {m.variants.map((v, i) => (
             <details key={i} className="variant">
               <summary>
-                变式 {i + 1} <Badge tone="info">{v.source && v.source !== 'AI' ? `家长后台 · ${v.source === '家长' ? '手写' : v.source}` : 'AI 生成'}</Badge> {v.verified && !v.source && <Badge tone="ok">答案已独立校验</Badge>}{' '}
+                变式 {i + 1} <Badge tone="info">{v.source && v.source !== 'AI' ? `家长后台 · ${v.source === '家长' ? '手写' : sourceLabel(v.source)}` : 'AI 生成'}</Badge> {v.verified && !v.source && <Badge tone="ok">答案已独立校验</Badge>}{' '}
                 {v.doneAt && <Badge tone={v.doneCorrect ? 'ok' : 'bad'}>{v.doneCorrect ? '做对' : '做错'} · {new Date(v.doneAt).toLocaleDateString('zh-CN')}</Badge>} <span className="small muted">{v.changed}</span>
               </summary>
               <div className="paper">
