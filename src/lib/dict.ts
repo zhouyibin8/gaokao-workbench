@@ -363,6 +363,7 @@ export function spellingOk(input: string, answer: string): boolean {
 
 /** 原句挖空：把句子里的那个词形换成下划线 */
 export function cloze(sentence: string, form: string): { text: string; answer: string } | null {
+  if (!form.trim()) return null;
   const esc = form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`(^|[^A-Za-z])(${esc})(?=[^A-Za-z]|$)`, 'i');
   const m = re.exec(sentence);

@@ -1,7 +1,7 @@
 /**
  * 单词复习（SPEC 6.2）：四种方式——看词说义（自评）、看义拼写、原句挖空、搭配挖空（打字自动判）。
  * 一词多义按义项分别复习；自评多一档「认识，但不够熟练」；拼错了标出错因（漏字母、顺序、双写…）。
- * 默认按熟练度自动选方式，也可以手动切换。
+ * 默认按熟练度自动选方式，缺少材料时自动回退。
  */
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
@@ -11,7 +11,7 @@ import { textbookExamples } from '../lib/textbook';
 import ScratchBoard from '../ui/ScratchBoard';
 import TracePad from '../ui/TracePad';
 import { loadSettings } from '../lib/settings';
-import { VOCAB_MODES, type VocabEntry, type VocabMode, type VocabRating } from '../lib/types';
+import { type VocabEntry, type VocabMode, type VocabRating } from '../lib/types';
 
 /** 打字题答对但用了这么久，默认建议「认识但慢」 */
 const SLOW_SECONDS = 15;
@@ -21,7 +21,6 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   const target = dueSense(e);
   const multi = senseTracks(e).length > 1;
   const auto = modeFor(e, target.step);
-  const [mode, setMode] = useState<VocabMode>(auto);
   const [typing, setTyping] = useState(false);
   const [inked, setInked] = useState(false);
   const [shown, setShown] = useState(false);
@@ -40,20 +39,25 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   const focusSense = multi ? target.sense : rare?.sense;
   // 多语境轮换：收词满 7 天，挖空换成课本里的另一句（熟词生义、多义词仍考原句里那个意思）
   const [fresh, setFresh] = useState<ReturnType<typeof pickNewContext>>(null);
+  const needsContext = auto === '原句挖空' && !rare && !multi && wantsNewContext(e);
+  const [loadingContext, setLoadingContext] = useState(needsContext);
   useEffect(() => {
-    if (rare || multi || !wantsNewContext(e)) return;
+    if (!needsContext) return;
     let alive = true;
     const forms = [e.card.lemma, ...Object.values(e.card.forms || {})];
     textbookExamples(e.card.isPhrase ? [e.card.lemma] : forms, 6)
       .then((ex) => alive && setFresh(pickNewContext(e, ex.map((x) => x.sentence))))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (alive) setLoadingContext(false); });
     return () => {
       alive = false;
     };
   }, [e.lemma]); // eslint-disable-line react-hooks/exhaustive-deps
   const cz = fresh || (ctx ? cloze(ctx.sentence, ctx.form) : null);
   const cc = collocationCloze(e);
-  const usable = (m: VocabMode) => (m === '原句挖空' ? !!cz : m === '搭配挖空' ? !!cc : true);
+  const mode: VocabMode = (auto === '原句挖空' && !cz?.answer) || (auto === '搭配挖空' && !cc?.answer)
+    ? '看义拼写'
+    : auto;
   const answer = mode === '看义拼写' ? e.card.lemma : mode === '搭配挖空' ? cc?.answer || '' : cz?.answer || '';
   const forms = [e.card.lemma, ...Object.values(e.card.forms || {})].filter((f) => f.toLowerCase() !== answer.toLowerCase());
   const err = result === false && mode !== '搭配挖空' ? spellError(input, answer, forms) : null;
@@ -65,7 +69,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
     onDone();
   };
   const check = () => {
-    const ok = mode === '原句挖空' ? spellingOk(input, cz!.answer) || spellingOk(input, e.card.lemma) : spellingOk(input, answer);
+    const ok = mode === '原句挖空' ? spellingOk(input, cz!.answer) : spellingOk(input, answer);
     setResult(ok);
     setSecs(Math.round((Date.now() - t0.current) / 1000));
     if (ok) speak(mode === '搭配挖空' ? cc!.phrase : e.card.lemma, 'uk');
@@ -84,34 +88,19 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   const writingBoard = (
     <fieldset className="vocab-writing-board" hidden={typing} disabled={shown}
       style={shown ? { pointerEvents: 'none' } : undefined}>
-      <ScratchBoard key={mode} height="clamp(220px, 44dvh, 460px)" onInk={setInked} />
+      <ScratchBoard pencilFirst key={mode} height="clamp(220px, 44dvh, 460px)" onInk={setInked} />
     </fieldset>
   );
 
+  if (loadingContext) return <Card>正在准备本题…</Card>;
   return (
     <Card>
-      <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-        <div className="seg">
-          {VOCAB_MODES.map((m) => (
-            <button
-              key={m}
-              className={mode === m ? 'on' : ''}
-              disabled={!usable(m) || result !== null || shown}
-              onClick={() => {
-                if (m !== mode) {
-                  setTyping(false);
-                  setInked(false);
-                }
-                setMode(m);
-                setInput('');
-              }}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
-        <span className="muted small">{mode === auto ? '自动选的方式' : '手动切换'}</span>
-      </div>
+      <h2>{{
+        看词说义: '看英文，写中文意思',
+        看义拼写: '看中文，写英文',
+        原句挖空: '在原句空格处填词',
+        搭配挖空: '补全固定搭配',
+      }[mode]}</h2>
       {multi && (
         <p className="small" style={{ margin: '8px 0 0' }}>
           <span className="badge info">一词多义</span> 你收了这个词的 {senseTracks(e).length} 个意思，这次考第 {target.sense + 1} 个
