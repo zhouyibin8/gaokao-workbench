@@ -1,3 +1,6 @@
+import QuestionUnderstanding from '../ui/QuestionUnderstanding';
+import StudyExcerpt from '../ui/StudyExcerpt';
+import { VariantTutor } from '../ui/Tutor';
 import {answerOrigin} from '../lib/entryAnswers';
 import {sourceLabel} from '../lib/variantDisplay';
 import Tutor,{tutorContext} from "../ui/Tutor";
@@ -268,7 +271,7 @@ function DiagnosisCard({ m }: { m: Mistake }) {
         {level >= 3 ? (
           <div className="hint full">
             <b>完整解析</b>
-            <FigMd text={d.fullSolution} figures={m.images.figures} />
+            <StudyExcerpt mistake={m}><FigMd text={d.fullSolution} figures={m.images.figures} /></StudyExcerpt>
             {bio && <CitationCheck text={d.fullSolution + d.hints.join('')} />}
           </div>
         ) : (
@@ -517,6 +520,8 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </Card>
       </div>
 
+      <QuestionUnderstanding options={m.stem.options} value={m.understanding}
+        onChange={understanding => patchMistake(m.id, x => ({ ...x, understanding }))} />
       <Tutor key={m.id} m={m} context={tutorContext(m)} figures={[...new Set([...m.images.figures,m.images.stem,m.images.mine,m.images.key].filter((x):x is string=>!!x))]} />
       <McqCard m={m} />
       <ChineseCard m={m} go={go} />
@@ -549,7 +554,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       {m.sheetExplain && (
         <details className="card sheet-explain-saved">
           <summary>📄 整页批改时看过的讲解</summary>
-          <FigMd text={m.sheetExplain} figures={m.images.figures} />
+          <StudyExcerpt mistake={m}><FigMd text={m.sheetExplain} figures={m.images.figures} /></StudyExcerpt>
         </details>
       )}
       {reflected && <DiagnosisCard m={m} />}
@@ -705,7 +710,8 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
               <p>
                 答案：<b>{v.answer}</b>
               </p>
-              <FigMd text={v.solution} />
+              <StudyExcerpt mistake={m}><FigMd text={v.solution} /></StudyExcerpt>
+              <VariantTutor mistake={m} variant={v} />
               {(v.work?.length || v.aiCheck) && (
                 <div className="vans">
                   <b className="small">我的作答{v.myChoice?.length ? `（选 ${v.myChoice.join('')}）` : ''}</b>

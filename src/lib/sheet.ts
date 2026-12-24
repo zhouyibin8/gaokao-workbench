@@ -7,7 +7,7 @@
  * 草稿（页面照片、每道题的裁图和判断）存在本机，离开页面、iPad 锁屏都不会丢。
  */
 import { clipBlock, saveClip } from './clip';
-import { ensureMistakeNote } from './kb';
+import { ensureMistakeNote, mistakeNoteId } from './kb';
 import { db } from './db';
 import { checkSheet } from './ai';
 import { cropBlob, padBox, type Box } from './imageproc';
@@ -29,6 +29,7 @@ export interface SheetItem extends SheetQuestion {
   crop?: string;
   figureIds: string[];
   choice: SheetChoice;
+  understanding?: Mistake['understanding'];
   /** AI 讲解（答案 / 思路 / 解析 / 你错在哪） */
   explain?: string;
   /** 「你错在哪」在照片上的位置（0–1000，相对 crop）：讲解回来时一起给，在题目照片上圈出来 */
@@ -61,8 +62,8 @@ export const willAdd = (it: Pick<SheetItem, 'choice'>) => it.choice !== '跳过'
 
 /** 讲解和追问合成一段 Markdown，加入错题本时存下来 */
 export function explainMarkdown(it: Pick<SheetItem, 'explain' | 'chat'>): string | undefined {
-  if (!it.explain) return undefined;
-  return [it.explain, ...(it.chat || []).map((t) => `**我问：** ${t.q}\n\n${t.a}`)].join('\n\n---\n\n');
+  if (!it.explain && !it.chat?.length) return undefined;
+  return [it.explain, ...(it.chat || []).map((t) => `**我问：** ${t.q}\n\n${t.a}`)].filter(Boolean).join('\n\n---\n\n');
 }
 
 export async function loadSheet(): Promise<SheetDraft | null> {
@@ -111,6 +112,7 @@ export function sheetMistake(
     myAnswerText: !mine && it.mine.trim() ? it.mine.trim() : undefined,
     answerKey: keyL || keyMd ? { status: '已录入', choice: keyL || undefined, markdown: keyMd } : { status: '稍后补' },
     sheetExplain: explainMarkdown(it),
+    understanding: it.understanding,
   };
 }
 
@@ -166,21 +168,32 @@ export async function prepareSheetEntry(itemId: string) {
   });
 }
 
-export async function saveSheetExplanation(sheet: SheetDraft, item: SheetItem, body: string) {
+export async function saveSheetExplanation(sheet: SheetDraft, item: SheetItem, body: string, onlyNotes = false) {
   if (!body.trim()) throw Error('请输入要保存的解析');
   const id = sheetEntryId(item.id);
   return db.transaction('rw', db.notes, db.mistakes, db.images, async () => {
     const standalone = 'note-' + id;
-    const mistake = await db.mistakes.get(id);
+    const mistake = onlyNotes ? undefined : await db.mistakes.get(id);
     const existing = await db.notes.get(standalone);
     const title = '整页批改 · 第 ' + item.no + ' 题解析';
-    const note = existing || (mistake && !mistake.deletedAt ? await ensureMistakeNote(mistake) : {
+    const linked = mistake && !mistake.deletedAt;
+    const note = linked ? await ensureMistakeNote(mistake) : existing || {
       id: standalone, subject: sheet.subject, title, category: '方法与模型', markdown: '',
       status: '已修改' as const, createdAt: Date.now(), updatedAt: Date.now(),
-    });
+    };
     const block = clipBlock(body.trim(), { title });
     if (note.markdown.includes(block)) return note;
-    if (!existing && (!mistake || mistake.deletedAt)) await db.notes.add(note);
+    if (!existing && !linked) await db.notes.add(note);
     return saveClip(note.id, body.trim(), { title });
   });
+}
+
+// Promote the per-question standalone note together with the new mistake.
+export async function promoteSheetNote(mistake: Mistake) {
+  const old = await db.notes.get('note-' + mistake.id);
+  const id = mistakeNoteId(mistake.id);
+  if (!old || await db.notes.get(id)) return;
+  await db.notes.add({ ...old, id, mistakeId: mistake.id });
+  await db.images.where('mistakeId').equals(old.id).modify({ mistakeId: id });
+  await db.notes.delete(old.id);
 }

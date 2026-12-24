@@ -1,4 +1,5 @@
-import { prepareSheetEntry } from '../lib/sheet';
+import QuestionUnderstanding from '../ui/QuestionUnderstanding';
+import { prepareSheetEntry, promoteSheetNote } from '../lib/sheet';
 import {answerOrigin,readKey,overlaps} from '../lib/entryAnswers';
 import {candidates,release} from "../lib/originals";
 /**
@@ -318,17 +319,18 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
       const keyId=keyBlob?await putImage(id,keyBlob):undefined;
       setLabel('按框转写题目与所选答案…');
       const [stem, mine] = await Promise.all([
-        transcribeStem(labeled),
+        transcribeStem(labeled, undefined, !figures.length),
         mineBlob ? transcribeHandwriting(mineBlob) : undefined,
       ]);
+      for (const item of stem.boxes) figures.push(await putImage(id, await cropBlob(stems[item.page], padBox(item.box, 6), { figure: true, minEdge: 600 })));
       if(mineBlob&&!mine?.trim())throw Error('未识别出你的解答，请核对框选');
-      const keyResult=keyBlob?await transcribeAnswer(keyBlob,stem.stem):undefined;
+      const keyResult = keyBlob ? await transcribeAnswer(keyBlob, stem.stem) : stem.printedKey ? { answer: stem.printedKey, markdown: '' } : undefined;
       update((x) => ({
         ...x,
         stem: { markdown: stem.stem, options: stem.options.length ? stem.options : undefined },
-        images:{...x.images,stem:stemId,figures,mine:x.images.mine||mineId,key:x.images.key||keyId},
-        myAnswerText:x.myAnswerText?.trim()?x.myAnswerText:mine??x.myAnswerText,
-        answerKey:keyResult&&x.answerKey.status==='稍后补'?readKey(x.answerKey,keyResult,stem.options.length):x.answerKey,
+        images:{...x.images,stem:stemId,figures:figures.length ? figures : x.images.figures,mine:x.images.mine||mineId,key:x.images.key||keyId},
+        myAnswerText:x.myAnswerText?.trim()?x.myAnswerText:mine || stem.studentWork || x.myAnswerText,
+        answerKey:keyResult&&x.answerKey.status==='稍后补' && (keyBlob || !x.images.key)?readKey(x.answerKey,keyResult,stem.options.length):x.answerKey,
       }));
       if(!cur.boxes.some(b=>(b.key&&keepKey)||(b.answer&&keepMine)))
         recognized.current=JSON.stringify([stemId,cur.m.images.photos,mineId||cur.m.images.mine,keyId||cur.m.images.key,cur.boxes]);
@@ -436,8 +438,11 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
       detachDraft(cur.id);
       const final: Mistake = { ...cur, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
       if (sheetItemId) {
-        await db.transaction('rw', db.mistakes, async () => {
-          if (!await db.mistakes.get(final.id)) await db.mistakes.add(final);
+        await db.transaction('rw', db.mistakes, db.notes, db.images, async () => {
+          if (!await db.mistakes.get(final.id)) {
+            await db.mistakes.add(final);
+            await promoteSheetNote(final);
+          }
         });
         return go('sheet/' + sheetItemId);
       }
@@ -533,6 +538,8 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
         )}
         {pages > 0 && photoURL && (
           <>
+            <details>
+            <summary>手动调整识别区域</summary>
             <BoxEditor
               key={`${pi}:${m.images.photos[pi]}`}
               src={photoURL}
@@ -564,13 +571,14 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
             <p className="muted small">
               合拍时分别框「题目」「我的解答」「标准答案/解析」，再点生成。后两项可留空，也可在下方单独拍照或填写。已有解答或标准答案的对应框会跳过，保留原内容。
             </p>
+            </details>
             <div className="gen-bar">
               <label className="check">
                 <input type="checkbox" checked={withDiag} onChange={(e) => setWithDiag(e.target.checked)} />
                 同时 AI 诊断（看你的做题痕迹，预选结果、错因、题型、课次、难度）
               </label>
               <button className="primary" disabled={!!jobs.generate || !!jobs.photo || reading>0} onClick={generate}>
-                {jobs.generate ? jobs.generate : m.stem.markdown.trim() ? '↻ 重新生成题目' : `✨ 生成题目${pages > 1 ? `（${pages} 页）` : ''}${totalFigBoxes ? ` · ${totalFigBoxes} 个图` : ''}`}
+                {jobs.generate ? jobs.generate : m.stem.markdown.trim() ? '↻ 重新生成题目' : `✨ 自动识别题目和选项${pages > 1 ? `（${pages} 页）` : ''}${totalFigBoxes ? ` · ${totalFigBoxes} 个图` : ''}`}
               </button>
             </div>
           </>
@@ -654,7 +662,7 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
             <QuestionView stem={m.stem.markdown} options={m.stem.options} figures={m.images.figures} />
           </div>
         ) : (
-          <p className="muted">{jobs.generate ? '生成中…' : '点上面的「生成题目」，或者点「改文字」自己输入。'}</p>
+          <p className="muted">{jobs.generate ? '生成中…' : '点上面的「自动识别题目和选项」，或者点「改文字」自己输入。'}</p>
         )}
         {errs.figure && <p className="err">插入图片失败：{errs.figure}</p>}
         {m.images.figures.length > 0 && (
@@ -666,6 +674,8 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
         )}
       </Card>
 
+      <QuestionUnderstanding options={m.stem.options} value={m.understanding}
+        onChange={understanding => update(x => ({ ...x, understanding }))} />
       <Card title="③ 我的解答（可选）">
         {m.stem.options && (
           <div className="row wrap" style={{ marginBottom: 10 }}>

@@ -1,3 +1,5 @@
+import StudyExcerpt from '../ui/StudyExcerpt';
+import { VariantTutor } from '../ui/Tutor';
 /**
  * 变式待做（学生）：家长后台发来的变式题，可以自己找时间做，不用等复习排到。
  * - 选择题点选项即可交卷，大题提交照片或草稿板笔迹，交了才看答案；AI 对照答案看过程；自己判对错。
@@ -242,7 +244,8 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
             <b>答案：</b>
             <FigMd text={v.answer} inline />
           </p>
-          {v.solution && <FigMd text={v.solution} />}
+          {v.solution && <StudyExcerpt mistake={m}><FigMd text={v.solution} /></StudyExcerpt>}
+          <VariantTutor mistake={m} variant={v} />
           <div className="vai">
             {busy ? (
               <p className="small muted">{busy}</p>

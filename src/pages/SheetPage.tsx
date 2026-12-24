@@ -1,3 +1,6 @@
+import QuestionUnderstanding, { questionScopes } from '../ui/QuestionUnderstanding';
+import type { Mistake } from '../lib/types';
+import StudyExcerpt from '../ui/StudyExcerpt';
 import { db } from '../lib/db';
 import { useLive } from '../lib/mistakes';
 /**
@@ -63,34 +66,21 @@ interface ItemProps {
   working: boolean;
   onChange: (x: SheetItem) => void;
   onRecrop: () => void;
+  excerpt: (text: string, onlyNotes: boolean) => Promise<unknown>;
+  recorded?: Mistake;
   onExplain: (ask?: string) => Promise<void>;
 }
 
-function Explain({ it, working, onExplain }: Pick<ItemProps, 'it' | 'working' | 'onExplain'>) {
+function Explain({ it, working, onExplain, excerpt, recorded }: Pick<ItemProps, 'it' | 'working' | 'onExplain' | 'excerpt' | 'recorded'>) {
   const [ask, setAsk] = useState('');
+  const [scope, setScope] = useState('');
   const [err, setErr] = useState('');
-  if (!it.explain) {
-    if (it.explainErr)
-      return (
-        <div className="sheet-explain">
-          <p className="small warn-text">讲解没出来：{it.explainErr}</p>
-          <button className="small" disabled={working} onClick={() => onExplain()}>
-            重试
-          </button>
-        </div>
-      );
-    return working ? (
-      <div className="sheet-explain">
-        <p className="small muted">
-          <span className="spinner" /> AI 正在讲这道题…
-        </p>
-      </div>
-    ) : null;
-  }
   return (
     <div className="sheet-explain">
-      <div className="sheet-explain-h small">💡 讲解</div>
-      <FigMd text={it.explain} figures={it.figureIds} />
+      {it.explainErr && <p role="alert">{it.explainErr}</p>}
+      {it.explain && <div className="sheet-explain-h small">讲解</div>}
+      <StudyExcerpt mistake={recorded} onSave={excerpt}>
+      {it.explain && <FigMd text={it.explain} figures={it.figureIds} />}
       {(it.chat || []).map((t, i) => (
         <div key={i} className="sheet-qa">
           <p className="small">
@@ -100,6 +90,7 @@ function Explain({ it, working, onExplain }: Pick<ItemProps, 'it' | 'working' | 
           <FigMd text={t.a} figures={it.figureIds} />
         </div>
       ))}
+      </StudyExcerpt>
       <form
         className="row sheet-ask"
         onSubmit={async (e) => {
@@ -108,13 +99,17 @@ function Explain({ it, working, onExplain }: Pick<ItemProps, 'it' | 'working' | 
           if (!q || working) return;
           setErr('');
           try {
-            await onExplain(q);
+            await onExplain(scope ? scope + '：' + q : q);
             setAsk('');
           } catch (x) {
             setErr(explainError(x));
           }
         }}
       >
+        <select aria-label="追问范围" value={scope} onChange={e => setScope(e.target.value)}>
+          <option value="">整题</option>
+          {questionScopes(it.options).map(key => <option key={key}>{key}</option>)}
+        </select>
         <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="还有哪里不懂？问一句，比如「第二步为什么要平方」" aria-label={`追问第 ${it.no} 题`} style={{ flex: 1 }} />
         <button type="submit" disabled={!ask.trim() || working}>
           {working ? <span className="spinner" /> : '问'}
@@ -125,7 +120,7 @@ function Explain({ it, working, onExplain }: Pick<ItemProps, 'it' | 'working' | 
   );
 }
 
-function ItemCard({ it, working, onChange, onRecrop, onExplain }: ItemProps) {
+function ItemCard({ it, working, onChange, onRecrop, onExplain, excerpt, recorded }: ItemProps) {
   const [open, setOpen] = useState(false);
   const [mark, setMark] = useState(true);
   const wrong = needsExplain(it);
@@ -160,7 +155,8 @@ function ItemCard({ it, working, onChange, onRecrop, onExplain }: ItemProps) {
         </p>
       )}
       {it.verdict === '不确定' && <p className="small warn-text">AI 拿不准，看完讲解自己定。</p>}
-      <Explain it={it} working={working} onExplain={onExplain} />
+      <QuestionUnderstanding options={it.options} value={it.understanding} onChange={understanding => onChange({ ...it, understanding })} />
+      <Explain it={it} working={working} onExplain={onExplain} excerpt={excerpt} recorded={recorded} />
       {!wrong && !it.explain && !working && (
         <button className="ghost small" onClick={() => onExplain()}>
           💡 有疑问？看讲解
@@ -200,11 +196,13 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
   const explAbort = useRef<AbortController | null>(null);
   const [working, setWorking] = useState<Set<string>>(new Set());
   const explaining = useRef(false);
-  const saved = useLive(async () => {
+  const activeQuestions = useRef(new Set<string>());
+  const recorded = useLive(async () => {
     const rows = await db.mistakes.bulkGet((d?.items || []).map(it => sheetEntryId(it.id)));
-    return new Set(rows.flatMap(row => row ? [row.id] : []));
+    return new Map(rows.flatMap(row => row ? [[row.id, row] as const] : []));
   }, [d]);
   /** 正在看哪道题（题目 id），'sum' 是最后的总结页；null = 自动（第一道还没决定的错题） */
+  const saved = recorded;
   const [pos, setPos] = useState<string | null>(initialItem ?? null);
   const curRef = useRef<string | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
@@ -232,12 +230,13 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
   /** 出一道题的讲解；ask 有值就是追问 */
   const explainOne = async (id: string, ask?: string) => {
     const it = live.current?.items.find((x) => x.id === id);
-    if (!it || !live.current) return;
+    if (!it || !live.current || activeQuestions.current.has(id)) return;
+    activeQuestions.current.add(id);
     explAbort.current ||= new AbortController();
     setWorking((w) => new Set(w).add(id));
     try {
       const crop = it.crop ? await getImageBlob(it.crop) : null;
-      const history = ask && it.explain ? [{ q: '', a: it.explain }, ...(it.chat || [])] : [];
+      const history = ask ? [...(it.explain ? [{ q: '', a: it.explain }] : []), ...(it.chat || [])] : [];
       const a = await explainSheetItem(
         live.current.subject,
         { stem: it.stem, options: it.options, mine: it.mine, answer: it.answer, keySource: it.keySource, note: it.note, figures: it.figureIds.length },
@@ -257,6 +256,7 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
       if (ask) throw e;
       await update((x) => ({ ...x, items: x.items.map((t) => (t.id === id ? { ...t, explainErr: explainError(e) } : t)) }));
     } finally {
+      activeQuestions.current.delete(id);
       setWorking((w) => {
         const n = new Set(w);
         n.delete(id);
@@ -270,7 +270,7 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
     explaining.current = true;
     try {
       for (;;) {
-        const todo = live.current?.items.filter((t) => needsExplain(t) && !t.explain && !t.explainErr).sort((a, b) => a.page - b.page) || [];
+        const todo = live.current?.items.filter((t) => needsExplain(t) && !t.explain && !t.explainErr && !activeQuestions.current.has(t.id)).sort((a, b) => a.page - b.page) || [];
         // 正在看的那道先讲
         const next = todo.find((t) => t.id === curRef.current) || todo[0];
         if (!next || explAbort.current?.signal.aborted) break;
@@ -280,7 +280,7 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
       explaining.current = false;
     }
   };
-  const pendingExplain = !!d?.items.some((t) => needsExplain(t) && !t.explain && !t.explainErr);
+  const pendingExplain = !!d?.items.some((t) => needsExplain(t) && !t.explain && !t.explainErr && !activeQuestions.current.has(t.id));
   useEffect(() => {
     if (pendingExplain && s?.apiKey) explainAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -338,11 +338,13 @@ export default function SheetPage({ go, initialItem }: { initialItem?: string; g
         if (page) setRecrop({ it, page });
       }}
       onExplain={(ask) => explainOne(it.id, ask)}
+      recorded={recorded?.get(sheetEntryId(it.id))}
+      excerpt={(text, onlyNotes) => saveSheetExplanation(d!, it, text, onlyNotes)}
     />
     <div className="row wrap">
       {saved?.has(sheetEntryId(it.id)) ? <button onClick={() => go('m/' + sheetEntryId(it.id))}>已录入 · 查看错题</button> :
         <button className="primary" disabled={!saved || !!busy || working.has(it.id)} onClick={() => go('sheet-entry/' + it.id)}>加入错题</button>}
-      {it.explain && <button disabled={!!busy} onClick={() => setNoteEdit({ id: it.id, body: explainMarkdown(it) || '' })}>加入笔记</button>}
+      {explainMarkdown(it) && <button disabled={!!busy} onClick={() => setNoteEdit({ id: it.id, body: explainMarkdown(it) || '' })}>加入笔记</button>}
     </div>
     {noteEdit?.id === it.id && <Card>
       <textarea aria-label="核对解析" rows={8} value={noteEdit.body} onChange={event => setNoteEdit({ id: it.id, body: event.target.value })} style={{ width: '100%' }} />
