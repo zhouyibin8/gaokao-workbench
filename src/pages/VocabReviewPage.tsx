@@ -8,6 +8,7 @@ import { Badge, Card } from '../components';
 import { db } from '../lib/db';
 import { applyVocabReview, cloze, collocationCloze, dueSense, dueVocab, modeFor, pickNewContext, rareSenseOf, senseTracks, speak, spellError, spellingOk, wantsNewContext } from '../lib/dict';
 import { textbookExamples } from '../lib/textbook';
+import ScratchBoard from '../ui/ScratchBoard';
 import TracePad from '../ui/TracePad';
 import { loadSettings } from '../lib/settings';
 import { VOCAB_MODES, type VocabEntry, type VocabMode, type VocabRating } from '../lib/types';
@@ -21,6 +22,8 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   const multi = senseTracks(e).length > 1;
   const auto = modeFor(e, target.step);
   const [mode, setMode] = useState<VocabMode>(auto);
+  const [typing, setTyping] = useState(false);
+  const [inked, setInked] = useState(false);
   const [shown, setShown] = useState(false);
   const [input, setInput] = useState('');
   const [result, setResult] = useState<boolean | null>(null);
@@ -57,7 +60,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
 
   const record = async (correct: boolean, rating?: VocabRating) => {
     const cur = await db.vocab.get(e.lemma);
-    const typed = mode !== '看词说义' ? input.trim() : undefined;
+    const typed = mode !== '看词说义' && typing ? input.trim() : undefined;
     if (cur) await db.vocab.put(applyVocabReview(cur, mode, correct, Date.now(), rating, { sense: target.sense, err: err?.kind, typed: correct ? undefined : typed, answer: correct ? undefined : answer }));
     onDone();
   };
@@ -78,6 +81,13 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
   );
   const slowHint = result && secs >= SLOW_SECONDS;
 
+  const writingBoard = (
+    <fieldset className="vocab-writing-board" hidden={typing} disabled={shown}
+      style={shown ? { pointerEvents: 'none' } : undefined}>
+      <ScratchBoard key={mode} height="clamp(220px, 44dvh, 460px)" onInk={setInked} />
+    </fieldset>
+  );
+
   return (
     <Card>
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
@@ -88,6 +98,10 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
               className={mode === m ? 'on' : ''}
               disabled={!usable(m) || result !== null || shown}
               onClick={() => {
+                if (m !== mode) {
+                  setTyping(false);
+                  setInked(false);
+                }
                 setMode(m);
                 setInput('');
               }}
@@ -126,10 +140,12 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
               说出它作 <b>{e.card.senses[target.sense]?.pos}</b> 的那个意思
             </p>
           ) : null}
+          {writingBoard}
           {!shown ? (
-            <button className="primary" onClick={() => setShown(true)}>
-              想好了，看释义
-            </button>
+            <div className="row wrap">
+              <button className="primary" disabled={!inked} onClick={() => setShown(true)}>写好了，看释义</button>
+              <button className="ghost" onClick={() => setShown(true)}>直接看释义</button>
+            </div>
           ) : (
             <>
               {zh}
@@ -159,13 +175,33 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
           ) : mode === '搭配挖空' ? (
             <>
               <blockquote className="dict-ctx vr-cloze">{cc?.text}</blockquote>
-              <p className="muted small">固定搭配：{cc?.zh}（填空里的介词 / 小词{cc && cc.answer.includes(' ') ? '，几个空按顺序用空格隔开' : ''}）</p>
+              <p className="muted small">固定搭配：{cc?.zh}（按顺序填写介词或小词）</p>
             </>
           ) : (
             <blockquote className="dict-ctx vr-cloze">{cz?.text}</blockquote>
           )}
           {mode === '原句挖空' && fresh && <p className="muted small">🔄 换了个新句子（课本里的），看看换个语境还认不认得。</p>}
           {mode === '原句挖空' && <p className="muted small">提示：{e.card.senses[ctx?.sense ?? target.sense]?.zh || e.card.senses[0]?.zh}（首字母已给出，写句子里该用的形式）</p>}
+          {writingBoard}
+          {result === null && !shown && (
+            <div className="row wrap">
+              {!typing && <button className="primary" disabled={!inked} onClick={() => setShown(true)}>写好了，核对答案</button>}
+              {!typing && <button className="ghost" onClick={() => setShown(true)}>想不起来，看答案</button>}
+              <button className="ghost" onClick={() => setTyping(!typing)}>{typing ? '改用手写' : '改用打字'}</button>
+            </div>
+          )}
+          {!typing && shown && (
+            <div className="okbox">
+              <p>参考答案 <b>{mode === '搭配挖空' ? cc?.phrase : answer}</b></p>
+              {mode === '原句挖空' && <p>{fresh?.sentence || ctx?.sentence}</p>}
+              <div className="row wrap">
+                <button className="primary" disabled={!inked} onClick={() => record(true)}>写对了</button>
+                <button disabled={!inked} onClick={() => record(true, '慢')}>对了，但不够熟练</button>
+                <button onClick={() => record(false)}>写错或没写出</button>
+              </div>
+            </div>
+          )}
+          {typing && (
           <form
             className="row wrap"
             onSubmit={(ev) => {
@@ -192,6 +228,7 @@ function Item({ e, onDone }: { e: VocabEntry; onDone: () => void }) {
               </button>
             )}
           </form>
+          )}
           {result !== null && (
             <div className={result ? 'okbox' : 'warnbox'}>
               {result ? '✓ 对了' : '✗ 不对'}：<b>{mode === '搭配挖空' ? cc!.phrase : answer}</b>

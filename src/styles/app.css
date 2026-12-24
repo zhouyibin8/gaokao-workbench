@@ -1122,3 +1122,5 @@ body.drafting { -webkit-user-select: none; user-select: none; -webkit-touch-call
 }
 .paper-picker-item > input { flex-shrink: 0; }
 .paper-picker-item > span { min-width: 0; overflow-wrap: anywhere; }
+
+.vocab-writing-board { margin: 12px 0; padding: 0; border: 0; min-inline-size: 0; }
