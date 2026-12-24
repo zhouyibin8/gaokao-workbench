@@ -68,6 +68,7 @@ it('protects masks and inline figures, removes only the selected original link',
     images: ['screenshota', 'figureb'],
   });
   await db.images.put({ id: 'screenshota', mistakeId: n.id, createdAt: 1, blob: new Blob(['test']) });
+  await db.kv.put({key:'imageSync',value:{done:['screenshota']}});
   const rows = await candidates();
   expect(rows).toHaveLength(1);
   await db.notes.update(n.id, { masks: { screenshota: [{} as never] } });

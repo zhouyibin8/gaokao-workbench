@@ -1,3 +1,4 @@
+import RemoteCleanup from '../ui/RemoteCleanup';
 import {localDay,sourceLabel} from '../lib/variantDisplay';
 import Worksheet from "../ui/Worksheet";
 /**
@@ -73,6 +74,14 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
   const papers=useLive(()=>db.kv.where('key').startsWith('paper:').reverse().limit(30).toArray(),[])||[]
   const [printing,setPrinting]=useState<false|VariantDraft[]|'daily'>(false);
   const words=useLive(async()=>dueVocab(await db.vocab.toArray(),Date.now(),Infinity).queue,[])||[];
+  const [auto,setAuto]=useState(()=>localStorage.getItem('parentAutoPull')==='1');
+  useEffect(()=>{
+    if(printing||!parent||!data?.hasToken||!data.st.pulledAt||!auto)return;
+    const refresh=()=>{if(document.visibilityState==='visible'&&navigator.onLine)void pull()};
+    const timer=setTimeout(refresh,300);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',refresh)};
+  },[parent,data?.hasToken,!!data?.st.pulledAt,auto,!!printing]);
   if (!data) return <p className="muted">加载中…</p>;
   const { ms, ns, drafts, st, hasToken } = data;
 
@@ -80,12 +89,12 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
   const printable=drafts.filter(d=>d.stem.trim()&&d.answer.trim()&&!ms.find(m=>m.id===d.mistakeId)?.variants.some(v=>v.pid===d.id&&v.doneAt));
   if (printing) return <DraftPrint daily={printing==='daily'} drafts={printing==='daily'?printable:printing} ms={ms} onBack={() => setPrinting(false)} />;
 
-  const pull = async () => {
+  async function pull() {
     setBusy('正在拉取…');
     setMsg('');
     try {
       const r = await pullMirror();
-      setMsg(`拉取好了：${r.mistakes} 道错题、${r.notes} 篇 Notes、${r.vocab} 条单词本记录（iPad 在 ${fmt(r.savedAt)} 同步的）`);
+      setMsg(`拉取好了，清除失效缓存 ${r.cleared} 张：${r.mistakes} 道错题、${r.notes} 篇 Notes、${r.vocab} 条单词本记录（iPad 在 ${fmt(r.savedAt)} 同步的）`);
     } catch (e) {
       setMsg('拉取失败：' + explainError(e));
     } finally {
@@ -103,6 +112,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
             数据：iPad {fmt(st.savedAt)} 同步 · 本机 {fmt(st.pulledAt)} 拉取
           </span>
           <button disabled={!!busy || !st.pulledAt} onClick={() => go('vocab')}>单词本 / 打印词表</button>
+          {!!st.pulledAt&&<label className="small"><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);localStorage.setItem('parentAutoPull',e.target.checked?'1':'0')}}/>打开或返回时自动拉取</label>}
           <button className="primary" disabled={!!busy} onClick={pull}>
             {busy || '拉取最新'}
           </button>
@@ -125,6 +135,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
         <Worksheet ms={ms} ns={ns} savedAt={st.savedAt}/>
       </Card>}
       {st.pulledAt && <ImageStatus img={img} />}
+      {st.pulledAt&&<RemoteCleanup/>}
       {!st.pulledAt && <p className="pwarn small">第一次用：先点右上角「拉取最新」，把妹妹 iPad 同步上来的错题、Notes 和单词本 拉到这台设备。</p>}
       <div className="seg wrap" role="tablist">
         {(['总览', '错题', '变式', 'ChatGPT'] as Tab[]).map((t) => (

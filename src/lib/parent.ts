@@ -109,12 +109,27 @@ export async function patchDraft(id: string, p: Partial<VariantDraft> | null) {
 
 // ---------------- 拉取（家长设备） ----------------
 /** 把 iPad 最新同步的文字数据装进本机（替换本机的错题、Notes 等；草稿、Key、token 不动） */
+let pulling=false;
 export async function pullMirror(f: typeof fetch = fetch) {
+  if(pulling)throw Error('正在拉取，请稍候');
+  pulling=true;
+  try{return await loadMirror(f)}finally{pulling=false}
+}
+async function loadMirror(f:typeof fetch) {
+  if(!isParentDevice()) throw Error('仅限家长设备拉取');
   const snap = await fetchSnapshot(f);
+  if(!isParentDevice()||snap.version!==1||!Number.isFinite(snap.savedAt))throw Error("设备或同步版本不符");
+  if(snap.savedAt<((await getParentState()).savedAt||0))throw Error('仓库快照较旧，请核对学生上传时间');
   const r = await restoreSnapshot(snap);
   resetRemoteImages();
+  const cleared=await db.transaction('rw',db.images,db.kv,async()=>{
+    const refs=JSON.stringify([{...snap,removedImages:undefined,kv:snap.kv.filter(r=>r.key!=='imageSync')},await getDrafts(),await db.kv.get('addDraft')]);
+    const stale=(await db.images.where('mistakeId').equals('_remote').primaryKeys()).filter(id=>!refs.includes(id));
+    await db.images.bulkDelete(stale);
+    return stale.length;
+  });
   await setParentState({ pulledAt: Date.now(), savedAt: snap.savedAt });
-  return { ...r, notes: snap.notes.length, savedAt: snap.savedAt };
+  return { ...r, cleared, notes: snap.notes.length, savedAt: snap.savedAt };
 }
 
 // ---------------- 发回 iPad ----------------

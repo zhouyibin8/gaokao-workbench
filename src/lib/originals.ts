@@ -28,7 +28,7 @@ async function scan() {
       await Promise.all(
         tables()
           .slice(3)
-          .map((t) => t.toArray()),
+          .map((t) => t===db.kv ? db.kv.filter(r=>r.key!=='imageSync').toArray() : t.toArray()),
       )
     ).flat(),
   ].map((r) => JSON.stringify(r));

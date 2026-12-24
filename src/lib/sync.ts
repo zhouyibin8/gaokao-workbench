@@ -34,6 +34,8 @@ export interface Snapshot {
   format: typeof FORMAT;
   version: 1;
   savedAt: number;
+  /** Student-confirmed absence only. Older snapshots never authorize cleanup. */
+  removedImages?: string[];
   mistakes: Mistake[];
   vocab: VocabEntry[];
   essayPrompts: EssayPrompt[];
@@ -59,6 +61,14 @@ export async function setDataSync(p: Partial<DataSync>) {
 const parentLocal=(key:string)=>/^(attention|paper|parentRequest):/.test(key);
 const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe', 'parentDrafts', 'parentState']);
 
+async function absentImages(done:string[],records:unknown[]) {
+  const present=new Set(await db.images.toCollection().primaryKeys());
+  const missing=done.filter(id=>!present.has(id));
+  if(!missing.length)return [];
+  const refs=JSON.stringify(records);
+  return missing.filter(id=>!refs.includes(id));
+}
+
 export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
   const [mistakes, vocab, essayPrompts, essays, exams, notes, reports, kv, inbox] = await Promise.all([
     db.mistakes.toArray(),
@@ -71,7 +81,10 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
     db.kv.toArray(),
     db.inbox.toArray(),
   ]);
+  const done=(kv.find(r=>r.key==='imageSync')?.value as {done?:string[]})?.done||[];
+  const removedImages=done.length&&!isParentDevice()?await absentImages(done,[mistakes,vocab,essayPrompts,essays,exams,notes,reports,inbox,kv.filter(r=>r.key!=='imageSync')]):[];
   return {
+    ...(removedImages.length?{removedImages}:{}),
     format: FORMAT,
     version: 1,
     savedAt: now,
