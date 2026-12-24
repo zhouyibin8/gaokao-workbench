@@ -77,7 +77,8 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
   const { ms, ns, drafts, st, hasToken } = data;
 
   if (!parent || !hasToken) return <Setup parent={parent} hasToken={hasToken} localCount={ms.length} />;
-  if (printing) return <DraftPrint drafts={printing!=="daily"?printing:drafts.filter(d=>!d.options?.length&&d.stem.trim()&&d.answer.trim()&&!ms.find(m=>m.id===d.mistakeId)?.variants.some(v=>v.pid===d.id&&v.doneAt))} ms={ms} onBack={() => setPrinting(false)} />;
+  const printable=drafts.filter(d=>d.stem.trim()&&d.answer.trim()&&!ms.find(m=>m.id===d.mistakeId)?.variants.some(v=>v.pid===d.id&&v.doneAt));
+  if (printing) return <DraftPrint daily={printing==='daily'} drafts={printing==='daily'?printable:printing} ms={ms} onBack={() => setPrinting(false)} />;
 
   const pull = async () => {
     setBusy('正在拉取…');
@@ -114,7 +115,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
         <button onClick={()=>setTab('错题')}>选择出题 · 待变式且无题 {ms.filter(m=>m.status==='待变式验证'&&!m.variants.length&&!drafts.some(d=>d.mistakeId===m.id)).length}</button>
         <button onClick={()=>setTab('变式')}>审核 / 下发 {waiting}</button>
         <button onClick={()=>setTab('ChatGPT')}>导入结果</button>
-        <button disabled={!words.length&&!drafts.some(d=>!d.options?.length&&d.stem.trim()&&d.answer.trim()&&!ms.find(m=>m.id===d.mistakeId)?.variants.some(v=>v.pid===d.id&&v.doneAt))} onClick={()=>setPrinting('daily')}>纸笔预览 · 未完成大题与词汇</button>
+        <button disabled={!words.length&&!printable.length} onClick={()=>setPrinting('daily')}>纸笔预览 · 自选变式与词汇</button>
         {!!papers.length&&<details><summary>纸笔记录 · 仅家长核对，不计复习</summary>{papers.map(({key,value})=>{
           const p=value as {title:string;at:number;variants:string[][];words:[string,number][];checked?:boolean}
           return <p key={key}>{fmt(p.at)} · {p.title} · {p.variants.length} 题 / {p.words.length} 词
@@ -788,33 +789,57 @@ function DraftEditor({ d, m, onDone }: { d: VariantDraft; m?: Mistake; onDone: (
 }
 
 // ---------------- 打印 ----------------
-function DraftPrint({ drafts, ms, onBack }: { drafts: VariantDraft[]; ms: Mistake[]; onBack: () => void }) {
+function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: VariantDraft[]; ms: Mistake[]; onBack: () => void }) {
   const [title, setTitle] = useState(`变式练习 · ${new Date().toLocaleDateString('zh-CN')}`);
   const [space, setSpace] = useState(true);
   const [answers, setAnswers] = useState(false);
   const [reverse,setReverse]=useState(false);
   const [omit,setOmit]=useState<string[]>([]);
+  const [includeWords,setIncludeWords]=useState(daily);
+  const [selected,setSelected]=useState(()=>new Set(drafts.filter(d=>!daily||!d.options?.length).map(d=>d.id)));
   const words=(useLive(async()=>dueVocab(await db.vocab.toArray(),Date.now(),Infinity).queue,[])||[]);
-  const kept=words.filter(w=>!omit.includes(w.lemma));
-  const paper=drafts.filter(d=>!omit.includes('id:'+d.id));
+  const kept=includeWords?words.filter(w=>!omit.includes(w.lemma)):[];
+  const paper=drafts.filter(d=>selected.has(d.id));
+  const empty=!paper.length&&!kept.length;
   const [origin, setOrigin] = useState(true);
   const byId = new Map(ms.map((m) => [m.id, m]));
   return (
     <div className="page print-paper">
       <div className="no-print">
         <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-          <h1>打印变式题 <span className="muted small">{drafts.length} 道</span></h1>
+          <h1>打印变式题 <span className="muted small">已选 {paper.length} 道 · {kept.length} 个词</span></h1>
           <div className="row">
             <button onClick={onBack}>回家长后台</button>
-            <button className="primary" onClick={() => window.print()}>
+            <button className="primary" disabled={empty} onClick={() => window.print()}>
               打印 / 存 PDF
             </button>
           </div>
         </div>
         <div className="row wrap small">
-          <details><summary>选题和词汇</summary>{[...drafts.map(d=>'id:'+d.id),...words.map(w=>w.lemma)].map((x,i)=><label key={x}><input type="checkbox" checked={!omit.includes(x)} onChange={()=>setOmit(omit.includes(x)?omit.filter(y=>y!==x):[...omit,x])}/>{drafts[i]?.stem.slice(0,20)||x}</label>)}</details>
+          {!!drafts.length&&<div style={{width:'100%'}}>
+            <div className="row wrap">
+              <b>勾选要打印的变式</b>
+              <button onClick={()=>setSelected(new Set(drafts.map(d=>d.id)))}>全选变式</button>
+              <button onClick={()=>setSelected(new Set(drafts.filter(d=>!d.options?.length).map(d=>d.id)))}>只选大题</button>
+              <button onClick={()=>setSelected(new Set())}>清空变式</button>
+            </div>
+            <div style={{maxHeight:'32vh',overflowY:'auto'}}>
+              {drafts.map(d=><label key={d.id} style={{display:'flex',gap:8,padding:'8px 0',alignItems:'baseline'}}>
+                <input type="checkbox" checked={selected.has(d.id)} onChange={()=>{
+                  const next=new Set(selected);
+                  if(next.has(d.id)) next.delete(d.id);
+                  else next.add(d.id);
+                  setSelected(next);
+                }}/>
+                <span>{byId.get(d.mistakeId)?.subject} · {d.options?.length?'选择题':'大题'} · <FigMd inline text={d.stem.slice(0,100)}/>{d.stem.length>100?'…':''}</span>
+              </label>)}
+            </div>
+          </div>}
+          {!!words.length&&<label><input type="checkbox" checked={includeWords} onChange={e=>setIncludeWords(e.target.checked)}/>附上到期词汇</label>}
+          {includeWords&&!!words.length&&<details><summary>选择词汇</summary>{words.map(({lemma:x})=><label key={x}><input type="checkbox" checked={!omit.includes(x)} onChange={()=>setOmit(omit.includes(x)?omit.filter(y=>y!==x):[...omit,x])}/>{x}</label>)}</details>}
+          {empty&&<span>请先选择变式或词汇</span>}
           <label><input type="checkbox" checked={reverse} onChange={()=>setReverse(!reverse)}/>中译英</label>
-          <button onClick={()=>db.kv.put({key:'paper:'+new Date().toLocaleDateString('sv-SE')+':'+JSON.stringify([paper.map(d=>d.id),kept.map(w=>[w.lemma,dueSense(w).sense]),reverse]),value:{title,at:Date.now(),variants:paper.map(d=>[d.id,d.mistakeId]),words:kept.map(w=>[w.lemma,dueSense(w).sense])}}).then(()=>alert('已记录打印，不计作答'))}>确认已打印</button>
+          <button disabled={empty} onClick={()=>db.kv.put({key:'paper:'+new Date().toLocaleDateString('sv-SE')+':'+JSON.stringify([paper.map(d=>d.id),kept.map(w=>[w.lemma,dueSense(w).sense]),reverse]),value:{title,at:Date.now(),variants:paper.map(d=>[d.id,d.mistakeId]),words:kept.map(w=>[w.lemma,dueSense(w).sense])}}).then(()=>alert('已记录打印，不计作答'))}>确认已打印</button>
           <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="卷子标题" style={{ flex: 1, minWidth: 240 }} />
           <label className="check">
             <input type="checkbox" checked={space} onChange={(e) => setSpace(e.target.checked)} /> 每题后留作答空白
