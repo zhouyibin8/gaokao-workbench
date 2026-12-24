@@ -202,10 +202,10 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   const mk = useLive(() => (note?.mistakeId ? db.mistakes.get(note.mistakeId).then((x) => x ?? null) : null), [note?.mistakeId]);
   const imgs = useNoteImgs(note, {
     removeOriginal: view==='read' && !isParentDevice() ? async imageId=>{
-      if(!note || flush.current || text!==note.markdown){alert('笔记正在更新，请保存后重新打开');return false}
+      if(!note || flush.current || (text??note.markdown)!==note.markdown){alert('笔记正在更新，请保存后重新打开');return false}
       try{
         if(!await removeOriginal(note.id,imageId,note.markdown))return false;
-        setText((await db.notes.get(note.id))?.markdown??null);setUndo(null);return true;
+        setText(null);setUndo(null);return true;
       }catch(e){alert(String(e));return false}
     }:undefined,
     hide: hide && view === 'read', editMasks: maskMode && view === 'read' ? setMaskId : undefined });
@@ -215,9 +215,8 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   const saveT = useRef<ReturnType<typeof setTimeout>>();
   const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (note && text === null) setText(note.markdown);
     if (note && view === null) setView(defaultView(note));
-  }, [note, text, view]);
+  }, [note, view]);
   const flush = useRef<(() => Promise<void>) | null>(null);
   // 离开编辑页：先把还没存的改动存掉，再清理不再引用的图片
   useEffect(
@@ -271,13 +270,14 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
       flush.current = null;
 
       await db.notes.update(note.id, { markdown: v, images: noteImageIds(v), status: note.aiMarkdown && v === note.aiMarkdown ? 'AI 草稿' : '已修改', updatedAt: Date.now() });
+      setText(current => current === v ? null : current);
     };
     flush.current = save;
     saveT.current = setTimeout(save, 500);
   };
   return (
     <div className="page note-page">
-      {note.mergedFrom&&note.updatedAt===note.createdAt&&!note.review&&<button className="no-print" disabled={text!==note.markdown||!!flush.current} onClick={async()=>{
+      {note.mergedFrom&&note.updatedAt===note.createdAt&&!note.review&&<button className="no-print" disabled={(text??note.markdown)!==note.markdown||!!flush.current} onClick={async()=>{
         if(!confirm('撤回这次合并？只移除未改动的新篇和它的图片副本。'))return
         try{await undoMerge(note.id);go('notes')}catch(e){alert(String(e))}
       }}>撤回正文合并</button>}
