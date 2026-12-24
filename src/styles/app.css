@@ -1109,3 +1109,16 @@ body.drafting { -webkit-user-select: none; user-select: none; -webkit-touch-call
 .home-actions { margin-top: 16px; }
 .bx-key, .chip.bx-key.on { border-color: #8852bd; color: #8852bd; background: rgba(136,82,189,.09); }
 .bx-key span { background: #8852bd; color:white; }
+
+.paper-picker { width: 100%; }
+.paper-picker-group { margin-block: 12px; }
+.paper-picker-group h2 { font-size: 1rem; margin: 0 0 4px; }
+.paper-picker-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.paper-picker-item > input { flex-shrink: 0; }
+.paper-picker-item > span { min-width: 0; overflow-wrap: anywhere; }

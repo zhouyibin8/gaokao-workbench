@@ -86,7 +86,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
   const { ms, ns, drafts, st, hasToken } = data;
 
   if (!parent || !hasToken) return <Setup parent={parent} hasToken={hasToken} localCount={ms.length} />;
-  const printable=drafts.filter(d=>d.stem.trim()&&d.answer.trim()&&!ms.find(m=>m.id===d.mistakeId)?.variants.some(v=>v.pid===d.id&&v.doneAt));
+  const printable=drafts.filter(d=>d.stem.trim()&&d.answer.trim());
   if (printing) return <DraftPrint daily={printing==='daily'} drafts={printing==='daily'?printable:printing} ms={ms} onBack={() => setPrinting(false)} />;
 
   async function pull() {
@@ -807,7 +807,13 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
   const [reverse,setReverse]=useState(false);
   const [omit,setOmit]=useState<string[]>([]);
   const [includeWords,setIncludeWords]=useState(daily);
-  const [selected,setSelected]=useState(()=>new Set(drafts.filter(d=>!daily||!d.options?.length).map(d=>d.id)));
+  const today = localDay(Date.now());
+  const dateOf = (draft: VariantDraft) => localDay(draft.sentAt ?? draft.createdAt);
+  const [history, setHistory] = useState(false);
+  const [selected, setSelected] = useState(() => new Set(drafts.filter(draft =>
+    !daily || (dateOf(draft) === today && !draft.options?.length &&
+      !ms.find(m => m.id === draft.mistakeId)?.variants.some(v => v.pid === draft.id && v.doneAt))
+  ).map(draft => draft.id)));
   const words=(useLive(async()=>dueVocab(await db.vocab.toArray(),Date.now(),Infinity).queue,[])||[]);
   const kept=includeWords?words.filter(w=>!omit.includes(w.lemma)):[];
   const [pageBreaks, setPageBreaks] = useState<Set<string>>(() => new Set());
@@ -830,6 +836,25 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
   const empty=!paper.length&&!kept.length;
   const [origin, setOrigin] = useState(true);
   const byId = new Map(ms.map((m) => [m.id, m]));
+  const visibleDrafts = drafts.filter(draft => (dateOf(draft) !== today) === history)
+    .sort((a, b) => (b.sentAt ?? b.createdAt) - (a.sentAt ?? a.createdAt));
+  const bySubject = new Map<string, VariantDraft[]>();
+  for (const draft of visibleDrafts) {
+    const subject = byId.get(draft.mistakeId)?.subject || '未分类';
+    const group = bySubject.get(subject);
+    if (group) group.push(draft);
+    else bySubject.set(subject, [draft]);
+  }
+  function selectVisible(largeOnly: boolean) {
+    setSelected(previous => {
+      const next = new Set(previous);
+      for (const draft of visibleDrafts) {
+        if (!largeOnly || !draft.options?.length) next.add(draft.id);
+        else next.delete(draft.id);
+      }
+      return next;
+    });
+  }
   return (
     <div className="page print-paper">
       <div className="no-print">
@@ -843,25 +868,39 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
           </div>
         </div>
         <div className="row wrap small">
-          {!!drafts.length&&<div style={{width:'100%'}}>
+          <div className="paper-picker">
             <div className="row wrap">
-              <b>勾选要打印的变式</b>
-              <button onClick={()=>setSelected(new Set(drafts.map(d=>d.id)))}>全选变式</button>
-              <button onClick={()=>setSelected(new Set(drafts.filter(d=>!d.options?.length).map(d=>d.id)))}>只选大题</button>
-              <button onClick={()=>setSelected(new Set())}>清空变式</button>
+              <div className="seg" aria-label="选题日期">
+                <button className={!history ? 'on' : ''} aria-pressed={!history} onClick={() => setHistory(false)}>今天</button>
+                <button className={history ? 'on' : ''} aria-pressed={history} onClick={() => setHistory(true)}>历史</button>
+              </div>
+              <button disabled={!visibleDrafts.length} onClick={() => selectVisible(false)}>全选当前</button>
+              <button disabled={!visibleDrafts.length} onClick={() => selectVisible(true)}>只选大题</button>
+              <button disabled={!selected.size} onClick={() => setSelected(new Set())}>清空变式</button>
             </div>
-            <div style={{maxHeight:'32vh',overflowY:'auto'}}>
-              {drafts.map(d=><label key={d.id} style={{display:'flex',gap:8,padding:'8px 0',alignItems:'baseline'}}>
-                <input type="checkbox" checked={selected.has(d.id)} onChange={()=>{
-                  const next=new Set(selected);
-                  if(next.has(d.id)) next.delete(d.id);
-                  else next.add(d.id);
-                  setSelected(next);
-                }}/>
-                <span>{byId.get(d.mistakeId)?.subject} · {d.options?.length?'选择题':'大题'} · <FigMd inline text={d.stem.slice(0,100)}/>{d.stem.length>100?'…':''}</span>
-              </label>)}
-            </div>
-          </div>}
+            {!visibleDrafts.length && <p className="muted">{history ? '没有历史变式' : '今天没有变式，可以从历史选题'}</p>}
+            {Array.from(bySubject, ([subject, group]) => (
+              <section key={subject} className="paper-picker-group">
+                <h2>{subject} <span className="muted small">{group.filter(draft => selected.has(draft.id)).length}/{group.length}</span></h2>
+                {group.map(draft => (
+                  <label key={draft.id} className="paper-picker-item">
+                    <input type="checkbox" checked={selected.has(draft.id)} onChange={event => {
+                      const checked = event.target.checked;
+                      setSelected(previous => {
+                        const next = new Set(previous);
+                        if (checked) next.add(draft.id);
+                        else next.delete(draft.id);
+                        return next;
+                      });
+                    }} />
+                    <span><span className="muted">{history ? dateOf(draft) + ' · ' : ''}{draft.options?.length ? '选择题' : '大题'} · </span>
+                      <FigMd inline text={draft.stem.slice(0, 100)} />{draft.stem.length > 100 ? '…' : ''}
+                    </span>
+                  </label>
+                ))}
+              </section>
+            ))}
+          </div>
           {!!words.length&&<label><input type="checkbox" checked={includeWords} onChange={e=>setIncludeWords(e.target.checked)}/>附上到期词汇</label>}
           {includeWords&&!!words.length&&<details><summary>选择词汇</summary>{words.map(({lemma:x})=><label key={x}><input type="checkbox" checked={!omit.includes(x)} onChange={()=>setOmit(omit.includes(x)?omit.filter(y=>y!==x):[...omit,x])}/>{x}</label>)}</details>}
           {empty&&<span>请先选择变式或词汇</span>}
