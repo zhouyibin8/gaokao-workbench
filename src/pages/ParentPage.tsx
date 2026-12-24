@@ -236,7 +236,7 @@ function Overview({ ms, ns, drafts, onPick }: { ms: Mistake[]; ns: Note[]; draft
   const week = dayStart(now, -6);
   const noteIds = new Set(ns.filter((n) => n.mistakeId && n.markdown.trim()).map((n) => n.mistakeId!));
   const rows = SUBS.map((s) => {
-    const xs = ms.filter((m) => m.subject === s && !m.microOf);
+    const xs = ms.filter((m) => m.subject === s);
     return {
       s,
       n: xs.length,
@@ -320,7 +320,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
   const [limits,setLimits]=useState('每日总量优先于每题建议，不必凑数。数学最多5（4简洁选择+1建模大题），物理最多3选择+1情境建模大题，可只选一科出大题。化学、生物各2–3选择，不出大题。其余简洁，考逻辑、原理、条件和概念辨析。');
   const [perItem,setPerItem]=useState<Record<string,string>>({});
   const [stars,setStars]=useState(-1);
-  const [showHidden,setHidden]=useState(false);
+  const [onlyFollowing, setOnlyFollowing] = useState(false);
   type Mark={stars:number;hidden:boolean};
   const marks=useLive(async()=>Object.fromEntries((await db.kv.where('key').startsWith('attention:').toArray()).map(r=>[r.key.slice(10),r.value as Mark])),[])||{};
   const mark=(id:string,p:Partial<Mark>)=>db.kv.put({key:'attention:'+id,value:{...marks[id],...p}});
@@ -331,12 +331,12 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
   const list = useMemo(() => {
     const k = q.trim().toLowerCase();
     return ms
-      .filter((m) => !m.microOf && (!sub || m.subject === sub) && (!status || m.status === status))
-      .filter(m=>(showHidden||!marks[m.id]?.hidden)&&(stars<0||(marks[m.id]?.stars||0)===stars))
+      .filter((m) => (!sub || m.subject === sub) && (!status || m.status === status))
+      .filter(m=>(!onlyFollowing || !marks[m.id]?.hidden)&&(stars<0||(marks[m.id]?.stars||0)===stars))
       .filter((m) => !noV || (!m.variants.length && !drafts.some((d) => d.mistakeId === m.id)))
       .filter((m) => !k || [m.stem.markdown, m.core?.text, noteOf.get(mistakeNoteId(m.id))?.markdown, placeOf(m.subject, m.nodeIds[0]).title,placeOf(m.subject,m.nodeIds[0]).detail].join(' ').toLowerCase().includes(k))
-      .sort((a,b)=>(marks[b.id]?.stars||0)-(marks[a.id]?.stars||0)||Number(b.status==='待变式验证')-Number(a.status==='待变式验证')||b.createdAt-a.createdAt);
-  }, [stars,marks,showHidden,ms, sub, status, q, noV, drafts, noteOf]);
+      .sort((a, b) => (b.source.date || '').localeCompare(a.source.date || '') || b.createdAt - a.createdAt);
+  }, [stars,marks,onlyFollowing,ms, sub, status, q, noV, drafts, noteOf]);
   const [chapters,setChapters]=useState(false);
   const sections=new Map<string,Mistake[]>();
   for(const m of list){
@@ -409,7 +409,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
       </div>
       <input type="search" aria-label="搜错题" placeholder="搜题目、一句话、笔记、专题" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%' }} />
       <div className="row wrap small" style={{ margin: '8px 0' }}>
-        <span>{list.length} 道</span>
+        <span>{list.length} 道 · 日期从新到旧</span>
         <button className="ghost" onClick={() => setSel(new Set([...sel, ...list.map((m) => m.id)]))}>
           全选这些
         </button>
@@ -420,7 +420,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
         )}
       </div>
       <label>关注优先 <select value={stars} onChange={e=>setStars(+e.target.value)}>{['全部','未标','★ 基本 OK','★★ 观察','★★★ 跟进'].map((x,i)=><option key={x} value={i-1}>{x}</option>)}</select></label>
-      <label><input type="checkbox" checked={showHidden} onChange={e=>setHidden(e.target.checked)}/>含已放心</label>
+      <label><input type="checkbox" checked={onlyFollowing} onChange={e=>setOnlyFollowing(e.target.checked)}/>只看仍关注的错题</label>
       <details><summary>ChatGPT 每日上限和题型（可改）</summary><textarea rows={4} style={{width:'100%'}} value={limits} onChange={e=>setLimits(e.target.value)}/></details>
       <button onClick={()=>setChapters(!chapters)}>{chapters?'返回列表':'按章节分组'}</button>
       {[...sections].map(([name,items])=><section key={name}>
@@ -437,7 +437,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
                 {sel.has(m.id)&&<input aria-label="逐题要求" placeholder="本题要求（可选）" value={perItem[m.id]||''} onChange={e=>setPerItem({...perItem,[m.id]:e.target.value})}/>}
                 <div>{[1,2,3].map(n=><button key={n} aria-label={n+'星'} onClick={()=>mark(m.id,{stars:marks[m.id]?.stars===n?0:n})}>{n<=(marks[m.id]?.stars||0)?'★':'☆'}</button>)}
                 <button onClick={()=>mark(m.id,{hidden:!marks[m.id]?.hidden})}>{marks[m.id]?.hidden?'恢复关注':'已放心'}</button>
-                {m.studyGroup} {dn?'有草稿或已发':m.status==='待变式验证'&&!m.variants.length?'待出题':''}</div>
+                {m.microOf && <Badge>微卡片</Badge>} {m.studyGroup} {dn?'有草稿或已发':m.status==='待变式验证'&&!m.variants.length?'待出题':''}</div>
                 <button className="ghost prow"  onClick={() => setOpen(open === m.id ? null : m.id)}>
                   <span className="kb-where">
                     {m.subject} · {[p.title, p.detail].filter(Boolean).join(' › ') || '没挂知识点'}
