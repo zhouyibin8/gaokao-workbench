@@ -1,3 +1,4 @@
+import {answerOrigin} from '../lib/entryAnswers';
 /**
  * 家长后台：Berry 在自己的手机 / 电脑上看妹妹的全部错题和 Notes，出变式题、打印、发回 iPad。
  *
@@ -231,7 +232,7 @@ export function mistakeBlock(m: Mistake, note: Note | undefined, o: BlockOpts): 
   ];
   const ol = optionLines(m.stem.options);
   if (ol) out.push('', ol);
-  out.push('', `**标准答案**：${answerText(m)}`);
+  out.push('', `**标准答案**（${answerOrigin(m.answerKey)}）：${answerText(m)}`);
   if (m.myChoice?.length || m.myAnswerText) out.push(`**她当时的答案**：${[m.myChoice?.join(''), m.myAnswerText].filter(Boolean).join(' ')}`);
   if (m.reflection?.causeCodes.length) out.push(`**错因**：${m.reflection.causeCodes.map(causeName).join('、')}`);
   if (m.reflection?.nextTime) out.push(`**她的总结**：${m.reflection.nextTime}`);

@@ -62,12 +62,11 @@ export async function queueRequest(p: RequestPack) {
   const prev = await getRepoJSON<RequestPack>(path);
   if (prev && JSON.stringify(prev) !== JSON.stringify(p)) throw Error('同编号内容不符，停止上传');
   if (!prev) await putRepoFile(path, JSON.stringify(p), '家长出题请求 ' + p.requestId, fetch, repo);
-  await db.transaction('rw',db.kv,async()=>{
-    const key='parentRequest:'+p.requestId;
-    const old=(await db.kv.get(key))?.value as {state?:string}|undefined;
-    if(old?.state==='已导入')return;
-    await db.kv.put({key,
-    value: { repo, ids: p.questions.map((q) => q.mistakeId), ask: p.ask, state: '等待结果' }});
+  await db.transaction('rw', db.kv, async () => {
+    const key = 'parentRequest:' + p.requestId;
+    const old = (await db.kv.get(key))?.value as { state?: string } | undefined;
+    if (old?.state === '已导入') return;
+    await db.kv.put({ key, value: { repo, ids: p.questions.map((q) => q.mistakeId), ask: p.ask, state: '等待结果' } });
   });
 }
 export async function receive(id: string, json?: unknown) {
@@ -94,6 +93,18 @@ export async function receive(id: string, json?: unknown) {
     })
   )
     throw Error('请核对每道题的原题编号、题面、选项、答案、解析和迁移说明');
+  if (
+    j.items.some((item) => {
+      const text = JSON.stringify(item);
+      return (
+        text.includes(id) ||
+        text.includes(transfer) ||
+        text.includes('每日总量优先于每题建议') ||
+        (row.ask?.length > 40 && text.includes(JSON.stringify(row.ask).slice(1, -1)))
+      );
+    })
+  )
+    throw Error('题目中包含请求编号或内部指令，请移除后再导入');
   const active = (await db.mistakes.bulkGet(row.ids)).filter((m) => m && !m.deletedAt);
   const r = parseVariants(JSON.stringify(j), new Set(active.map((m) => m!.id)), 'ChatGPT');
   if (r.bad.length || !r.ok.length || r.ok.length !== j.items.length || r.ok.some((x) => !x.solution.trim() || !x.changed?.trim()))

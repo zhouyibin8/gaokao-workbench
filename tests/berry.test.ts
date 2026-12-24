@@ -98,6 +98,7 @@ it('ties ChatGPT returns to the selected questions, deduplicates and never sends
   await expect(receive(requestId, { ...result, items: [{ ...item, mistakeId: 'q2' }] })).rejects.toThrow();
   await expect(receive(requestId, { ...result, items: [{ ...item, options: 'not an array' }] })).rejects.toThrow();
   expect(await getDrafts()).toHaveLength(0);
+  await expect(receive(requestId, { ...result, items: [{ ...item, stem: '处理出题请求 ' + requestId }] })).rejects.toThrow('内部指令');
   expect(await receive(requestId, result)).toBe(1);
   expect(await receive(requestId, result)).toBe(0);
   expect(await getDrafts()).toMatchObject([{ requestId, pick: false, checked: false }]);
@@ -158,21 +159,60 @@ it('queues once in private repo and imports reviewed candidates without publishi
   expect(await receive(p.requestId)).toBe(1);
   expect(await receive(p.requestId)).toBe(0);
   await queueRequest(p);
-  expect((await db.kv.get('parentRequest:'+p.requestId))?.value).toMatchObject({state:'已导入'});
+  expect((await db.kv.get('parentRequest:' + p.requestId))?.value).toMatchObject({ state: '已导入' });
   expect(gh.files.has('parent/outbox.json')).toBe(false);
 });
 
-import {localDay,sourceLabel} from '../src/lib/variantDisplay';
-import {draftToVariant} from '../src/lib/parent';
-it('uses local calendar boundaries across year end',()=>{
-  const midnight=new Date(2027,0,1).getTime();
-  expect(localDay(midnight-1)).toBe('2026-12-31');
+import { localDay, sourceLabel } from '../src/lib/variantDisplay';
+import { draftToVariant } from '../src/lib/parent';
+it('uses local calendar boundaries across year end', () => {
+  const midnight = new Date(2027, 0, 1).getTime();
+  expect(localDay(midnight - 1)).toBe('2026-12-31');
   expect(localDay(midnight)).toBe('2027-01-01');
 });
-it('keeps request metadata private and historical source unchanged',()=>{
-  const v=draftToVariant({id:'d',mistakeId:'q1',source:'Claude',checked:true,stem:'原题',answer:'A',solution:'过程',createdAt:2,requestId:'secret',ask:'内部要求'});
+it('keeps request metadata private and historical source unchanged', () => {
+  const v = draftToVariant({
+    id: 'd',
+    mistakeId: 'q1',
+    source: 'Claude',
+    checked: true,
+    stem: '原题',
+    answer: 'A',
+    solution: '过程',
+    createdAt: 2,
+    requestId: 'secret',
+    ask: '内部要求',
+  });
   expect(sourceLabel(v.source!)).toBe('历史外部出题');
   expect(v.source).toBe('Claude');
   expect(JSON.stringify(v)).not.toMatch(/secret|内部要求/);
-  expect(assignment([sample()],[],1,'').prompt).toContain('简体中文');
+  expect(assignment([sample()], [], 1, '').prompt).toContain('简体中文');
+});
+
+import { answerOrigin, readKey, overlaps } from '../src/lib/entryAnswers';
+it('identifies overlapping regions and accepts missing or separate responses', () => {
+  expect(overlaps([0, 0, 1000, 1000], [0, 700, 400, 800])).toBe(true);
+  expect(overlaps([0, 0, 900, 600], [0, 600, 900, 800])).toBe(false);
+  expect(overlaps(undefined, [0, 0, 900, 600])).toBe(false);
+  expect(answerOrigin(sample().answerKey)).toBe('暂缺');
+});
+it('preserves a historical answer and marks new photo evidence unverified', () => {
+  const old = { status: '已录入' as const, choice: ['A'], markdown: '旧过程' };
+  expect(answerOrigin(old)).toContain('未知');
+  const k = readKey(old, { answer: 'B', markdown: '新过程' }, 4);
+  expect(k.choice).toEqual(['A']);
+  expect(k.markdown).toContain('旧过程');
+  expect(k.markdown).toContain('新过程');
+  expect(k.confirmed).toBe(false);
+  expect(answerOrigin({ ...k, origin: 'AI 推算' })).toContain('未核对');
+});
+it('carries both original choice and complete work with confirmed key to tutoring and parent material', () => {
+  const m = {
+    ...sample(),
+    myAnswerText: '我的推导',
+    answerKey: { ...readKey(sample().answerKey, { answer: 'A', markdown: '标准推导' }, 4), confirmed: true },
+  };
+  for (const s of [tutorContext(m), assignment([m], [], 1, '').questions[0].material]) {
+    for (const value of ['C', '我的推导', '标准推导', '已核对', '照片转写']) expect(s).toContain(value);
+  }
 });

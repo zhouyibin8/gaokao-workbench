@@ -193,7 +193,7 @@ export interface Mistake {
   myAnswerText?: string;
   /** 选择题：我选的选项字母 */
   myChoice?: string[];
-  answerKey: { choice?: string[]; markdown?: string; status: '已录入' | '稍后补' };
+  answerKey: { origin?: '照片转写'|'手动录入'|'AI 推算'; confirmed?:boolean; choice?: string[]; markdown?: string; status: '已录入' | '稍后补' };
   /** 课程目录节点 id（网课的课次/题型/模型） */
   nodeIds: string[];
   questionTypeId?: string;

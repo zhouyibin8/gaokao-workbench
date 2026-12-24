@@ -1,3 +1,4 @@
+import {answerOrigin} from '../lib/entryAnswers';
 import {sourceLabel} from '../lib/variantDisplay';
 import Tutor,{tutorContext} from "../ui/Tutor";
 /**
@@ -63,6 +64,7 @@ export function AnswerKey({ m }: { m: Mistake }) {
   if (m.answerKey.status === '稍后补') return <p className="muted">还没有录入标准答案（稍后补）。</p>;
   return (
     <div>
+      <small>{answerOrigin(m.answerKey)}</small>
       {m.answerKey.choice?.length ? <p>答案：<b>{m.answerKey.choice.join('')}</b></p> : null}
       {m.answerKey.markdown && <FigMd text={m.answerKey.markdown} figures={m.images.figures} />}
     </div>

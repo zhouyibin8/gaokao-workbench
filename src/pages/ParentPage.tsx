@@ -17,17 +17,14 @@ import { explainError } from '../lib/llm';
 import { alive, putImage, useImageURL, useLive } from '../lib/mistakes';
 import {
   addDrafts,
-
   getDrafts,
   getParentState,
   importFromRepo,
-
   parseVariants,
   patchDraft,
   pullMirror,
   PARENT_IMG,
   retractSent,
-
   saveDrafts,
   sendDrafts,
   type VariantDraft,
@@ -885,7 +882,7 @@ function ChatGPTTab({ ms, ns, st, onImported }: { ms: Mistake[]; ns: Note[]; st:
       setBusy('');
     }
   };
-  const history=requests.filter(r=>(r.value as any)?.state==='已导入');
+  const history=requests.filter(r=>(r.value as {state?:string})?.state==='已导入');
   const rows=(items:typeof requests)=>items.map(({key,value})=>{
     const id=key.slice(14);
     const row=value as {state:string;repo?:string;ids?:string[]};

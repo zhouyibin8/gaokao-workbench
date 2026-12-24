@@ -68,26 +68,26 @@ it('rolls back a partial copy on missing images, stale drafts and refuses undo a
   await expect(undoMerge(n.id)).rejects.toThrow('修改');
   expect((await db.notes.get(n.id))?.markdown).toBe('保留修改');
 });
-it('archives merged sources only for new merges and restores one without touching learning records',async()=>{
-  const n=await mergeNotes(kbEntries([a,b],[]),'汇总');
-  const ids=async(archive=false)=>{
-    const ns=await db.notes.toArray();
-    return listedNotes(kbEntries(ns,[q]),ns,archive).map(e=>e.note.id);
+it('archives merged sources only for new merges and restores one without touching learning records', async () => {
+  const n = await mergeNotes(kbEntries([a, b], []), '汇总');
+  const ids = async (archive = false) => {
+    const ns = await db.notes.toArray();
+    return listedNotes(kbEntries(ns, [q]), ns, archive).map((e) => e.note.id);
   };
   expect(await ids()).toEqual([n.id]);
-  expect(await ids(true)).toEqual(['a','b']);
+  expect(await ids(true)).toEqual(['a', 'b']);
   await restoreSource('a');
   expect(await ids(true)).toEqual(['b']);
   expect(await db.notes.get('a')).toEqual(a);
   expect(await db.mistakes.get(q.id)).toEqual(q);
-  await db.notes.update(n.id,{archivedSources:undefined});
+  await db.notes.update(n.id, { archivedSources: undefined });
   expect(await ids()).toHaveLength(3);
 });
-it('filters virtual and empty mistake notes but keeps excerpts and images',()=>{
-  const check=(ns:Note[])=>listedNotes(kbEntries(ns,[q]),ns,false).length;
-  const empty={...b,id:mistakeNoteId(q.id),mistakeId:q.id,markdown:'  '};
+it('filters virtual and empty mistake notes but keeps excerpts and images', () => {
+  const check = (ns: Note[]) => listedNotes(kbEntries(ns, [q]), ns, false).length;
+  const empty = { ...b, id: mistakeNoteId(q.id), mistakeId: q.id, markdown: '  ' };
   expect(check([])).toBe(0);
   expect(check([empty])).toBe(0);
-  expect(check([{...empty,images:['photo']}])).toBe(1);
-  expect(check([{...empty,markdown:'## 摘录\n独立性'}])).toBe(1);
+  expect(check([{ ...empty, images: ['photo'] }])).toBe(1);
+  expect(check([{ ...empty, markdown: '## 摘录\n独立性' }])).toBe(1);
 });

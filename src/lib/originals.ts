@@ -60,7 +60,7 @@ async function scan() {
 export function candidates() {
   return db.transaction('r', tables(), scan);
 }
-export async function release(chosen: Candidate[], freshId?: string, expectedMarkdown?:string) {
+export async function release(chosen: Candidate[], freshId?: string, expectedMarkdown?: string) {
   if (isParentDevice()) throw Error('请在学生设备管理图片');
   await db.transaction('rw', tables(), async () => {
     const backup = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
@@ -75,7 +75,7 @@ export async function release(chosen: Candidate[], freshId?: string, expectedMar
         await db.mistakes.update(owner, { images: { ...m.images, originals }, updatedAt: Date.now() });
       } else {
         const n = (await db.notes.get(owner))!;
-        if(expectedMarkdown!==undefined&&expectedMarkdown!==n.markdown)throw Error('笔记已变化，请重新打开');
+        if (expectedMarkdown !== undefined && expectedMarkdown !== n.markdown) throw Error('笔记已变化，请重新打开');
         await db.notes.update(owner, {
           markdown: n.markdown.replace(origLink(id), ''),
           images: n.images!.filter((x) => x !== id),
@@ -87,19 +87,19 @@ export async function release(chosen: Candidate[], freshId?: string, expectedMar
   });
 }
 
-export async function removeOriginal(owner:string,id:string,markdown:string) {
-  const item=(await candidates()).find(x=>x.kind==='note'&&x.owner===owner&&x.id===id);
-  if(!item) throw Error('无法安全删除。请检查这张图是否还用于插图、遮挡、识别文字或其他记录，或图片归属无法核实。');
-  if(Number((await db.kv.get(LAST_BACKUP_KEY))?.value||0)<item.at){
-    if(!confirm('这张图尚未备份。先下载完整本地备份？'))return false;
-    const {blob,name}=await exportBackup();
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);
-    a.download=name;
+export async function removeOriginal(owner: string, id: string, markdown: string) {
+  const item = (await candidates()).find((x) => x.kind === 'note' && x.owner === owner && x.id === id);
+  if (!item) throw Error('无法安全删除。请检查这张图是否还用于插图、遮挡、识别文字或其他记录，或图片归属无法核实。');
+  if (Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0) < item.at) {
+    if (!confirm('这张图尚未备份。先下载完整本地备份？')) return false;
+    const { blob, name } = await exportBackup();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
     a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
-  if(!confirm('请确认已保存备份。删除这一张原截图和本篇对应链接？保留正文及其他图片，不清除 GitHub 图片或历史。'))return false;
-  await release([item],undefined,markdown);
+  if (!confirm('请确认已保存备份。删除这一张原截图和本篇对应链接？保留正文及其他图片，不清除 GitHub 图片或历史。')) return false;
+  await release([item], undefined, markdown);
   return true;
 }

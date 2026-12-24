@@ -163,7 +163,7 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
     ) : (
       <div className="row wrap no-print">
         {links}
-        <span className="muted small">记下这题的关键步骤、老师讲的方法、易错点；可以高亮、插图片、贴截图。它就是 Notes 知识库里这道题的那一篇，标题是上面的核心一句话。</span>
+        <span className="muted small">记下这题的关键步骤、老师讲的方法、易错点；可以高亮、插图片、贴截图。写好后可在 Notes 查看，标题可单独修改。</span>
         <button onClick={() => setDraft('')}>＋ 写笔记</button>
       </div>
     );

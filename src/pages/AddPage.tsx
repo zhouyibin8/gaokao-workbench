@@ -1,3 +1,4 @@
+import {answerOrigin,readKey,overlaps} from '../lib/entryAnswers';
 import {candidates,release} from "../lib/originals";
 /**
  * 录题（SPEC 4.1）。流程（第二轮按妹妹的使用习惯改过）：
@@ -14,7 +15,7 @@ import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
 import { compressImage } from '../lib/image';
 import { cropBlob, drawLabeledBoxes, padBox, relativeBox, stackBlobs, type Box } from '../lib/imageproc';
-import { autoTag, transcribeHandwriting, transcribeStem } from '../lib/ai';
+import { autoTag, transcribeAnswer, transcribeHandwriting, transcribeStem } from '../lib/ai';
 import { attachDraft, afterSaved, detachDraft, startEntryDiagnosis, useEntryDiagnosis } from '../lib/entryJobs';
 import { getImageBlob, newMistake, pruneImages, putImage, saveMistake, useImageURL } from '../lib/mistakes';
 import { typeLabel } from '../lib/qtypes';
@@ -106,6 +107,8 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   const [jobs, setJobs] = useState<Partial<Record<Job, string>>>({});
   const [errs, setErrs] = useState<Partial<Record<Job, string>>>({});
   const [editStem, setEditStem] = useState(false);
+  const [reading,setReading]=useState(0);
+  const onReading=(busy:boolean)=>setReading(n=>n+(busy?1:-1));
   const [saving, setSaving] = useState(false);
   const recognized=useRef<string>('');
   const [keepOriginal,setKeep]=useState(false);
@@ -269,6 +272,8 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   // ---------- 生成题目 ----------
   const generate = () => {
     if (m.stem.markdown.trim() && !confirm('重新生成会覆盖现在的题干和图形，继续？')) return;
+    if(d.boxes.some(b=>b.key&&(overlaps(b.key,b.question||FULL)||overlaps(b.key,b.answer)||b.figures.some(f=>overlaps(b.key,f)))) )
+      return alert('请分别框出题目、我的解答和标准答案，标准答案不能与其他区域重叠');
     localStorage.setItem(DIAG_KEY, withDiag ? '1' : '0');
     return run('generate', '裁剪中…', async (setLabel) => {
       const cur = live.current!;
@@ -276,35 +281,45 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
       const stems: Blob[] = [];
       const labeled: Blob[] = [];
       const mines: Blob[] = [];
+      recognized.current='';
+      const keys:Blob[]=[];
+      const keepMine=!!(cur.m.myAnswerText?.trim()||cur.m.images.mine);
+      const keepKey=!!(cur.m.images.key||cur.m.answerKey.status==='已录入');
       const figures: string[] = [];
       for (let i = 0; i < cur.m.images.photos.length; i++) {
         const src = await getImageBlob(cur.m.images.photos[i]);
-        if (!src) continue;
+        if (!src) throw Error('缺少录题照片，请检查后再试');
         const bx = cur.boxes[i] || freshBoxes();
-        const q = padBox(bx.question || FULL, 8);
+        const q = bx.key ? bx.question! : padBox(bx.question || FULL, 8);
         const stemCrop = await cropBlob(src, q);
         stems.push(stemCrop);
         labeled.push(await drawLabeledBoxes(stemCrop, bx.figures.map((f) => relativeBox(f, q)), figures.length + 1));
         for (const f of bx.figures) figures.push(await putImage(id, await cropBlob(src, padBox(f, 6), { figure: true, minEdge: 600 })));
-        if (bx.answer) mines.push(await cropBlob(src, padBox(bx.answer, 8)));
+        if (bx.answer&&!keepMine) mines.push(await cropBlob(src,bx.answer));
+        if (bx.key&&!keepKey) keys.push(await cropBlob(src,bx.key));
       }
       if (!stems.length) throw new Error('没有照片');
       const stemId = await putImage(id, await stackBlobs(stems));
       const mineBlob = mines.length ? await stackBlobs(mines) : undefined;
       const mineId = mineBlob ? await putImage(id, mineBlob) : undefined;
-      update((x) => ({ ...x, images: { ...x.images, stem: stemId, figures, mine: mineId || x.images.mine } }));
-
-      setLabel(mineBlob ? 'AI 生成题目、转写你的解答…' : 'AI 生成题目…');
+      const keyBlob=keys.length?await stackBlobs(keys):undefined;
+      const keyId=keyBlob?await putImage(id,keyBlob):undefined;
+      setLabel('按框转写题目与所选答案…');
       const [stem, mine] = await Promise.all([
         transcribeStem(labeled),
-        mineBlob ? transcribeHandwriting(mineBlob).catch(() => undefined) : Promise.resolve(undefined),
+        mineBlob ? transcribeHandwriting(mineBlob) : undefined,
       ]);
+      if(mineBlob&&!mine?.trim())throw Error('未识别出你的解答，请核对框选');
+      const keyResult=keyBlob?await transcribeAnswer(keyBlob,stem.stem):undefined;
       update((x) => ({
         ...x,
         stem: { markdown: stem.stem, options: stem.options.length ? stem.options : undefined },
-        myAnswerText: mine ?? x.myAnswerText,
+        images:{...x.images,stem:stemId,figures,mine:x.images.mine||mineId,key:x.images.key||keyId},
+        myAnswerText:x.myAnswerText?.trim()?x.myAnswerText:mine??x.myAnswerText,
+        answerKey:keyResult&&x.answerKey.status==='稍后补'?readKey(x.answerKey,keyResult,stem.options.length):x.answerKey,
       }));
-      recognized.current=JSON.stringify([stemId,(await latest()).m.images.photos]);
+      if(!cur.boxes.some(b=>(b.key&&keepKey)||(b.answer&&keepMine)))
+        recognized.current=JSON.stringify([stemId,cur.m.images.photos,mineId||cur.m.images.mine,keyId||cur.m.images.key,cur.boxes]);
       setEditStem(false);
       const now = (await latest()).m;
       if (withDiag) startEntryDiagnosis(now);
@@ -352,7 +367,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
 
   // ---------- 答案 ----------
   const setChoice = (choice: string[]) =>
-    update((x) => ({ ...x, answerKey: { ...x.answerKey, choice, status: choice.length || x.answerKey.markdown?.trim() ? '已录入' : '稍后补' } }));
+    update((x) => ({ ...x, answerKey: { ...x.answerKey, origin:x.answerKey.origin||'手动录入',confirmed:false, choice, status: choice.length || x.answerKey.markdown?.trim() ? '已录入' : '稍后补' } }));
   const toggleChoice = (l: string) => {
     const cur = new Set(m.answerKey.choice || []);
     cur.has(l) ? cur.delete(l) : cur.add(l);
@@ -365,25 +380,19 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
       return touch('mine')({ ...x, myChoice: [...cur].sort() });
     });
   const setKeyMd = (v: string) =>
-    update((x) => ({ ...x, answerKey: { ...x.answerKey, markdown: v, status: v.trim() || x.answerKey.choice?.length ? '已录入' : '稍后补' } }));
+    update((x) => ({ ...x, answerKey: { ...x.answerKey, origin:x.answerKey.origin||'手动录入',confirmed:false, markdown: v, status: v.trim() || x.answerKey.choice?.length ? '已录入' : '稍后补' } }));
   const letters = (ans: string) => {
     const t = ans.replace(/[\s,，、]/g, '').toUpperCase();
     return m.stem.options?.length && /^[A-H]{1,8}$/.test(t) ? [...t].sort() : null;
   };
   const onKeyResult = (r: KeyResult) => {
-    const l = letters(r.answer);
-    update((x) => {
-      const md = [l ? '' : r.answer ? `答案：${r.answer}` : '', r.markdown].filter(Boolean).join('\n\n');
-      const markdown = [x.answerKey.markdown?.trim(), md].filter(Boolean).join('\n\n');
-      return { ...x, answerKey: { status: l || markdown ? '已录入' : x.answerKey.status, choice: l || x.answerKey.choice, markdown: markdown || undefined } };
-    });
+    update(x=>({...x,answerKey:readKey(x.answerKey,r,x.stem.options?.length||0)}));
   };
   const useAiAnswer = () => {
     const a = m.diagnosis?.aiAnswer;
     if (!a) return;
     const l = letters(a);
-    if (l) setChoice(l);
-    else setKeyMd(`答案：${a}（AI 算的，未核对）`);
+    update(x=>({...x,answerKey:{origin:'AI 推算',confirmed:false,status:'已录入',choice:l||undefined,markdown:l?undefined:'答案：'+a+'（AI 算的，未核对）'}}));
   };
 
   const discard = async () => {
@@ -414,7 +423,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
       await pruneImages(final);
       if (!editId) {
         await db.kv.delete(DRAFT_KEY);
-        if(!keepOriginal&&final.images.originals?.length&&recognized.current===JSON.stringify([final.images.stem,final.images.photos]))try{await release((await candidates()).filter(x=>x.owner===final.id),final.id)}catch{ /* Any uncertainty keeps originals. */ }
+        if(!keepOriginal&&final.images.originals?.length&&recognized.current===JSON.stringify([final.images.stem,final.images.photos,final.images.mine,final.images.key,live.current!.boxes]))try{await release((await candidates()).filter(x=>x.owner===final.id),final.id)}catch{ /* Any uncertainty keeps originals. */ }
         localStorage.setItem('lastSubject', cur.subject);
         localStorage.setItem('lastSource', cur.source.kind);
       }
@@ -481,7 +490,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         {pages === 0 && (
           <div className="empty-photo">
             <FilePick label="📷 拍照 / 选图" onFiles={(f) => pickPhotos(f)} multiple primary />
-            <p className="muted small">拍完先裁剪，只留这一道题（连你的做题痕迹一起也行）。题目分在两页的，选两张，或者之后点「＋加一页」。</p>
+            <p className="muted small">拍完先裁剪，保留这道题、自己的解答和标准答案（如有）。题目分在两页的，选两张，或者之后点「＋加一页」。</p>
           </div>
         )}
         {pages > 1 && (
@@ -499,7 +508,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
               key={`${pi}:${m.images.photos[pi]}`}
               src={photoURL}
               boxes={d.boxes[pi] || freshBoxes()}
-              initial="figure"
+              initial="question"
               figOffset={figOffset}
               busy={jobs.generate}
               onChange={(b) => update((x) => x, (bs) => bs.map((old, j) => (j === pi ? b : old)))}
@@ -524,14 +533,14 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
               </button>
             </div>
             <p className="muted small">
-              有图的题：点「＋图形」在图上拖出图的范围（每个图框一次）。想让 AI 转写你写的过程，选「我的解答」框出来。没有图可以直接生成。
+              合拍时分别框「题目」「我的解答」「标准答案/解析」，再点生成。后两项可留空，也可在下方单独拍照或填写。已有解答或标准答案的对应框会跳过，保留原内容。
             </p>
             <div className="gen-bar">
               <label className="check">
                 <input type="checkbox" checked={withDiag} onChange={(e) => setWithDiag(e.target.checked)} />
                 同时 AI 诊断（看你的做题痕迹，预选结果、错因、题型、课次、难度）
               </label>
-              <button className="primary" disabled={!!jobs.generate || !!jobs.photo} onClick={generate}>
+              <button className="primary" disabled={!!jobs.generate || !!jobs.photo || reading>0} onClick={generate}>
                 {jobs.generate ? jobs.generate : m.stem.markdown.trim() ? '↻ 重新生成题目' : `✨ 生成题目${pages > 1 ? `（${pages} 页）` : ''}${totalFigBoxes ? ` · ${totalFigBoxes} 个图` : ''}`}
               </button>
             </div>
@@ -628,7 +637,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         )}
       </Card>
 
-      <Card title="③ 我的解答">
+      <Card title="③ 我的解答（可选）">
         {m.stem.options && (
           <div className="row wrap" style={{ marginBottom: 10 }}>
             <span className="muted small">我选的</span>
@@ -644,6 +653,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         )}
         {m.images.mine && <Thumb id={m.images.mine} label="解答原图" onRemove={() => update((x) => ({ ...x, images: { ...x.images, mine: undefined } }))} />}
         <AnswerInput
+          onBusy={onReading}
           kind="mine"
           value={m.myAnswerText || ''}
           onChange={(v) => update((x) => ({ ...x, myAnswerText: v }))}
@@ -656,7 +666,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         />
       </Card>
 
-      <Card title="④ 标准答案">
+      <Card title="④ 标准答案 / 解析（可选）">
         {m.stem.options && (
           <div className="row wrap" style={{ marginBottom: 10 }}>
             <span className="muted small">选项</span>
@@ -671,6 +681,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         )}
         {m.images.key && <Thumb id={m.images.key} label="答案原图" onRemove={() => update((x) => ({ ...x, images: { ...x.images, key: undefined } }))} />}
         <AnswerInput
+          onBusy={onReading}
           kind="key"
           value={m.answerKey.markdown || ''}
           onChange={setKeyMd}
@@ -683,7 +694,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
           placeholder={m.stem.options ? '解析（可选）' : '答案 / 解析'}
         />
         <p className="small muted">
-          {m.answerKey.status === '稍后补' ? '暂时没有答案也可以保存，标为「稍后补」。' : <Badge tone="ok">已录入</Badge>}
+          {m.answerKey.status === '稍后补' ? '暂时没有答案也可以保存，标为「稍后补」。' : <label><input type="checkbox" checked={!!m.answerKey.confirmed} onChange={e=>{const confirmed=e.target.checked;update(x=>({...x,answerKey:{...x.answerKey,confirmed}}))}}/>我已核对 · {answerOrigin(m.answerKey)}</label>}
           {!editId&&!!m.images.originals?.length&&<label><input type="checkbox" checked={keepOriginal} onChange={e=>setKeep(e.target.checked)}/>保留裁剪前原图（默认保存成功后仅保留已裁照片、题面、图形和作答）</label>}
         </p>
       </Card>
@@ -732,7 +743,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
       </Card>
 
       <div className="sticky-actions row wrap">
-        <button className="primary" disabled={!canSave || saving} onClick={save}>
+        <button className="primary" disabled={!canSave || saving || reading>0} onClick={save}>
           {saving ? '保存中…' : editId ? '保存修改' : '保存，去订正'}
         </button>
         {!editId && (
@@ -762,7 +773,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         <PhotoCropper
           key={crop.queue.length}
           src={crop.queue[0]}
-          title={crop.queue.length > 1 ? `裁剪（还有 ${crop.queue.length - 1} 张）：只留这道题` : '裁剪：只留这道题'}
+          title={crop.queue.length > 1 ? `裁剪（还有 ${crop.queue.length - 1} 张）：只留这道题` : '裁剪：保留本题和要转写的解答、标准答案'}
           onCancel={() => (crop.queue.length > 1 ? setCrop({ ...crop, queue: crop.queue.slice(1) }) : setCrop(null))}
           onDone={(b) => cropDone(b)}
         />
