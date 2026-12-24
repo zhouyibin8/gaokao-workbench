@@ -1,3 +1,5 @@
+import { questionScopes } from './QuestionUnderstanding';
+import StudyExcerpt from './StudyExcerpt';
 import {answerOrigin} from '../lib/entryAnswers';
 import { useState } from 'react';
 import { db } from '../lib/db';
@@ -18,6 +20,7 @@ export function tutorContext(m: Mistake) {
     我的回答: m.myAnswerText,
     答案依据:answerOrigin(m.answerKey),
     答案记录: m.answerKey,
+    掌握情况: m.understanding,
     已有讲解: m.sheetExplain,
     解析: m.diagnosis?.fullSolution,
   });
@@ -27,15 +30,20 @@ export default function Tutor({
   context,
   figures = [],
   onHelp,
+  variant,
+  workBlob,
 }: {
   m?: Mistake;
   context: string;
   figures?: string[];
   onHelp?: () => void;
+  variant?: import("../lib/types").Variant;
+  workBlob?: Blob;
 }) {
   const [includeScan, setIncludeScan] = useState(false);
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState('');
+  const [scope, setScope] = useState('');
   const [ask, setAsk] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +53,7 @@ export default function Tutor({
   const url = useImageURL(id || undefined);
 
   const [crop, setCrop] = useState('');
-  const history = m?.tutoring || local;
+  const history = variant ? (local.length ? local : variant.tutoring || []) : m?.tutoring || local;
   const choose = () => {
     const s = window.getSelection()?.toString().trim();
     if (s) setFocus(s);
@@ -56,9 +64,9 @@ export default function Tutor({
     setError('');
     try {
       const question =
-        (hint ? '只给下一步提示' : '先搞懂这题，指出我的出错步骤') +
+        (hint ? '只给下一步提示' : variant ? '结合已有解析回答追问，不重新讲整题' : '先搞懂这题，指出我的出错步骤') +
         ' · 焦点：' +
-        (focus || '当前内容') +
+        ([scope, focus].filter(Boolean).join(' · ') || '当前内容') +
         (crop ? '（最后一张图为选区）' : '') +
         ' ' +
         ask;
@@ -71,6 +79,7 @@ export default function Tutor({
         if (!blob) throw Error('必要图片未加载，请重试');
         parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(blob) } });
       }
+      if (workBlob) parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(workBlob) } });
       if (crop) parts.push({ type: 'image_url', image_url: { url: crop } });
       const result = await chat({
         role: parts.length > 1 ? 'tutorVision' : 'tutor',
@@ -89,7 +98,13 @@ export default function Tutor({
       if (!result.text.trim()) throw Error('没有返回讲解');
       onHelp?.();
       const turn = { question, text: result.text, at: Date.now() };
-      if (m) await patchMistake(m.id, (x) => ({ ...x, tutoring: [...(x.tutoring || []), turn] }));
+      if (m && variant) {
+        const next = [...history, turn];
+        await patchMistake(m.id, x => ({ ...x, variants: x.variants.map(v =>
+          (variant.pid ? v.pid === variant.pid : v.createdAt === variant.createdAt && v.stem === variant.stem)
+            ? { ...v, tutoring: next } : v) }));
+        setLocal(next);
+      } else if (m) await patchMistake(m.id, (x) => ({ ...x, tutoring: [...(x.tutoring || []), turn] }));
       else setLocal([...history, turn]);
       setAsk('');
     } catch (e) {
@@ -116,18 +131,22 @@ export default function Tutor({
   }
   return (
     <div className="no-print" style={{ marginBlock: 8 }}>
-      {m && (
+      {m && !variant && (
         <button onClick={() => patchMistake(m.id, (x) => ({ ...x, corrected: !x.corrected }))}>
           {m.corrected ? '已订正 · 撤回' : (m.corrected === undefined ? '历史状态未知' : '未订正') + ' · 我已搞懂，标记订正'}
         </button>
       )}
       <button onPointerDown={choose} onClick={choose}>
-        {m ? '先搞懂这题 · ' : ''}选中提问{onHelp ? '（仅提示，使用后不升档）' : ''}
+        {variant ? '基于现有解析追问 · ' : m ? '先搞懂这题 · ' : ''}选中提问{onHelp ? '（仅提示，使用后不升档）' : ''}
       </button>
       {open && (
         <section className="card" style={{ maxHeight: '65vh', overflow: 'auto' }}>
           <button onClick={() => setOpen(false)}>收起</button>
           <small>仅发送本题或当前篇页、下列选区和最近追问，AI 回答请核对。</small>
+          {m && <select aria-label="追问范围" value={scope} onChange={e => setScope(e.target.value)}>
+            <option value="">整题</option>
+            {questionScopes(variant ? variant.options : m.stem.options).map(key => <option key={key}>{key}</option>)}
+          </select>}
           <textarea
             aria-label="问题焦点"
             placeholder="选中文字后点选中提问，或填写焦点"
@@ -167,7 +186,7 @@ export default function Tutor({
           {history.map((t) => (
             <article key={t.at}>
               <b>{t.question}</b>
-              <FigMd text={t.text} figures={figures} />
+              {m ? <StudyExcerpt mistake={m}><FigMd text={t.text} figures={figures} /></StudyExcerpt> : <FigMd text={t.text} figures={figures} />}
               {m && <button onClick={() => clip(t.question, t.text)}>加入此题的笔记</button>}
             </article>
           ))}
@@ -194,7 +213,7 @@ export default function Tutor({
           </button>
           {!onHelp && (
             <button disabled={busy} onClick={() => send(false)}>
-              详细讲解
+              {variant ? '发送追问' : '详细讲解'}
             </button>
           )}
           {busy ? '思考中…' : error}
@@ -202,4 +221,12 @@ export default function Tutor({
       )}
     </div>
   );
+}
+
+export function VariantTutor({ mistake, variant, workBlob }: { mistake: Mistake; variant: import('../lib/types').Variant; workBlob?: Blob }) {
+  const context = JSON.stringify({
+    题面: variant.stem, 选项: variant.options, 答案: variant.answer,
+    已有解析: variant.solution, 我的选择: variant.myChoice, 作答检查: variant.aiCheck,
+  });
+  return <Tutor m={mistake} variant={variant} workBlob={workBlob} context={context} figures={[...(variant.figures || []), ...(variant.work || [])]} />;
 }

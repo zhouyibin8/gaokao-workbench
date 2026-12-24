@@ -118,12 +118,22 @@ export async function img(b: Blob): Promise<ContentPart> {
 }
 
 /** 学生裁好、框好图形后生成题干；pages 是同一道题的几页（图上已用蓝框标出「图1」「图2」） */
-export async function transcribeStem(pages: Blob[], signal?: AbortSignal) {
+export async function transcribeStem(pages: Blob[], signal?: AbortSignal, autoFigures = false) {
   const parts: ContentPart[] = [];
   for (const b of pages) parts.push(await img(b));
   const user = pages.length > 1 ? `共 ${pages.length} 张，是同一道题。${PS.USER}` : PS.USER;
-  const v = (await callJSON({ role: 'vision', purpose: '录题·生成题目', system: PS.SYSTEM, user: [...parts, { type: 'text', text: user }], signal }, vStem)).value;
-  return { stem: tidyMarkdown(v.stem), options: v.options };
+  const v = (await callJSON({ role: 'vision', purpose: '录题·生成题目', system: PS.SYSTEM + '\n额外输出可选字符串 student_work（原样转写明确可辨写下的学生作答）、printed_key（照片明示为标准答案才转写）。空缺、不确定、手写批注与标准答案无法区分时留空。禁止求解或补写答案。' + (autoFigures ? '\n本次没有人工蓝框。仅当确实有配图或表格，输出 figure_boxes 数组，每项含 page（从 0 起）和 box（相对该页的 0–1000 左上右下坐标），按序在题面引用 [图1] 等。位置不可靠时省略。' : ''), user: [...parts, { type: 'text', text: user }], signal }, raw => {
+    const fields = raw as { student_work?: unknown; printed_key?: unknown; figure_boxes?: unknown };
+    const boxes = !autoFigures || !Array.isArray(fields.figure_boxes) ? [] : fields.figure_boxes.slice(0, 12).flatMap((entry: unknown) => {
+      const row = entry as { page?: unknown; box?: unknown } | null;
+      if (!row || typeof row.page !== 'number' || !Number.isInteger(row.page) || !pages[row.page] ||
+        !Array.isArray(row.box) || row.box.length !== 4 || !row.box.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000) ||
+        row.box[2] - row.box[0] < 20 || row.box[3] - row.box[1] < 20) return [];
+      return [{ page: row.page, box: row.box as [number, number, number, number] }];
+    });
+    return { ...vStem(raw), boxes, studentWork: typeof fields.student_work === 'string' ? fields.student_work.trim() : '', printedKey: typeof fields.printed_key === 'string' ? fields.printed_key.trim() : '' };
+  })).value;
+  return { ...v, stem: tidyMarkdown(v.stem) };
 }
 
 /** 整页批改：找出每道题的位置、转写、读学生答案、判对错。keys 是可选的答案页 */

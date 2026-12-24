@@ -126,6 +126,7 @@ export interface Diagnosis {
 }
 
 export interface Variant {
+  tutoring?: { question: string; text: string; at: number }[];
   stem: string;
   options?: string[];
   answer: string;
@@ -179,6 +180,7 @@ export interface Review {
 
 export interface Mistake {
   corrected?: boolean;
+  understanding?: Record<string, '懂' | '不懂'>;
   tutoring?: {question:string; text:string; at:number}[];
   studyGroup?: string;
   id: string;
@@ -448,6 +450,7 @@ export interface Exam {
 
 export type NoteSubject = '数学' | '物理' | '化学' | '生物' | '英语' | '语文';
 export interface Note {
+  extraNodeIds?: string[];
   archivedSources?: string[];
   mergedFrom?: {id:string; nodeId?:string; mistakeId?:string; virtual:boolean}[];
   studyGroup?: string;

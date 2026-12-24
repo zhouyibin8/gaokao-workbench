@@ -1,3 +1,5 @@
+import { patchMistake } from '../lib/mistakes';
+import FindNoteNodes from '../ui/FindNoteNodes';
 import MergeNotes from '../ui/MergeNotes'
 import {isParentDevice} from '../lib/device';
 import {removeOriginal} from '../lib/originals';
@@ -326,7 +328,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
               {note.nodeId ? '改挂' : '挂到知识点'}
             </button>
             {note.nodeId && (
-              <button className="ghost small" onClick={() => db.notes.update(note.id, { nodeId: undefined })}>
+              <button className="ghost small" onClick={() => db.notes.update(note.id, { nodeId: undefined, extraNodeIds: [] })}>
                 取消挂
               </button>
             )}
@@ -365,6 +367,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
           </button>
         )}
       </div>
+      {mk && <button className="ghost small no-print" onClick={() => setNodeOpen(!nodeOpen)}>选知识点</button>}
       {mk && (
         <details className="kb-stem no-print">
           <summary className="small">看原题</summary>
@@ -373,14 +376,17 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
       )}
       {nodeOpen && (
         <div className="no-print">
-          <NodePicker
-            subject={note.subject}
-            value={note.nodeId ? [note.nodeId] : []}
-            onChange={(ids) => {
-              db.notes.update(note.id, { nodeId: ids.filter((x) => x !== note.nodeId).at(-1) ?? ids.at(-1) });
-              setNodeOpen(false);
-            }}
-          />
+          {(() => {
+            const value = mk?.nodeIds || [note.nodeId, ...(note.extraNodeIds || [])].filter((id): id is string => !!id);
+            const onChange = (ids: string[]) => {
+              if (mk) void patchMistake(mk.id, x => ({ ...x, nodeIds: ids }));
+              else void db.notes.update(note.id, { nodeId: ids[0], extraNodeIds: ids.slice(1), updatedAt: Date.now() });
+            };
+            return <>
+              <FindNoteNodes subject={note.subject} content={note.title + '\n' + md} value={value} onChange={onChange} />
+              <NodePicker subject={note.subject} value={value} onChange={onChange} />
+            </>;
+          })()}
         </div>
       )}
       {v !== 'read' && <p className="muted small no-print">

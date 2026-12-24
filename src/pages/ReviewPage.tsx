@@ -1,3 +1,5 @@
+import StudyExcerpt from '../ui/StudyExcerpt';
+import { VariantTutor } from '../ui/Tutor';
 import {sourceLabel} from '../lib/variantDisplay';
 import Tutor from "../ui/Tutor";
 /**
@@ -485,6 +487,7 @@ function ReviewItem({ m, onDone, onSkip }: { onSkip:()=>void; m: Mistake; onDone
       {(phase === 'reveal' || phase === 'relearn') && (
         <>
           <h3>{idea ? '破题思路' : '答案'}</h3>
+          {!isVariant && base.understanding && <p className="small">{Object.entries(base.understanding).map(([key, value]) => key + ' · ' + value).join('　')}</p>}
           {idea && !m.core?.keyStep && !m.altSolution?.quick && <p className="muted small">这道题还没有「关键第一步」，对照下面的答案和解析判断。</p>}
           {idea && m.altSolution?.quick && (
             <div className="idea-banner small">
@@ -497,7 +500,8 @@ function ReviewItem({ m, onDone, onSkip }: { onSkip:()=>void; m: Mistake; onDone
               <p>
                 <b>{variant!.answer}</b>
               </p>
-              <FigMd text={variant!.solution} />
+              <StudyExcerpt mistake={m}><FigMd text={variant!.solution} /></StudyExcerpt>
+              <VariantTutor mistake={m} variant={{ ...variant!, myChoice: picked.length ? picked : variant!.myChoice }} workBlob={work?.blob || cut || undefined} />
             </>
           ) : (
             <>
@@ -505,7 +509,7 @@ function ReviewItem({ m, onDone, onSkip }: { onSkip:()=>void; m: Mistake; onDone
               {(base.answerKey.status === '稍后补' || phase === 'relearn' || fadeK > 0) && base.diagnosis && (
                 <details open={phase === 'relearn' || fadeK > 0}>
                   <summary>{base.answerKey.status === '稍后补' ? 'AI 解析（未核对）' : '完整解析'}</summary>
-                  <FigMd text={base.diagnosis.fullSolution} figures={base.images.figures} />
+                  <StudyExcerpt mistake={m}><FigMd text={base.diagnosis.fullSolution} figures={base.images.figures} /></StudyExcerpt>
                 </details>
               )}
             </>
