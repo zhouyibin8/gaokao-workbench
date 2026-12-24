@@ -1,7 +1,9 @@
+import { db } from '../lib/db';
+import { useLive } from '../lib/mistakes';
 /**
  * 📄 整页批改：拍一整页作业，AI 按题分开、判对错。
  * 批完一题一题看（专注）：先看做错、没写、拿不准的题，每道先出讲解（可以追问），看懂了再决定要不要加进错题本；
- * 选完自动到下一题。最后一页是总结：每道题怎么定的、做对的题（默认不加），在这里一次加入。
+ * 每道题可以打开录题页核对，保存后返回原题。总结显示每题的录入状态。
  */
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
@@ -10,7 +12,7 @@ import { explainError } from '../lib/llm';
 import { explainSheetItem } from '../lib/ai';
 import { getImageBlob, putImage, useImageURL } from '../lib/mistakes';
 import { useSettings } from '../lib/settings';
-import { commitSheet, discardSheet, gradePage, loadSheet, needsExplain, replaceCrop, saveSheet, SHEET_OWNER, willAdd, type SheetChoice, type SheetDraft, type SheetItem } from '../lib/sheet';
+import { explainMarkdown, saveSheetExplanation, sheetEntryId, discardSheet, gradePage, loadSheet, needsExplain, replaceCrop, saveSheet, SHEET_OWNER, type SheetChoice, type SheetDraft, type SheetItem } from '../lib/sheet';
 import { MISTAKE_SUBJECTS, SOURCE_KINDS, type MistakeSubject, type SourceKind } from '../lib/types';
 import PhotoCropper from '../ui/PhotoCropper';
 import QuestionView, { FigMd } from '../ui/QuestionView';
@@ -184,21 +186,26 @@ function ItemCard({ it, working, onChange, onRecrop, onExplain }: ItemProps) {
   );
 }
 
-export default function SheetPage({ go }: { go: (r: string) => void }) {
+export default function SheetPage({ go, initialItem }: { initialItem?: string; go: (r: string) => void }) {
   const s = useSettings();
   const [d, setD] = useState<SheetDraft | null | undefined>(undefined);
   const [subject, setSubject] = useState<MistakeSubject>(() => (localStorage.getItem(LAST) as MistakeSubject) || '数学');
   const [kind, setKind] = useState<SourceKind>('作业');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
+  const [noteEdit, setNoteEdit] = useState<{ id: string; body: string } | null>(null);
   const [recrop, setRecrop] = useState<{ it: SheetItem; page: Blob } | null>(null);
   const live = useRef<SheetDraft | null>(null);
   const abort = useRef<AbortController | null>(null);
   const explAbort = useRef<AbortController | null>(null);
   const [working, setWorking] = useState<Set<string>>(new Set());
   const explaining = useRef(false);
+  const saved = useLive(async () => {
+    const rows = await db.mistakes.bulkGet((d?.items || []).map(it => sheetEntryId(it.id)));
+    return new Set(rows.flatMap(row => row ? [row.id] : []));
+  }, [d]);
   /** 正在看哪道题（题目 id），'sum' 是最后的总结页；null = 自动（第一道还没决定的错题） */
-  const [pos, setPos] = useState<string | null>(null);
+  const [pos, setPos] = useState<string | null>(initialItem ?? null);
   const curRef = useRef<string | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -313,25 +320,14 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
     await run();
   };
 
-  const add = async () => {
-    if (!live.current) return;
-    setBusy('加入中…');
-    const ids = await commitSheet(live.current);
-    live.current = null;
-    setD(null);
-    setBusy('');
-    setMsg(ids.length ? `已加入 ${ids.length} 道题，都在错题库「待复盘」里，刚才的讲解也存在题里；AI 诊断在后台一道道补上。` : '没有要加入的题。');
-  };
-
   if (d === undefined) return <p className="muted">加载中…</p>;
   const items = d ? [...d.items].sort((a, b) => a.page - b.page) : [];
   const wrongs = items.filter(needsExplain);
   const rights = items.filter((x) => !needsExplain(x));
-  const chosen = items.filter(willAdd);
-  const undecided = items.filter((x) => x.choice === '待定').length;
-  const count = (c: SheetChoice) => chosen.filter((x) => x.choice === c).length;
+  const undecided = items.filter(it => !saved?.has(sheetEntryId(it.id))).length;
   const grading = d?.pages.some((p) => p.state === '排队' || p.state === '批改中');
   const card = (it: SheetItem) => (
+    <>
     <ItemCard
       key={it.id}
       it={it}
@@ -343,6 +339,28 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
       }}
       onExplain={(ask) => explainOne(it.id, ask)}
     />
+    <div className="row wrap">
+      {saved?.has(sheetEntryId(it.id)) ? <button onClick={() => go('m/' + sheetEntryId(it.id))}>已录入 · 查看错题</button> :
+        <button className="primary" disabled={!saved || !!busy || working.has(it.id)} onClick={() => go('sheet-entry/' + it.id)}>加入错题</button>}
+      {it.explain && <button disabled={!!busy} onClick={() => setNoteEdit({ id: it.id, body: explainMarkdown(it) || '' })}>加入笔记</button>}
+    </div>
+    {noteEdit?.id === it.id && <Card>
+      <textarea aria-label="核对解析" rows={8} value={noteEdit.body} onChange={event => setNoteEdit({ id: it.id, body: event.target.value })} style={{ width: '100%' }} />
+      <div className="row wrap">
+        <button className="primary" disabled={!noteEdit.body.trim() || !!busy} onClick={async () => {
+          if (!d) return;
+          setBusy('保存笔记…');
+          try {
+            await saveSheetExplanation(d, it, noteEdit.body);
+            setNoteEdit(null);
+            setMsg('解析已保存，可在 Notes 查看。');
+          } catch (error) { setMsg(explainError(error)); }
+          finally { setBusy(''); }
+        }}>保存解析到笔记</button>
+        <button onClick={() => setNoteEdit(null)}>取消摘录</button>
+      </div>
+    </Card>}
+    </>
   );
   const order = [...wrongs, ...rights];
   const auto = wrongs.find((x) => x.choice === '待定') || wrongs[0];
@@ -365,15 +383,10 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
     const nx = grp[i + dir];
     goTo(nx ? nx.id : 'sum');
   };
-  /** 错题定好了 → 下一道还没决定的错题，都定了就去总结 */
+  /** 保存本题选择。录入由单独的按钮开始。 */
   const decide = (x: SheetItem) => {
     update((dd) => ({ ...dd, items: dd.items.map((t) => (t.id === x.id ? x : t)) }));
-    if (!needsExplain(x)) return;
-    const i = wrongs.findIndex((t) => t.id === x.id);
-    const nx = [...wrongs.slice(i + 1), ...wrongs.slice(0, i)].find((t) => t.choice === '待定' && t.id !== x.id);
-    setTimeout(() => goTo(nx ? nx.id : 'sum'), 280);
   };
-  const label = (c: SheetChoice, right: boolean) => (right ? RIGHT_CHOICES : CHOICES).find((x) => x.v === c)?.label || '还没决定';
 
   return (
     <>
@@ -396,10 +409,7 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
         <Card>
           <p>{msg}</p>
           <div className="row">
-            <button className="primary" onClick={() => go('list')}>
-              去错题库复盘
-            </button>
-            <button onClick={() => setMsg('')}>再批一页</button>
+            <button onClick={() => setMsg('')}>关闭提示</button>
           </div>
         </Card>
       )}
@@ -447,7 +457,7 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
             )}
             {items.length > 0 && (
               <p className="small muted">
-                先看错的，看完讲解选一下就自动到下一题（左右滑也能翻），最后在「总结」里加入。AI 判的对错只是参考。
+                逐题看批改结果，点「加入错题」核对并录入这一题。左右滑可翻题。AI 判的对错供参考。
               </p>
             )}
           </Card>
@@ -469,7 +479,7 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
                 ))}
                 {rights.length > 0 && <span className="small muted">对的</span>}
                 {rights.map((it) => (
-                  <button key={it.id} role="tab" aria-selected={curId === it.id} aria-label={`第 ${it.no} 题`} className={`sheet-dot right ${curId === it.id ? 'cur' : ''} ${willAdd(it) ? 'done' : ''}`} onClick={() => goTo(it.id)}>
+                  <button key={it.id} role="tab" aria-selected={curId === it.id} aria-label={`第 ${it.no} 题`} className={`sheet-dot right ${curId === it.id ? 'cur' : ''} ${saved?.has(sheetEntryId(it.id)) ? 'done' : ''}`} onClick={() => goTo(it.id)}>
                     {it.no}
                   </button>
                 ))}
@@ -521,7 +531,7 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
                         <button className="linkish" onClick={() => goTo(it.id)}>
                           第 {it.no} 题
                         </button>{' '}
-                        <Badge tone={VERDICT_TONE[it.verdict]}>{it.verdict}</Badge> {it.choice === '待定' ? <span className="warn-text">还没决定（不会加入）</span> : label(it.choice, false)}
+                        <Badge tone={VERDICT_TONE[it.verdict]}>{it.verdict}</Badge> {saved?.has(sheetEntryId(it.id)) ? '已录入' : '未录入'}
                       </li>
                     ))}
                   </ul>
@@ -536,30 +546,12 @@ export default function SheetPage({ go }: { go: (r: string) => void }) {
                         <button className="linkish" onClick={() => goTo(it.id)}>
                           第 {it.no} 题
                         </button>{' '}
-                        <span className="seg sheet-mini" role="radiogroup" aria-label={`第 ${it.no} 题加入方式`}>
-                          {RIGHT_CHOICES.slice(0, 3).map((c) => (
-                            <button key={c.v} role="radio" aria-checked={it.choice === c.v} className={it.choice === c.v ? 'on' : ''} onClick={() => decide({ ...it, choice: c.v })}>
-                              {c.label}
-                            </button>
-                          ))}
-                        </span>
+                        {saved?.has(sheetEntryId(it.id)) ? '已录入' : '未录入'}
                       </li>
                     ))}
                   </ul>
                 </>
               )}
-              <div className="row wrap" style={{ marginTop: 12 }}>
-                <button className="primary" disabled={!!busy || !chosen.length} onClick={add}>
-                  加入错题本 {chosen.length} 道
-                </button>
-                <span className="small muted">
-                  {(['做错', '不会做', '蒙对', '好题'] as const)
-                    .filter((c) => count(c))
-                    .map((c) => `${c === '做错' ? '错题' : c} ${count(c)}`)
-                    .join(' · ') || '还没选要加的题'}
-                  {undecided > 0 && <span className="warn-text"> · 还有 {undecided} 道没决定（不会加入）</span>}
-                </span>
-              </div>
             </Card>
           )}
         </>
@@ -607,7 +599,7 @@ function NewSheet(p: {
     <>
       <Card>
         <p className="muted small">
-          一张作业、一页试卷上有很多题时用这个：拍整页，AI 按题分开、判对错，你勾一勾就能一次性加入错题和好题。有答案页的话一起拍上，判得更准。
+          一张作业、一页试卷上有很多题时用这个：拍整页，AI 按题分开、判对错，你可以逐题核对并加入错题或好题。有答案页的话一起拍上，判得更准。
         </p>
         <div className="seg wrap">
           {MISTAKE_SUBJECTS.map((x) => (

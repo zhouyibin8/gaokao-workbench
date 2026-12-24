@@ -1,3 +1,4 @@
+import { prepareSheetEntry } from '../lib/sheet';
 import {answerOrigin,readKey,overlaps} from '../lib/entryAnswers';
 import {candidates,release} from "../lib/originals";
 /**
@@ -21,7 +22,7 @@ import { getImageBlob, newMistake, pruneImages, putImage, saveMistake, useImageU
 import { typeLabel } from '../lib/qtypes';
 import { MISTAKE_SUBJECTS, OUTCOMES, SOURCE_KINDS, type Mistake, type MistakeSubject } from '../lib/types';
 import BoxEditor, { type Boxes } from '../ui/BoxEditor';
-import QuestionView, { LETTERS } from '../ui/QuestionView';
+import QuestionView, { FigMd, LETTERS } from '../ui/QuestionView';
 import NodePicker from '../ui/NodePicker';
 import TypePicker from '../ui/TypePicker';
 import PhotoCropper from '../ui/PhotoCropper';
@@ -99,7 +100,7 @@ interface CropJob {
   replace?: number;
 }
 
-export default function AddPage({ editId, go }: { editId?: string; go: (r: string) => void }) {
+export default function AddPage({ editId, sheetItemId, go }: { editId?: string; sheetItemId?: string; go: (r: string) => void }) {
   const [d, setD] = useState<Draft | null>(null);
   const [page, setPage] = useState(0);
   const [crop, setCrop] = useState<CropJob | null>(null);
@@ -121,6 +122,17 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   // 载入：编辑已有错题，或恢复未保存的草稿，或新建
   useEffect(() => {
     (async () => {
+      if (sheetItemId) {
+        try {
+          const entry = await prepareSheetEntry(sheetItemId);
+          if (entry) setD(normalize({ m: entry, boxes: null }));
+          else go('sheet/' + sheetItemId);
+        } catch (error) {
+          alert(explainError(error));
+          go('sheet/' + sheetItemId);
+        }
+        return;
+      }
       if (editId) {
         const m = await db.mistakes.get(editId);
         if (m) setD(normalize({ m, boxes: null }));
@@ -134,7 +146,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
       if (lastSource && (SOURCE_KINDS as string[]).includes(lastSource)) m.source.kind = lastSource as Mistake['source']['kind'];
       setD({ m, boxes: [] });
     })();
-  }, [editId]);
+  }, [editId, sheetItemId]);
 
   // 后台诊断回来时直接填进草稿
   const mid = d?.m.id;
@@ -146,10 +158,10 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
 
   // 新建时自动保存草稿
   useEffect(() => {
-    if (!d || editId || saving) return;
+    if (!d || editId || sheetItemId || saving) return;
     const t = setTimeout(() => db.kv.put({ key: DRAFT_KEY, value: d }), 400);
     return () => clearTimeout(t);
-  }, [d, editId, saving]);
+  }, [d, editId, sheetItemId, saving]);
 
   const photoURL = useImageURL(d?.m.images.photos[page]);
   if (!d) return <p className="muted">加载中…</p>;
@@ -396,6 +408,11 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   };
 
   const discard = async () => {
+    if (sheetItemId) {
+      if (await db.mistakes.get(m.id)) return go('sheet/' + sheetItemId);
+      await db.images.where('mistakeId').equals(m.id).delete();
+      return go('sheet/' + sheetItemId);
+    }
     if (!confirm('放弃这道题？已拍的照片也会删掉。')) return;
     detachDraft(m.id);
     await db.images.where('mistakeId').equals(m.id).delete();
@@ -418,6 +435,12 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
       const cur = live.current!.m;
       detachDraft(cur.id);
       const final: Mistake = { ...cur, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
+      if (sheetItemId) {
+        await db.transaction('rw', db.mistakes, async () => {
+          if (!await db.mistakes.get(final.id)) await db.mistakes.add(final);
+        });
+        return go('sheet/' + sheetItemId);
+      }
       await saveMistake(final);
       await afterSaved(final.id);
       await pruneImages(final);
@@ -441,6 +464,12 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   return (
     <div className="page">
       <h1>{editId ? '编辑错题' : '＋ 录题'}</h1>
+      {sheetItemId && m.sheetExplain && (
+        <details>
+          <summary>整页批改的解析与追问</summary>
+          <FigMd text={m.sheetExplain} figures={m.images.figures} />
+        </details>
+      )}
 
       <Card>
         <div className="row wrap">
@@ -744,11 +773,11 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
 
       <div className="sticky-actions row wrap">
         <button className="primary" disabled={!canSave || saving || reading>0} onClick={save}>
-          {saving ? '保存中…' : editId ? '保存修改' : '保存，去订正'}
+          {saving ? '保存中…' : editId ? '保存修改' : sheetItemId ? '保存并返回批改' : '保存，去订正'}
         </button>
         {!editId && (
-          <button className="ghost danger" onClick={discard}>
-            放弃
+          <button className="ghost danger" disabled={saving} onClick={discard}>
+            {sheetItemId ? "取消并返回批改" : "放弃"}
           </button>
         )}
         {busy.length > 0 && (
