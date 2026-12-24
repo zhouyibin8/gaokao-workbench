@@ -19,6 +19,7 @@ const BATCH = 20;
 
 export interface ImageSyncState {
   done: string[];
+  absent?:string[];
   lastAt?: number;
   lastError?: string;
   /** 还有多少张没传（上次检查时） */
@@ -55,6 +56,13 @@ export async function syncImages(f: typeof fetch = fetch, maxBatches = 10): Prom
   if (busy || isParentDevice() || !(await getTbSource()).token || !(await getDataSync()).enabled) return 0;
   busy = true;
   try {
+    // A restored local file may have been removed from the private repository.
+    const state=await getImageSync();
+    const present=new Set(await db.images.toCollection().primaryKeys());
+    const absent=state.done.filter(id=>!present.has(id));
+    const restored=new Set((state.absent||[]).filter(id=>present.has(id)));
+    if(restored.size||JSON.stringify(absent)!==JSON.stringify(state.absent||[]))
+      await setImageSync({absent,done:state.done.filter(id=>!restored.has(id))});
     let n = 0;
     for (let i = 0; i < maxBatches; i++) {
       const k = await syncBatch(f);
@@ -91,9 +99,11 @@ async function syncBatch(f: typeof fetch): Promise<number> {
 // ---------------- 家长的设备：按需下载 ----------------
 let listing: Promise<Map<string, string>> | null = null;
 let listedAt = 0;
+let generation=0;
 const inflight = new Map<string, Promise<Blob | undefined>>();
 /** 重新拉数据以后清掉目录缓存（iPad 可能又传了新图） */
 export function resetRemoteImages() {
+  generation++;
   listing = null;
   inflight.clear();
 }
@@ -106,6 +116,7 @@ function sniff(b: Uint8Array): string {
 }
 /** 下载一张图存到本机（mistakeId 记成 _remote，清理错题图片时不会动它） */
 export function fetchRemoteImage(id: string, f: typeof fetch = fetch): Promise<Blob | undefined> {
+  const epoch=generation;
   const cur = inflight.get(id);
   if (cur) return cur;
   const p = (async () => {
@@ -122,11 +133,14 @@ export function fetchRemoteImage(id: string, f: typeof fetch = fetch): Promise<B
     const bytes = await getRepoFile(`${IMAGE_DIR}/${name}`, f);
     if (!bytes) return undefined;
     const blob = new Blob([bytes as BlobPart], { type: sniff(bytes) });
-    await db.images.put({ id, mistakeId: '_remote', blob, createdAt: Date.now() });
+    if(epoch!==generation)return undefined;
+    await db.transaction('rw',db.images,async()=>{
+      if(epoch===generation&&!(await db.images.get(id)))await db.images.add({ id, mistakeId: '_remote', blob, createdAt: Date.now() });
+    });
     return blob;
   })()
     .catch(() => undefined)
-    .finally(() => setTimeout(() => inflight.delete(id), 30000)); // 没找到的过一会儿再试
+    .finally(() => setTimeout(() => {if(epoch===generation)inflight.delete(id)}, 30000)); // 没找到的过一会儿再试
   inflight.set(id, p);
   return p;
 }

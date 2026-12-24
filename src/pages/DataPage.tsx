@@ -29,6 +29,11 @@ function AutoSyncCard() {
   const now = async () => {
     setBusy(true);
     setMsg('');
+    try { await syncImages(); } catch {
+      setMsg('图片上传失败，请联网重试。为避免家长看到不完整的改动，本次手动同步已暂停。');
+      setBusy(false);
+      return;
+    }
     const r = await syncData({ force: true });
     setBusy(false);
     setMsg(r === 'uploaded' ? '已同步' : r === 'error' ? '同步失败，看上面的原因' : '没有同步（没联网或没填 token）');

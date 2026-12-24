@@ -271,3 +271,70 @@ describe('变式做错了：和原题放一起 / 另记新错题', () => {
   });
 });
 
+
+import {previewRemote,removeRemote} from '../src/lib/remoteCleanup';
+
+it('parent refresh keeps draft, owned and shared images but drops orphan downloads and blocks stale snapshots',async()=>{
+  const gh=fakeGithub();
+  await db.mistakes.put(mk({}));
+  const snap=await buildSnapshot(300);
+  gh.files.set(SYNC_PATH,packSnapshot(snap));
+  store.set('deviceRole','parent');
+  await db.kv.put({key:'parentDrafts',value:[{figures:['draft-photo']}]});
+  for(const id of ['p1','draft-photo','gone-image','mine-image']){
+    await db.images.add({id,mistakeId:id==='mine-image'?'_parent':'_remote',blob:new Blob([id]),createdAt:1});
+  }
+  expect((await pullMirror(gh.f)).cleared).toBe(1);
+  expect((await db.images.toCollection().primaryKeys()).sort()).toEqual(['draft-photo','mine-image','p1']);
+  gh.files.set(SYNC_PATH,packSnapshot({...snap,savedAt:200,mistakes:[]}));
+  await expect(pullMirror(gh.f)).rejects.toThrow('较旧');
+  expect(await db.mistakes.count()).toBe(1);
+});
+
+it('only cleans confirmed student removals on unchanged private head, retaining history and external references',async()=>{
+  const ids=['removed-1','shared-2','request-3','draft-4','local-5','recycle-6'];
+  await db.kv.put({key:'imageSync',value:{done:ids}});
+  await db.images.add({id:ids[4],mistakeId:'q1',blob:new Blob(['photo']),createdAt:1});
+  await db.mistakes.add(mk({deletedAt:1,images:{photos:[ids[5]],figures:[]}}));
+  await db.notes.add({...own,markdown:'![](img:shared-2)'});
+  const snap=await buildSnapshot(400);
+  expect(snap.removedImages).toEqual([ids[0],ids[2],ids[3]]);
+  const entries=[SYNC_PATH,'parent/chatgpt/requests/test.json',...ids.map(id=>'sync/images/'+id+'.jpg'),'sync/images/unknown.png'].map((path,i)=>({path,mode:'100644',type:'blob',size:42,sha:'file'+i}));
+  let head='head1',privateRepo=true,truncated=false;
+  const writes:{path:string;body:any}[]=[];
+  const f:typeof fetch=async(input,init)=>{
+    const path=String(input).split('/repos/a/b')[1];
+    const json=Response.json;
+    if(init?.body){
+      writes.push({path,body:JSON.parse(String(init.body))});
+      return json({sha:'new'+writes.length});
+    }
+    if(!path)return json({private:privateRepo,full_name:'a/b',default_branch:'main'});
+    if(path==='/git/ref/heads/main')return json({object:{sha:head}});
+    if(path==='/git/commits/'+head)return json({tree:{sha:'base'}});
+    if(path==='/git/trees/base?recursive=1')return json({tree:entries,truncated});
+    if(path==='/git/blobs/file0')return new Response(packSnapshot(snap) as BodyInit);
+    if(path==='/git/blobs/file1')return new Response('sync/images/request-3.*');
+    throw Error(path);
+  };
+  await expect(previewRemote(f)).rejects.toThrow('家长');
+  store.set('deviceRole','parent');
+  await db.kv.put({key:'parentState',value:{savedAt:400}});
+  await db.kv.put({key:'parentDrafts',value:[{figures:['draft-4']}]});
+  privateRepo=false;
+  await expect(previewRemote(f)).rejects.toThrow('私有');
+  privateRepo=true;truncated=true;
+  await expect(previewRemote(f)).rejects.toThrow('不完整');
+  truncated=false;
+  const plan=await previewRemote(f);
+  const path='sync/images/removed-1.jpg';
+  expect(plan.files.map(x=>x.path)).toEqual([path]);
+  await expect(removeRemote(plan,['sync/images/unknown.png'],f)).rejects.toThrow('不是');
+  head='head2';
+  await expect(removeRemote(plan,[path],f)).rejects.toThrow('变化');
+  expect(writes).toHaveLength(0);
+  await removeRemote(await previewRemote(f),[path],f);
+  expect(writes[0].body).toEqual({base_tree:'base',tree:[{path,sha:null,mode:'100644',type:'blob'}]});
+  expect(writes[1].body.parents).toEqual(['head2']);
+  expect(writes[2].body.force).toBe(false);
+});
