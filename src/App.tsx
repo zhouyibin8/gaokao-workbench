@@ -159,6 +159,11 @@ export default function App() {
   if (head === 'm' && arg) {
     el = <MistakePage key={arg} id={arg} go={go} />;
     navId = 'list';
+  } else if (head === 'sheet-entry' && arg) {
+    el = <AddPage key={arg} sheetItemId={arg} go={go} />;
+    navId = 'sheet';
+  } else if (head === 'sheet' && arg) {
+    el = <SheetPage key={arg} initialItem={arg} go={go} />;
   } else if (head === 'edit' && arg) {
     el = <AddPage key={`edit-${arg}`} editId={arg} go={go} />;
     navId = 'list';

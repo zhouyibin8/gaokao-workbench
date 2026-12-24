@@ -2,16 +2,16 @@
  * 整页批改：拍一整页作业（可以再拍答案页），AI 一次找出每道题、判对错、给出位置；
  * 前端按位置把每道题裁出来。做错、没写、AI 拿不准的题先自动出讲解（可以追问），学生看完再决定：
  * 加进错题本（错题 / 不会做 / 蒙对 / 好题）还是「看懂了，不用加」；没决定的（待定）不加入。
- * 加入后每道题都是「待复盘」，AI 诊断在后台一道一道补上（和录题页一样）。
+ * 核对后逐题录入，保留已有讲解与原批改页。
  *
  * 草稿（页面照片、每道题的裁图和判断）存在本机，离开页面、iPad 锁屏都不会丢。
  */
+import { clipBlock, saveClip } from './clip';
+import { ensureMistakeNote } from './kb';
 import { db } from './db';
-import { checkSheet, diagnoseAtEntry } from './ai';
-import { applyEntryDiagnosis, deliver, diagnosisImages } from './entryJobs';
-import { explainError } from './llm';
+import { checkSheet } from './ai';
 import { cropBlob, padBox, type Box } from './imageproc';
-import { getImageBlob, newMistake, putImage, saveMistake, uid } from './mistakes';
+import { getImageBlob, newMistake, putImage, uid } from './mistakes';
 import type { SheetQuestion, SheetVerdict } from './schema';
 import type { Mistake, MistakeSubject, Outcome, SourceKind } from './types';
 
@@ -102,7 +102,7 @@ export function sheetMistake(
     createdAt: now,
     updatedAt: now,
     source: { ...m.source, kind: d.kind, note: `整页批改 第 ${it.no} 题` },
-    outcome: willAdd(it) ? (it.choice as Outcome) : '做错',
+    outcome: willAdd(it) ? (it.choice as Outcome) : it.verdict === '对' ? '好题' : it.verdict === '未作答' ? '不会做' : '做错',
     // 结果是学生自己勾的，后台诊断回来不覆盖
     touched: ['outcome'],
     images: { photos: img.photo ? [img.photo] : [], figures: img.figures },
@@ -136,44 +136,51 @@ export async function replaceCrop(it: SheetItem, blob: Blob): Promise<SheetItem>
   return { ...it, crop: await putImage(SHEET_OWNER, blob), highlight: null };
 }
 
-/** 一次性加入：勾了的题变成错题（待复盘），图片转到新错题名下；没勾的图删掉。返回新错题 id */
-export async function commitSheet(d: SheetDraft): Promise<string[]> {
-  const ids: string[] = [];
-  const now = Date.now();
-  const chosen = d.items.filter(willAdd);
-  for (const [k, it] of chosen.entries()) {
-    const m = sheetMistake(it, d, { photo: it.crop, figures: it.figureIds }, now + k);
-    for (const im of [it.crop, ...it.figureIds]) if (im) await db.images.update(im, { mistakeId: m.id });
-    await saveMistake(m);
-    ids.push(m.id);
-  }
-  await discardSheet();
-  diagnoseInBackground(ids);
-  return ids;
+export const sheetEntryId = (id: string) => 'sheet-' + id;
+
+export async function prepareSheetEntry(itemId: string) {
+  const sheet = await loadSheet();
+  const item = sheet?.items.find(it => it.id === itemId);
+  const id = sheetEntryId(itemId);
+  if (!sheet || !item || await db.mistakes.get(id)) return null;
+  return db.transaction('rw', db.images, async () => {
+    async function copy(old?: string) {
+      if (!old) return undefined;
+      const image = await db.images.get(old);
+      if (!image) return undefined;
+      const imageId = id + '-' + old;
+      await db.images.put({ ...image, id: imageId, mistakeId: id });
+      return imageId;
+    }
+    const photo = await copy(item.crop);
+    const figures = (await Promise.all(item.figureIds.map(copy))).filter((x): x is string => !!x);
+    const mistake = { ...sheetMistake(item, sheet, { photo, figures }), id };
+    if (mistake.answerKey.status === '已录入') {
+      mistake.answerKey.origin = '照片转写';
+      mistake.answerKey.confirmed = false;
+    }
+    if (item.answer.trim() && item.keySource !== '答案页') {
+      mistake.sheetExplain = ['AI 推算答案（未核对）：' + item.answer, mistake.sheetExplain].filter(Boolean).join('\n\n');
+    }
+    return mistake;
+  });
 }
 
-/** 加入后的 AI 诊断：一道一道来，省得同时发很多请求；失败的可以在错题页重新诊断 */
-let queue: string[] = [];
-let busy = false;
-export function diagnoseInBackground(ids: string[]) {
-  queue.push(...ids);
-  if (busy) return;
-  busy = true;
-  (async () => {
-    try {
-      for (let id = queue.shift(); id; id = queue.shift()) {
-        const m = await db.mistakes.get(id);
-        if (!m || m.diagnosis || m.deletedAt) continue;
-        try {
-          const r = await diagnoseAtEntry(m, await diagnosisImages(m));
-          await deliver(id, (x) => (x.diagnosis ? x : applyEntryDiagnosis(x, r)));
-        } catch (e) {
-          console.warn('整页批改·诊断失败', id, explainError(e));
-        }
-      }
-    } finally {
-      busy = false;
-      queue = [];
-    }
-  })();
+export async function saveSheetExplanation(sheet: SheetDraft, item: SheetItem, body: string) {
+  if (!body.trim()) throw Error('请输入要保存的解析');
+  const id = sheetEntryId(item.id);
+  return db.transaction('rw', db.notes, db.mistakes, db.images, async () => {
+    const standalone = 'note-' + id;
+    const mistake = await db.mistakes.get(id);
+    const existing = await db.notes.get(standalone);
+    const title = '整页批改 · 第 ' + item.no + ' 题解析';
+    const note = existing || (mistake && !mistake.deletedAt ? await ensureMistakeNote(mistake) : {
+      id: standalone, subject: sheet.subject, title, category: '方法与模型', markdown: '',
+      status: '已修改' as const, createdAt: Date.now(), updatedAt: Date.now(),
+    });
+    const block = clipBlock(body.trim(), { title });
+    if (note.markdown.includes(block)) return note;
+    if (!existing && (!mistake || mistake.deletedAt)) await db.notes.add(note);
+    return saveClip(note.id, body.trim(), { title });
+  });
 }
