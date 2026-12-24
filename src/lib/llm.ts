@@ -111,6 +111,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   const s = await loadSettings();
   const model = opts.model || s.models[opts.role];
   const transport = opts.transport || s.transport;
+  if (/deepseek.*pro/i.test(model) && opts.messages.some(m=>Array.isArray(m.content)&&m.content.some(x=>x.type==='image_url'))) throw new LlmError('config','Pro 不支持图片，请配置视觉模型');
   const prov = providerFor(s, opts.role);
   const where = prov.override ? `「${opts.role}」角色单独设置的` : '';
   if (!prov.apiKey) throw new LlmError('config', `还没有填写${where} API Key（设置页）`);
@@ -138,6 +139,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     ...(opts.extra || {}),
     ...(opts.webSearch ? { tools: [{ type: 'deepseek_web_search' }] } : {}),
   };
+  if (/deepseek.*pro/i.test(String(body.model)) && JSON.stringify(body.messages).includes("\"image_url\"")) throw new LlmError("config","Pro 不支持图片");
   const bodyText = JSON.stringify(body);
   const headers: Record<string, string> = {
     authorization: `Bearer ${prov.apiKey}`,
@@ -166,12 +168,14 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   let reasoning = '';
   let inTokens = 0;
   let outTokens = 0;
+  let reasoningTokens = 0;
   let cacheHitTokens = 0;
   let sourceMsg: any = {};
   const readUsage = (u: any) => {
     if (!u) return;
     inTokens = u.prompt_tokens ?? inTokens;
     outTokens = u.completion_tokens ?? outTokens;
+    reasoningTokens = u.completion_tokens_details?.reasoning_tokens ?? reasoningTokens;
     cacheHitTokens = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? cacheHitTokens;
   };
   let ok = false;
@@ -268,7 +272,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     clearTimeout(timer);
     opts.signal?.removeEventListener('abort', onAbort);
     db.usage
-      .add({ at: Date.now(), role: opts.role, model, inTokens, outTokens, cacheHitTokens, purpose: opts.purpose, transport, ok })
+      .add({ at: Date.now(), role: opts.role, model, inTokens, outTokens,reasoningTokens, cacheHitTokens, purpose: opts.purpose, transport, ok })
       .catch(() => {});
   }
 }

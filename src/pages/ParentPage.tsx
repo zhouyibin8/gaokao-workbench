@@ -1,9 +1,12 @@
+import Worksheet from "../ui/Worksheet";
 /**
  * 家长后台（Berry 用）：统一看妹妹的全部错题和 Notes → 出变式（DeepSeek / Claude / 自己写）→ 看过改过 → 打印 / 发到 iPad。
  * 数据流见 lib/parent.ts。家长设备只读：在这里不改妹妹的错题，只出题。
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Badge, Card } from '../components';
+import {assignment,pack,queueRequest,receive} from '../lib/assignments';
+import {dueVocab,dueSense} from '../lib/dict';
 import { makeVariant } from '../lib/ai';
 import { db } from '../lib/db';
 import { isParentDevice, setParentDevice } from '../lib/device';
@@ -69,12 +72,14 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
-  const [printing, setPrinting] = useState(false);
+  const papers=useLive(()=>db.kv.where('key').startsWith('paper:').reverse().limit(30).toArray(),[])||[]
+  const [printing,setPrinting]=useState<false|VariantDraft[]|'daily'>(false);
+  const words=useLive(async()=>dueVocab(await db.vocab.toArray(),Date.now(),Infinity).queue,[])||[];
   if (!data) return <p className="muted">加载中…</p>;
   const { ms, ns, drafts, st, hasToken } = data;
 
   if (!parent || !hasToken) return <Setup parent={parent} hasToken={hasToken} localCount={ms.length} />;
-  if (printing) return <DraftPrint drafts={drafts.filter((d) => d.pick)} ms={ms} onBack={() => setPrinting(false)} />;
+  if (printing) return <DraftPrint drafts={printing!=="daily"?printing:drafts.filter(d=>!d.options?.length&&d.stem.trim()&&d.answer.trim()&&!ms.find(m=>m.id===d.mistakeId)?.variants.some(v=>v.pid===d.id&&v.doneAt))} ms={ms} onBack={() => setPrinting(false)} />;
 
   const pull = async () => {
     setBusy('正在拉取…');
@@ -105,18 +110,33 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
         </div>
       </div>
       {msg && <p className="small">{msg}</p>}
+      {st.pulledAt && <Card title="今日待办 · 以最近上传为准">
+        {(!st.savedAt||new Date(st.savedAt).toDateString()!==new Date().toDateString()) && <p className="warn-text">快照非今日，请先拉取，以下仅为历史进度</p>}
+        {words.length>0 && <button onClick={()=>go('vocab')}>到期词汇 {words.length} · 查看打印</button>}
+        <button onClick={()=>setTab('错题')}>选择出题 · 待变式且无题 {ms.filter(m=>m.status==='待变式验证'&&!m.variants.length&&!drafts.some(d=>d.mistakeId===m.id)).length}</button>
+        <button onClick={()=>setTab('变式')}>审核 / 下发 {waiting}</button>
+        <button onClick={()=>setTab('Claude')}>导入结果</button>
+        <button disabled={!words.length&&!drafts.some(d=>!d.options?.length&&d.stem.trim()&&d.answer.trim()&&!ms.find(m=>m.id===d.mistakeId)?.variants.some(v=>v.pid===d.id&&v.doneAt))} onClick={()=>setPrinting('daily')}>纸笔预览 · 未完成大题与词汇</button>
+        {!!papers.length&&<details><summary>纸笔记录 · 仅家长核对，不计复习</summary>{papers.map(({key,value})=>{
+          const p=value as {title:string;at:number;variants:string[][];words:[string,number][];checked?:boolean}
+          return <p key={key}>{fmt(p.at)} · {p.title} · {p.variants.length} 题 / {p.words.length} 词
+          {p.variants.map(([id,mid])=><span key={id}> · {ms.find(m=>m.id===mid)?.subject} {id.slice(-5)} {ms.find(m=>m.id===mid)?.variants.find(v=>v.pid===id)?.doneAt?'已回传':'待核对'}</span>)}
+          <button onClick={()=>db.kv.put({key,value:{...p,checked:!p.checked}})}>{p.checked?'已人工核对 · 撤回':'确认已人工核对'}</button></p>
+        })}</details>}
+        <Worksheet ms={ms} ns={ns} savedAt={st.savedAt}/>
+      </Card>}
       {st.pulledAt && <ImageStatus img={img} />}
       {!st.pulledAt && <p className="pwarn small">第一次用：先点右上角「拉取最新」，把妹妹 iPad 同步上来的错题、Notes 和单词本 拉到这台设备。</p>}
       <div className="seg wrap" role="tablist">
         {(['总览', '错题', '变式', 'Claude'] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {t === '变式' ? `变式题${drafts.length ? `（${waiting} 待发 / 共 ${drafts.length}）` : ''}` : t === 'Claude' ? '用 Claude 出题' : t}
+            {t === '变式' ? `变式题${drafts.length ? `（${waiting} 待发 / 共 ${drafts.length}）` : ''}` : t === 'Claude' ? 'ChatGPT / Claude 导入' : t}
           </button>
         ))}
       </div>
       {tab === '总览' && <Overview ms={ms} ns={ns} drafts={drafts} onPick={(sub) => { setTab('错题'); setSel(new Set()); setFilterSub(sub); }} />}
       {tab === '错题' && <MistakeList ms={ms} ns={ns} drafts={drafts} sel={sel} setSel={setSel} go={go} onMade={() => setTab('变式')} />}
-      {tab === '变式' && <Drafts drafts={drafts} ms={ms} onPrint={() => setPrinting(true)} />}
+      {tab === '变式' && <Drafts drafts={drafts} ms={ms} onPrint={setPrinting} />}
       {tab === 'Claude' && <ClaudeTab ms={ms} ns={ns} st={st} onImported={() => setTab('变式')} />}
       <hr />
       <p className="muted small">
@@ -287,6 +307,13 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
   const [open, setOpen] = useState<string | null>(null);
   const [perQ, setPerQ] = useState(1);
   const [ask, setAsk] = useState('');
+  const [limits,setLimits]=useState('每日总量优先于每题建议，不必凑数。数学最多5（4简洁选择+1建模大题），物理最多3选择+1情境建模大题，可只选一科出大题。化学、生物各2–3选择，不出大题。其余简洁，考逻辑、原理、条件和概念辨析。');
+  const [perItem,setPerItem]=useState<Record<string,string>>({});
+  const [stars,setStars]=useState(-1);
+  const [showHidden,setHidden]=useState(false);
+  type Mark={stars:number;hidden:boolean};
+  const marks=useLive(async()=>Object.fromEntries((await db.kv.where('key').startsWith('attention:').toArray()).map(r=>[r.key.slice(10),r.value as Mark])),[])||{};
+  const mark=(id:string,p:Partial<Mark>)=>db.kv.put({key:'attention:'+id,value:{...marks[id],...p}});
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [stop, setStop] = useState<AbortController | null>(null);
@@ -295,10 +322,11 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
     const k = q.trim().toLowerCase();
     return ms
       .filter((m) => !m.microOf && (!sub || m.subject === sub) && (!status || m.status === status))
+      .filter(m=>(showHidden||!marks[m.id]?.hidden)&&(stars<0||(marks[m.id]?.stars||0)===stars))
       .filter((m) => !noV || (!m.variants.length && !drafts.some((d) => d.mistakeId === m.id)))
       .filter((m) => !k || [m.stem.markdown, m.core?.text, noteOf.get(mistakeNoteId(m.id))?.markdown, placeOf(m.subject, m.nodeIds[0]).title].join(' ').toLowerCase().includes(k))
-      .sort((a, b) => b.createdAt - a.createdAt);
-  }, [ms, sub, status, q, noV, drafts, noteOf]);
+      .sort((a,b)=>(marks[b.id]?.stars||0)-(marks[a.id]?.stars||0)||Number(b.status==='待变式验证')-Number(a.status==='待变式验证')||b.createdAt-a.createdAt);
+  }, [stars,marks,showHidden,ms, sub, status, q, noV, drafts, noteOf]);
   const picked = ms.filter((m) => sel.has(m.id));
   const toggle = (id: string) => {
     const s = new Set(sel);
@@ -373,6 +401,9 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
           </button>
         )}
       </div>
+      <label>关注优先 <select value={stars} onChange={e=>setStars(+e.target.value)}>{['全部','未标','★ 基本 OK','★★ 观察','★★★ 跟进'].map((x,i)=><option key={x} value={i-1}>{x}</option>)}</select></label>
+      <label><input type="checkbox" checked={showHidden} onChange={e=>setHidden(e.target.checked)}/>含已放心</label>
+      <details><summary>ChatGPT 每日上限和题型（可改）</summary><textarea rows={4} style={{width:'100%'}} value={limits} onChange={e=>setLimits(e.target.value)}/></details>
       <ul className="plist">
         {list.map((m) => {
           const p = placeOf(m.subject, m.nodeIds[0]);
@@ -382,7 +413,11 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
             <li key={m.id} className={sel.has(m.id) ? 'on' : ''}>
               <input type="checkbox" className="pick" aria-label="选这题" checked={sel.has(m.id)} onChange={() => toggle(m.id)} />
               <div className="pmain">
-                <button className="ghost prow" onClick={() => setOpen(open === m.id ? null : m.id)}>
+                {sel.has(m.id)&&<input aria-label="逐题要求" placeholder="本题要求（可选）" value={perItem[m.id]||''} onChange={e=>setPerItem({...perItem,[m.id]:e.target.value})}/>}
+                <div>{[1,2,3].map(n=><button key={n} aria-label={n+'星'} onClick={()=>mark(m.id,{stars:marks[m.id]?.stars===n?0:n})}>{n<=(marks[m.id]?.stars||0)?'★':'☆'}</button>)}
+                <button onClick={()=>mark(m.id,{hidden:!marks[m.id]?.hidden})}>{marks[m.id]?.hidden?'恢复关注':'已放心'}</button>
+                {m.studyGroup} {dn?'有草稿或已发':m.status==='待变式验证'&&!m.variants.length?'待出题':''}</div>
+                <button className="ghost prow"  onClick={() => setOpen(open === m.id ? null : m.id)}>
                   <span className="kb-where">
                     {m.subject} · {[p.title, p.detail].filter(Boolean).join(' › ') || '没挂知识点'}
                   </span>
@@ -450,6 +485,19 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
             道
           </label>
           <input aria-label="出题要求" placeholder="要求（可不填）：难一点 / 换成大题 / 考易错点…" value={ask} onChange={(e) => setAsk(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          <button onClick={async()=>{try{
+            const p=await pack(assignment(picked,ns,perQ,[limits,ask,...picked.filter(m=>perItem[m.id]).map(m=>m.id+' '+perItem[m.id])].join('\n')));
+            if(!confirm('核对选题与资料\n'+p.questions.map(q=>q.material.slice(0,160)).join('\n')))return;
+            if(confirm('确定：写入私有仓库请求队列。取消：仅下载本地请求包。')){
+              await queueRequest(p);
+              const instruction='处理出题请求 '+p.requestId;
+              await copy(instruction); setMsg(instruction+' · 请发给已授权的小周，结果需再导入审核');
+            }else{
+              const key='parentRequest:'+p.requestId;
+              if(!await db.kv.get(key))await db.kv.put({key,value:{ids:p.questions.map(q=>q.mistakeId),ask:p.ask,state:'本地导出'}});
+              download(p.requestId+'.json',JSON.stringify(p,null,2));
+            }
+          }catch(e){setMsg(String(e))}}}>用 ChatGPT 出变式</button>
           {stop ? (
             <button onClick={() => stop.abort()}>停</button>
           ) : (
@@ -461,7 +509,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
             disabled={!!busy}
             onClick={async () => {
               const t = claudeBrief(picked, ns, { perQ, ask });
-              setMsg((await copy(t)) ? `复制好了（${t.length} 字，含 ${picked.length} 道题和她的笔记）：粘到 claude.ai 里发送，再把 Claude 回的整段贴到「用 Claude 出题」页。` : '浏览器不让复制：点「下载」存成文件，再拖进 claude.ai。');
+              setMsg((await copy(t)) ? `复制好了（${t.length} 字，含 ${picked.length} 道题和她的笔记）：粘到 claude.ai 里发送，再把 Claude 回的整段贴到「ChatGPT / Claude 导入」页。` : '浏览器不让复制：点「下载」存成文件，再拖进 claude.ai。');
             }}
           >
             复制给 Claude
@@ -484,7 +532,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
 }
 
 // ---------------- 变式题：看、改、打印、发到 iPad ----------------
-function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]; onPrint: () => void }) {
+function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]; onPrint: (rows:VariantDraft[]) => void }) {
   // 「自己出一道」新建的空题直接打开编辑
   const [edit, setEdit] = useState<string | null>(null);
   const blank = [...drafts].sort((a, b) => b.createdAt - a.createdAt).find((d) => !d.stem.trim())?.id;
@@ -496,7 +544,7 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
   const [show, setShow] = useState<'待发' | '已发' | '全部'>('待发');
   const byId = new Map(ms.map((m) => [m.id, m]));
   const list = drafts.filter((d) => show === '全部' || (show === '待发' ? !d.sentAt : !!d.sentAt)).sort((a, b) => b.createdAt - a.createdAt);
-  const picked = drafts.filter((d) => d.pick && d.stem.trim() && d.answer.trim());
+  const picked = list.filter((d) => d.pick && d.stem.trim() && d.answer.trim());
   /** 删掉：发过的同时从她的 iPad 上拿掉 */
   const remove = async (ds: VariantDraft[]) => {
     const sent = ds.filter((d) => d.sentAt || byId.get(d.mistakeId)?.variants.some((v) => v.pid === d.id));
@@ -532,7 +580,7 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
         <button className="ghost" onClick={() => setAll(!list.every((d) => d.pick))}>
           {list.length && list.every((d) => d.pick) ? '取消全选' : '全选'}
         </button>
-        <button className="primary" disabled={!picked.length} onClick={onPrint}>
+        <button className="primary" disabled={!picked.length} onClick={()=>onPrint(picked)}>
           打印所选（{picked.length}）
         </button>
         <button disabled={!picked.length || busy} onClick={() => remove(picked)}>
@@ -544,6 +592,7 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
             setBusy(true);
             setMsg('');
             try {
+              if(!confirm('已逐题核对关联、题图和解析，并独立验算答案？确认发送 '+picked.length+' 题'))return;
               const n = await sendDrafts(picked);
               setMsg(`发好了 ${n} 道。妹妹的 iPad 下次打开（联网）会收到，到「待变式验证」复习那一步就做这道题。`);
             } catch (e) {
@@ -557,7 +606,7 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
         </button>
       </div>
       {msg && <p className="small">{msg}</p>}
-      <p className="muted small">DeepSeek 出的题出完会另开一次独立解一遍，答案对得上才留下（标「已校验」）；Claude 出的和你自己改过的，发之前请自己看一眼答案。</p>
+      <p className="muted small">DeepSeek 出的题出完会另开一次独立解一遍，答案对得上才留下（标「已校验」）；ChatGPT、Claude 及人工修改的题须独立验算后再发。</p>
       <ol className="plist drafts">
         {list.map((d) => {
           const m = byId.get(d.mistakeId);
@@ -569,7 +618,8 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
                   原题：{m ? <FigMd text={`${m.subject} · ${mistakeTitle(m)}`} inline /> : '（原题不在了）'}
                 </div>
                 <div className="row wrap small">
-                  <Badge>{d.source}</Badge>
+                  <Badge>{d.source}</Badge>{d.requestId && <small>请求 {d.requestId.slice(0,10)}</small>}
+                  {m?.variants.find(v=>v.pid===d.id)?.doneAt?'已完成':m?.variants.find(v=>v.pid===d.id)?.work?.length?'待批改':''}
                   {d.checked && <Badge tone="ok">已校验</Badge>}
                   {(() => {
                     const v = theirs(d);
@@ -587,10 +637,10 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
                     <QuestionView stem={d.stem || '（还没写题目，点「改」）'} options={d.options} figures={d.figures} />
                     <details>
                       <summary className="small">答案和解析</summary>
-                      <p>
+                      <div>
                         <b>答案：</b>
                         <FigMd text={d.answer} inline />
-                      </p>
+                      </div>
                       <FigMd text={d.solution} />
                       {d.changed && <p className="muted small">改了什么：{d.changed}</p>}
                     </details>
@@ -733,7 +783,12 @@ function DraftEditor({ d, m, onDone }: { d: VariantDraft; m?: Mistake; onDone: (
 function DraftPrint({ drafts, ms, onBack }: { drafts: VariantDraft[]; ms: Mistake[]; onBack: () => void }) {
   const [title, setTitle] = useState(`变式练习 · ${new Date().toLocaleDateString('zh-CN')}`);
   const [space, setSpace] = useState(true);
-  const [answers, setAnswers] = useState(true);
+  const [answers, setAnswers] = useState(false);
+  const [reverse,setReverse]=useState(false);
+  const [omit,setOmit]=useState<string[]>([]);
+  const words=(useLive(async()=>dueVocab(await db.vocab.toArray(),Date.now(),Infinity).queue,[])||[]);
+  const kept=words.filter(w=>!omit.includes(w.lemma));
+  const paper=drafts.filter(d=>!omit.includes('id:'+d.id));
   const [origin, setOrigin] = useState(true);
   const byId = new Map(ms.map((m) => [m.id, m]));
   return (
@@ -749,6 +804,9 @@ function DraftPrint({ drafts, ms, onBack }: { drafts: VariantDraft[]; ms: Mistak
           </div>
         </div>
         <div className="row wrap small">
+          <details><summary>选题和词汇</summary>{[...drafts.map(d=>'id:'+d.id),...words.map(w=>w.lemma)].map((x,i)=><label key={x}><input type="checkbox" checked={!omit.includes(x)} onChange={()=>setOmit(omit.includes(x)?omit.filter(y=>y!==x):[...omit,x])}/>{drafts[i]?.stem.slice(0,20)||x}</label>)}</details>
+          <label><input type="checkbox" checked={reverse} onChange={()=>setReverse(!reverse)}/>中译英</label>
+          <button onClick={()=>db.kv.put({key:'paper:'+new Date().toLocaleDateString('sv-SE')+':'+JSON.stringify([paper.map(d=>d.id),kept.map(w=>[w.lemma,dueSense(w).sense]),reverse]),value:{title,at:Date.now(),variants:paper.map(d=>[d.id,d.mistakeId]),words:kept.map(w=>[w.lemma,dueSense(w).sense])}}).then(()=>alert('已记录打印，不计作答'))}>确认已打印</button>
           <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="卷子标题" style={{ flex: 1, minWidth: 240 }} />
           <label className="check">
             <input type="checkbox" checked={space} onChange={(e) => setSpace(e.target.checked)} /> 每题后留作答空白
@@ -764,7 +822,7 @@ function DraftPrint({ drafts, ms, onBack }: { drafts: VariantDraft[]; ms: Mistak
       </div>
       <h2 className="print-title">{title}</h2>
       <ol className="print-qs">
-        {drafts.map((d, i) => (
+        {paper.map((d, i) => (
           <li key={d.id} className="print-q">
             <div className="small muted">{byId.get(d.mistakeId)?.subject}</div>
             <QuestionView number={i + 1} stem={d.stem} options={d.options} figures={d.figures} />
@@ -772,19 +830,21 @@ function DraftPrint({ drafts, ms, onBack }: { drafts: VariantDraft[]; ms: Mistak
           </li>
         ))}
       </ol>
+      {kept.map(w=><p key={w.lemma}>{reverse?w.card.senses[dueSense(w).sense]?.zh:w.lemma} __________________</p>)}
       {answers && (
         <section className="print-answers">
-          <h2>答案与解析</h2>
-          {drafts.map((d, i) => {
+          <h2>家长版 · 答案与解析</h2>
+          {kept.map(w=><p key={w.lemma}>{w.lemma} · {w.card.senses[dueSense(w).sense]?.zh}</p>)}
+          {paper.map((d, i) => {
             const m = byId.get(d.mistakeId);
             return (
               <div key={d.id} className="print-ans">
                 <b>{i + 1}.</b> <b><FigMd text={d.answer} inline /></b>
                 <FigMd text={d.solution} />
                 {origin && m && (
-                  <p className="small muted">
+                  <div className="small muted">
                     对应错题：<FigMd text={mistakeTitle(m)} inline />（{m.source.kind} {m.source.date}）
-                  </p>
+                  </div>
                 )}
               </div>
             );
@@ -800,6 +860,7 @@ function ClaudeTab({ ms, ns, st, onImported }: { ms: Mistake[]; ns: Note[]; st: 
   const [paste, setPaste] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
+  const requests=useLive(()=>db.kv.where('key').startsWith('parentRequest:').toArray(),[])||[];
   const known = new Set(ms.map((m) => m.id));
   const all = () => {
     const files = kbFiles(ms, ns, 'chat');
@@ -824,11 +885,23 @@ function ClaudeTab({ ms, ns, st, onImported }: { ms: Mistake[]; ns: Note[]; st: 
           <li>粘到 claude.ai 发送。可以接着跟它说「第 2 题再难一点」之类的。</li>
           <li>把 Claude 最后的回答整段复制，贴到下面，点「导入这段」。</li>
         </ol>
-        <textarea rows={6} aria-label="贴 Claude 的回答" placeholder="把 Claude 的回答整段贴在这里（里面要有 ```json 那一段）" value={paste} onChange={(e) => setPaste(e.target.value)} style={{ width: '100%' }} />
+        {requests.map(({key,value})=>{const id=key.slice(14);const row=value as {state:string;repo?:string};return <p key={id} style={{overflowWrap:'anywhere'}}>{row.state} · {id}
+        <button onClick={()=>copy('处理出题请求 '+id)}>复制指令</button>
+        {row.repo&&<button disabled={!!busy} onClick={()=>run('导入',async()=> '新增草稿 '+await receive(id)+' 道')}>刷新结果</button>}</p>})}
+        <button onClick={()=>run('导入 ChatGPT',async()=>{
+          const id=prompt('请求编号（64 位）')?.trim();if(!id)return '取消';
+          return '新增待审核草稿 '+await receive(id)+' 道（已跳过重复）';
+        })}>从私人仓库按编号导入 ChatGPT 结果</button>
+        <textarea rows={6} aria-label="贴 ChatGPT 或 Claude 的回答" placeholder="把含 requestId 的 ChatGPT 结果或 Claude 的回答贴在这里（里面要有 ```json 那一段）" value={paste} onChange={(e) => setPaste(e.target.value)} style={{ width: '100%' }} />
         <button
           className="primary"
           disabled={!paste.trim()}
           onClick={async () => {
+            if(paste.includes('"requestId"')){
+              try{const j=JSON.parse(paste.slice(paste.indexOf('{'),paste.lastIndexOf('}')+1));
+              setMsg('待审核新增 '+await receive(j.requestId,j)+' 道');setPaste('');onImported()}catch(e){setMsg(String(e))}
+              return;
+            }
             const r = parseVariants(paste, known);
             if (r.ok.length) await addDrafts(r.ok);
             setMsg(r.ok.length ? `导入了 ${r.ok.length} 道，在「变式题」里。${r.bad.length ? `有 ${r.bad.length} 道没认出来：${r.bad.join('；')}` : ''}` : `没认出题目。${r.bad.join('；') || '要有 ```json 那一段（复制给 Claude 的内容里写了格式）。'}`);

@@ -1,3 +1,7 @@
+import MergeNotes from '../ui/MergeNotes'
+import {undoMerge} from '../lib/mergeNotes'
+import Tutor from "../ui/Tutor";
+import {combine,renameNotes} from '../lib/study';
 /**
  * 知识归纳 Notes（SPEC 8）：生物（按节）、英语、语文。
  * AI 起草（素材来自课本、错题、单词本、作文批注）→ 自己在编辑器里改（Markdown + 实时预览）→ A4 打印（右侧留手写批注栏，可批量）。
@@ -255,18 +259,28 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
     clearTimeout(saveT.current);
     const save = async () => {
       flush.current = null;
-      const title = note.mistakeId ? (mk ? mistakeTitle(mk) : note.title) : v.match(/^#\s+(.+)$/m)?.[1]?.trim() || note.title;
-      await db.notes.update(note.id, { markdown: v, title, images: noteImageIds(v), status: note.aiMarkdown && v === note.aiMarkdown ? 'AI 草稿' : '已修改', updatedAt: Date.now() });
+
+      await db.notes.update(note.id, { markdown: v, images: noteImageIds(v), status: note.aiMarkdown && v === note.aiMarkdown ? 'AI 草稿' : '已修改', updatedAt: Date.now() });
     };
     flush.current = save;
     saveT.current = setTimeout(save, 500);
   };
   return (
     <div className="page note-page">
+      {note.mergedFrom&&note.updatedAt===note.createdAt&&!note.review&&<button className="no-print" disabled={text!==note.markdown||!!flush.current} onClick={async()=>{
+        if(!confirm('撤回这次合并？只移除未改动的新篇和它的图片副本。'))return
+        try{await undoMerge(note.id);go('notes')}catch(e){alert(String(e))}
+      }}>撤回正文合并</button>}
+      {mk?.core?.text&&<details><summary>核心一句话</summary><FigMd text={mk.core.text}/></details>}
+      <Tutor key={note.id} context={note.title+"\n"+(text??note.markdown)} figures={noteImageIds((text??note.markdown).replace(/\]\(#orig:[\w-]+\)/g,""))} />
+      <div className="row wrap no-print">
+        {[true,false].map(manual=><button key={String(manual)} onClick={()=>renameNotes([{note:{...note,markdown:text??note.markdown},m:mk||undefined,virtual:false}],manual)}>{manual?'改标题':'AI 建议标题'}</button>)}
+        {note.previousTitles?.length&&<details><summary>旧标题</summary>{note.previousTitles.join(' · ')}</details>}
+      </div>
       <div className="row wrap no-print" style={{ justifyContent: 'space-between' }}>
         {mk ? (
           <h1 className="kb-title">
-            <FigMd text={mistakeTitle(mk)} inline /> {mk.core?.text.trim() ? mk.core.status !== '已确认' ? <Badge tone="warn">一句话待确认</Badge> : null : <Badge tone="warn">还没写核心一句话</Badge>}
+            <FigMd text={note.title} inline /> {mk.core?.text.trim() ? mk.core.status !== '已确认' ? <Badge tone="warn">一句话待确认</Badge> : null : <Badge tone="warn">还没写核心一句话</Badge>}
           </h1>
         ) : (
           <h1>
@@ -492,6 +506,8 @@ export function NotesPrint({ go }: { go: (r: string) => void }) {
               <FigMd text={n.title} inline />
             </h2>
           )}
+          {m?.core?.text&&<FigMd text={m.core.text}/>}
+          {!m&&n.previousTitles?.length?<h2>{n.title}</h2>:null}
           <NoteView markdown={n.markdown} />
         </article>
       ))}
@@ -516,6 +532,9 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
   const [creating, setCreating] = useState(!!seed);
   const [pick, setPick] = useState<Set<string>>(new Set());
   const [q, setQ] = useState('');
+  const [groupName,setGroupName]=useState('');
+  const [merging,setMerging]=useState<KbEntry[]|null>(null)
+  const [byChapter,setChapter]=useState(false);
   const [only, setOnly] = useState<KbFilter>('all');
   const allNotes = useLive(() => db.notes.toArray(), []);
   const mistakes = useLive(() => db.mistakes.toArray(), []);
@@ -526,20 +545,25 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
   const pendingOf = (e: KbEntry) => !!e.m?.core?.text.trim() && e.m.core.status !== '已确认';
   const mine = all.filter((e) => e.note.subject === subject);
   const nPending = mine.filter(pendingOf).length;
-  const shown = mine.filter((e) => only === 'all' || (only === 'mistake' ? !!e.m : only === 'own' ? !e.m : pendingOf(e)));
-  const groups = kbGroups(shown, subject);
+  const shown = mine.filter(e=>!groupName||!mine.some(x=>x.note.studyGroup===groupName)||e.note.studyGroup===groupName).filter((e) => only === 'all' || (only === 'mistake' ? !!e.m : only === 'own' ? !e.m : pendingOf(e)));
+  const chapters = kbGroups(shown, subject);
+  const groups = byChapter || !chapters.length ? chapters : [{key:'time',title:'最近更新',items:chapters.flatMap(g=>g.items).sort((a,b)=>b.e.note.updatedAt-a.e.note.updatedAt)}];
   // 搜索时搜全部科目
-  const hits = q.trim() ? searchNotes(all.map((e) => e.note), q.trim()) : null;
+  const hits = q.trim() ? searchNotes(all.map(e=>({...e.note,title:[e.note.title,e.m?.core?.text,e.note.studyGroup,...(e.note.previousTitles||[])].join(" ")})), q.trim()) : null;
   const byId = new Map(all.map((e) => [e.note.id, e]));
   const open = async (e: KbEntry) => go(`note/${e.virtual && e.m ? (await ensureMistakeNote(e.m)).id : e.note.id}`);
   const ids = groups.flatMap((g) => g.items.map((x) => x.e.note.id));
   const toggle = (id: string, on: boolean) => setPick((s) => { const x = new Set(s); if (on) x.add(id); else x.delete(id); return x; });
+  const selected=all.filter(e=>pick.has(e.note.id));
   const subjMistakes = mistakes.filter((m) => m.subject === subject && !m.deletedAt);
   return (
     <div className="page">
       <div className="row wrap no-print" style={{ justifyContent: 'space-between' }}>
+        {merging&&<MergeNotes items={merging} close={()=>setMerging(null)} created={id=>go('note/'+id)}/>}
         <h1>Notes · 知识库</h1>
-        <div className="row">
+        {mine.some(e=>e.note.studyGroup)&&<select aria-label="合并组" value={groupName} onChange={e=>setGroupName(e.target.value)}><option value="">全部合并组</option>{Array.from(new Set(mine.map(e=>e.note.studyGroup).filter(Boolean))).map(g=><option key={g}>{g}</option>)}</select>}
+        <button onClick={()=>setChapter(!byChapter)}>{byChapter?'按最近更新':'按章节分组'}</button>
+        <div className="row wrap">
           {pick.size > 0 && (
             <button
               onClick={() => {
@@ -550,6 +574,11 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
               🖨 打印所选（{pick.size}）
             </button>
           )}
+          {selected.length>0&&<>
+           <button disabled={selected.length<2} onClick={()=>setMerging(selected)}>合并正文</button>
+           <button disabled={selected.length<2} onClick={()=>combine(selected)}>合并同类项</button>
+           <button onClick={()=>combine(selected,true)}>解除关联</button>
+           <button onClick={()=>confirm('为所选 '+selected.length+' 篇请求 AI 标题，预览后再保存？')&&renameNotes(selected)}>建议标题</button></>}
           <button onClick={() => window.print()} title="按知识点打印「编号 · 章节 · 一句话」目录">
             打印目录
           </button>
@@ -558,7 +587,7 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
           </button>
         </div>
       </div>
-      <p className="muted small no-print">每道错题一篇：标题是「对应章节 · 核心一句话」，正文是这道题的笔记，都跟着错题走，不用自己选知识点。自己新建的归纳 Note 选好挂在哪个知识点，也排在这里。</p>
+      <p className="muted small no-print">每道错题一篇：标题与核心一句话分别维护，正文是这道题的笔记，都跟着错题走，不用自己选知识点。自己新建的归纳 Note 选好挂在哪个知识点，也排在这里。</p>
       <div className="row wrap no-print">
         <div className="seg wrap">
           {SUBJECTS.map((s) => (
@@ -566,7 +595,7 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
               key={s}
               className={subject === s ? 'on' : ''}
               onClick={() => {
-                setSubject(s);
+                setSubject(s);setGroupName("");
                 setPick(new Set());
                 setCreating(false);
                 sessionStorage.setItem('notesSubject', s);
@@ -662,6 +691,7 @@ function KbRow({ e, no, detail, picked, onPick, onOpen, subjectBadge, snippet, q
   const bad = m?.subject === '生物' && m.core?.text ? parseCitations(m.core.text).filter((c) => !c.valid) : [];
   const badges = (
     <>
+      {n.studyGroup&&<Badge>同类 · {n.studyGroup}</Badge>}
       {m && !m.core?.text.trim() && <Badge tone="warn">还没写一句话</Badge>}
       {m?.core?.text.trim() && m.core.status !== '已确认' && <Badge tone="warn">待确认</Badge>}
       {m?.subject === '生物' && m.core?.status === '已确认' && <Badge tone="ok">已对照课本</Badge>}
@@ -823,14 +853,14 @@ export function NoteReviewPage({ go }: { go: (r: string) => void }) {
           {(mq?.nodeIds[0] || note.nodeId) ? ` · 🌳 ${nodePath(note.subject, (mq?.nodeIds[0] || note.nodeId)!)}` : ''}
         </div>
         {mq ? (
-          // 错题 Note 的标题就是核心一句话（答案），回想时先看题
+          // 回想时先看题，核对时显示具体核心句
           phase === 'recall' ? (
             <div className="nr-stem">
               <FigMd text={mq.stem.markdown} figures={mq.images.figures} />
             </div>
           ) : (
             <h2 className="nr-title">
-              💡 <FigMd text={mistakeTitle(mq)} inline />
+              💡 <FigMd text={mq.core?.text||note.title} inline />
             </h2>
           )
         ) : (

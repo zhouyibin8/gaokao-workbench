@@ -35,6 +35,7 @@ const OUTBOX_FORMAT = 'gaokao-parent-outbox';
 export const VARIANTS_FORMAT = 'gaokao-variants';
 
 export interface VariantDraft {
+  requestId?: string;
   id: string;
   mistakeId: string;
   stem: string;
@@ -256,13 +257,13 @@ export const FORMAT_SPEC = `只输出一个 \`\`\`json 代码块，格式：
 \`\`\`
 不是选择题就不要 options。`;
 
-export function variantRules(perQ: number, ask: string) {
+export function variantRules(perQ: number, ask: string, flexible=false) {
   return [
-    `- 每道错题出 ${perQ} 道变式，考同一个考点、同一个方法（看「核心一句话」和她的笔记）。${perQ > 1 ? '几道之间情境也要互不相同。' : ''}`,
+    flexible ? `- 每道错题建议 ${perQ} 道，总量和题型按家长要求，可跨题型，允许跳过。` : `- 每道错题出 ${perQ} 道变式，考同一个考点、同一个方法（看「核心一句话」和她的笔记）。${perQ > 1 ? '几道之间情境也要互不相同。' : ''}`,
     VARIANT_CORE,
     '- 自己独立再解一遍确认答案对，不确定的不要出。',
     '- 原题有配图的：不能依赖原图，需要图就改成文字描述的情境。',
-    '- 原题是选择题就出选择题。',
+    flexible ? '' : '- 原题是选择题就出选择题。',
     '- 针对她的错因和笔记里写的易错点设计，让她这次能检验自己是不是真的会了。',
     ask.trim() ? `- 家长的要求：${ask.trim()}` : '',
   ]

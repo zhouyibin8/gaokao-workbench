@@ -1,3 +1,4 @@
+import Tutor,{tutorContext} from "../ui/Tutor";
 /**
  * 错题详情 + 复盘与诊断（SPEC 4.3）。
  * 顺序：学生先复盘（选错因 + 写一句反思）→ AI 诊断 → 先看「错在哪一步」和「你的判断 vs AI」→
@@ -6,7 +7,7 @@
 import { useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { diagnose, makeVariant } from '../lib/ai';
+import { diagnose } from '../lib/ai';
 import { causeName, causesFor, customCause, parseCustomCause, recentCustomCauses, rememberCustomCauses } from '../lib/causes';
 import { explainError } from '../lib/llm';
 import { patchMistake, softDeleteMistake, useImageURL, useLive } from '../lib/mistakes';
@@ -379,7 +380,7 @@ function MicroCardView({ m, go }: { m: Mistake; go: (r: string) => void }) {
 export default function MistakePage({ id, go }: { id: string; go: (r: string) => void }) {
   const m = useLive(() => db.mistakes.get(id), [id]);
   const settings = useSettings();
-  const [variantMsg, setVariantMsg] = useState('');
+
   // 在这一页划选、截图、📌 摘进 Note 时，带上这道题的出处和知识点
   useClipContext(m && !m.deletedAt ? { subject: m.subject, nodeIds: m.nodeIds, mistakeId: m.id, hint: noteSeedFrom(m).category, source: mistakeSource(m) } : null, [m?.id, m?.nodeIds?.join(), m?.deletedAt]);
   if (m === undefined) return <p className="muted">加载中…</p>;
@@ -408,21 +409,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
     }
   };
   const setTrack = (t: Track) => patchMistake(m.id, (x) => ({ ...x, track: t === defaultTrack(x) ? undefined : t }));
-  const genVariant = async () => {
-    setVariantMsg('生成中…');
-    try {
-      const v = await makeVariant(m, { onStatus: setVariantMsg });
-      if (!v) {
-        await patchMistake(m.id, (x) => ({ ...x, variantSkipped: true }));
-        setVariantMsg('3 次生成的答案都没通过独立校验，本题暂不生成变式（复习时用原题验证）。');
-      } else {
-        await patchMistake(m.id, (x) => ({ ...x, variants: [...x.variants, v], variantSkipped: false }));
-        setVariantMsg('');
-      }
-    } catch (e) {
-      setVariantMsg(explainError(e));
-    }
-  };
+
 
   const reflected = !!m.reflection;
   const coreOk = m.core?.status === '已确认';
@@ -527,6 +514,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </Card>
       </div>
 
+      <Tutor key={m.id} m={m} context={tutorContext(m)} figures={[...new Set([...m.images.figures,m.images.stem,m.images.mine,m.images.key].filter((x):x is string=>!!x))]} />
       <McqCard m={m} />
       <ChineseCard m={m} go={go} />
       <ReadingCard m={m} />
@@ -683,7 +671,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       )}
 
       {m.status !== '待复盘' && !light && track === '解题' && (
-        <Card title="掌握前的最后一关" actions={variantPlanOf(m) === 'ai' ? <button onClick={genVariant}>生成一道变式</button> : null}>
+        <Card title="掌握前的最后一关">
           <p className="muted small">原题连续做对后，用什么确认「真的会了」：</p>
           <div className="seg wrap" style={{ marginBottom: 8 }}>
             {(['ai', 'peer', 'delay'] as const).map((p) => (
@@ -698,9 +686,9 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
               : variantPlanOf(m) === 'peer'
                 ? '从错题库里找同一知识点的另一道题来做；找不到就改成隔 14 天独立重做原题。'
                 : '不出新题：最后一次原题重做至少隔 14 天，独立做对就算掌握。'}
-            {figureDependent(m) && ' 这道题依赖配图，AI 改条件容易和图矛盾，所以默认不出 AI 变式。'}
+            {figureDependent(m) && ' 这道题依赖配图，默认用同知识点的题验证。'}
           </p>
-          {variantMsg && <p className="small">{variantMsg}</p>}
+          {variantPlanOf(m)==='ai' && !m.variantSkipped && !m.variants.length && <p>等待家长下发</p>}
           {m.variantSkipped && !m.variants.length && <p className="small muted">本题暂不生成变式，复习时用原题验证。</p>}
           {m.variants.map((v, i) => (
             <details key={i} className="variant">

@@ -1,3 +1,4 @@
+import Storage from "../ui/Storage";
 /** 用量统计 + 备份导出/导入 + 考前模式 */
 import { useState } from 'react';
 import { Card } from '../components';
@@ -117,6 +118,7 @@ function agg(rows: UsageLog[]) {
     fail: rows.filter((r) => !r.ok).length,
     inT: rows.reduce((a, r) => a + r.inTokens, 0),
     hit: rows.reduce((a, r) => a + (r.cacheHitTokens || 0), 0),
+    thought:rows.reduce((a,r)=>a+(r.reasoningTokens||0),0),
     outT: rows.reduce((a, r) => a + Math.max(0, r.outTokens), 0),
     cost,
     unknown,
@@ -136,7 +138,7 @@ export default function DataPage() {
   const [busy, setBusy] = useState(false);
 
   const byPurpose = new Map<string, UsageLog[]>();
-  for (const r of rows || []) byPurpose.set(r.purpose, [...(byPurpose.get(r.purpose) || []), r]);
+  for (const r of rows || []) {const label=[r.role,r.model,r.purpose].join(' · ');byPurpose.set(label,[...(byPurpose.get(label)||[]),r])}
   const total = agg(rows || []);
 
   const doExport = async () => {
@@ -146,7 +148,7 @@ export default function DataPage() {
       const { blob, name, counts } = await exportBackup();
       const file = new File([blob], name, { type: 'application/zip' });
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: name }).catch(() => {});
+        await navigator.share({ files: [file], title: name });
       } else {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -155,8 +157,10 @@ export default function DataPage() {
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       }
       setMsg(`已导出 ${counts.mistakes} 道错题、${counts.vocab} 个单词、${counts.essays} 篇作文、${counts.images} 张图片（不含 API Key）。存到「文件」或网盘里。`);
+      return true;
     } catch (e) {
       setMsg(`导出失败：${(e as Error).message}`);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -202,8 +206,8 @@ export default function DataPage() {
                 <tr>
                   <th>用途</th>
                   <th>次数</th>
-                  <th>输入</th>
-                  <th>输出</th>
+                  <th>输入（缓存）</th>
+                  <th>输出（思考）</th>
                   <th>费用</th>
                 </tr>
               </thead>
@@ -215,8 +219,8 @@ export default function DataPage() {
                     <tr key={p}>
                       <td>{p}</td>
                       <td>{a.n}</td>
-                      <td>{k(a.inT)}</td>
-                      <td>{k(a.outT)}</td>
+                      <td>{k(a.inT)}（{k(a.hit)}）</td>
+                      <td>{k(a.outT)}（{k(a.thought)}）</td>
                       <td>¥{a.cost.toFixed(3)}</td>
                     </tr>
                   ))}
@@ -227,6 +231,7 @@ export default function DataPage() {
       </Card>
 
       <Card title="备份">
+        <Storage backup={doExport}/>
         <p className="muted small">
           数据只存在这台 iPad 的浏览器里（{counts ? `${counts.m} 道错题、${counts.v} 个单词、${counts.e} 篇作文、${counts.i} 张图片` : '…'}）。删除主屏幕图标或清除 Safari 数据会一起删掉，请定期导出。
         </p>

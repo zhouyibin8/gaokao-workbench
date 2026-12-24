@@ -153,9 +153,10 @@ export interface Variant {
   /** 做错了怎么记：和原题放一起（原题进今天复习）/ 另记新错题 / 两个都要 */
   filed?: '原题' | '新题' | '都要';
 }
-export type VariantSource = 'AI' | 'DeepSeek' | 'Claude' | '家长';
+export type VariantSource = 'AI' | 'DeepSeek' | 'Claude' | 'ChatGPT' | '家长';
 
 export interface Review {
+  assisted?:boolean;
   at: number;
   kind: ReviewKind;
   /** 看答案前的把握度：会 = 有把握，半会 = 不太确定，不会 */
@@ -177,6 +178,9 @@ export interface Review {
 }
 
 export interface Mistake {
+  corrected?: boolean;
+  tutoring?: {question:string; text:string; at:number}[];
+  studyGroup?: string;
   id: string;
   subject: MistakeSubject;
   createdAt: number;
@@ -444,6 +448,9 @@ export interface Exam {
 
 export type NoteSubject = '数学' | '物理' | '化学' | '生物' | '英语' | '语文';
 export interface Note {
+  mergedFrom?: {id:string; nodeId?:string; mistakeId?:string; virtual:boolean}[];
+  studyGroup?: string;
+  previousTitles?: string[];
   id: string;
   subject: NoteSubject;
   /** 生物：节；英语：话题词汇 / 语法专题 / 写作素材 / 高频错误；语文：文言 / 古诗鉴赏 / 默写易错字 / 作文素材 / 语言文字运用 */

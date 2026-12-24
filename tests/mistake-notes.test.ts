@@ -17,9 +17,9 @@ beforeEach(async () => {
   await Promise.all([db.mistakes.clear(), db.notes.clear(), db.images.clear()]);
 });
 
-describe('错题 Note：标题是一句话、知识点跟着错题', () => {
-  it('标题：核心一句话，没有就用题目开头（公式换成能读的）', () => {
-    expect(mistakeTitle(mk({ core: { text: ' 错位相减最后一项别漏 ', status: '已确认' } as Mistake['core'] }))).toBe('错位相减最后一项别漏');
+describe('错题 Note：标题与核心句分离、知识点跟着错题', () => {
+  it('无章节时用题目开头（公式换成能读的）', () => {
+    expect(mistakeTitle(mk({ core: { text: ' 错位相减最后一项别漏 ', status: '已确认' } as Mistake['core'] }))).toBe('已知数列 a_n 满足 a_1=1，求通项公式。');
     expect(mistakeTitle(mk({}))).toBe('已知数列 a_n 满足 a_1=1，求通项公式。');
     expect(stemTitle(mk({ stem: { markdown: '![](img:x)' } }))).toBe('（图片题）');
     expect(plainMath('a_n=\\frac{1}{n(n+1)}, \\{n\\cdot 2^n\\}, \\dfrac{\\pi}{2}, \\ce{H2SO4}')).toBe('a_n=1/(n(n+1)), {n· 2^n}, π/2, H2SO4');
@@ -30,7 +30,7 @@ describe('错题 Note：标题是一句话、知识点跟着错题', () => {
     await db.mistakes.put(mk({ core: { text: '乘公比再相减', status: '已确认' } as Mistake['core'], note: { markdown: noteMd, images: ['i1'], updatedAt: 7 } }));
     expect(await migrateMistakeNotes()).toBe(1);
     const n = (await db.notes.get(mistakeNoteId('m')))!;
-    expect(n).toMatchObject({ mistakeId: 'm', markdown: noteMd, images: ['i1'], title: '乘公比再相减', category: '错题', updatedAt: 7 });
+    expect(n).toMatchObject({ mistakeId: 'm', markdown: noteMd, images: ['i1'], title: '已知数列 a_n 满足 a_1=1，求通项公式。', category: '错题', updatedAt: 7 });
     expect((await db.images.get('i1'))!.mistakeId).toBe('mn_m');
     expect((await db.mistakes.get('m'))!.note).toBeUndefined();
     // 清理错题图片时不会把搬走的图删掉
@@ -87,9 +87,9 @@ describe('知识库列表', () => {
   it('条目：有一句话或笔记的错题 + 自己的 Note；删了的、小卡片、别的科不算；没写笔记的是虚拟的', () => {
     const es = kbEntries(notes, ms, '数学');
     expect(es.map((e) => [e.note.id, e.virtual, e.note.title]).sort()).toEqual([
-      ['mn_a', true, '错位相减'],
-      ['mn_b', true, '裂项相消'],
-      ['mn_c', false, '已知数列 a_n 满足 a_1=1，求通项公式。'],
+      ['mn_a', true, '创新拔高册 › 题型五：特征根'],
+      ['mn_b', true, '创新拔高册 › 题型五：特征根'],
+      ['mn_c', false, '数列求和方法'],
       ['own', false, '数列求和方法'],
       ['w', false, '随手摘'],
     ]);

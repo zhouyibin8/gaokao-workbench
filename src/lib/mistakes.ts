@@ -29,6 +29,7 @@ export function newMistake(subject: MistakeSubject): Mistake {
     answerKey: { status: '稍后补' },
     nodeIds: [],
     hintLevelViewed: 0,
+    corrected:false,
     status: '待复盘',
     srs: { step: 0, nextReviewAt: 0, consecutiveCorrect: 0 },
     reviews: [],

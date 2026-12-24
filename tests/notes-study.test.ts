@@ -17,7 +17,7 @@ describe('Note 间隔复习', () => {
     expect([b.step, b.nextReviewAt - d0]).toEqual([3, 7 * DAY]); // 第 3 档 14 天 → 7 天
     const c = rateNote({ ...a, step: 4 }, '忘了', t0);
     expect([c.step, c.nextReviewAt - d0, c.history.length]).toEqual([0, DAY, 2]);
-    expect(rateNote({ ...a, step: 5 }, '记得', t0).nextReviewAt - d0).toBe(60 * DAY);
+    expect(rateNote({ ...a, step: 5 }, '记得', t0).nextReviewAt).toBe(new Date(2026, 0, 10 + 60).getTime()); // 60 个本地日，跨夏令时仍是零点
   });
   it('到期的按到期时间排；没加入复习的不算', () => {
     const ns = [note({ id: 'x', review: { step: 0, nextReviewAt: 5, history: [] } }), note({ id: 'y', review: { step: 0, nextReviewAt: 2, history: [] } }), note({ id: 'z' }), note({ id: 'w', review: { step: 0, nextReviewAt: 99, history: [] } })];

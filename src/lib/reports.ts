@@ -100,8 +100,9 @@ export function reportPath(key: string): string {
 }
 
 /** 新建或覆盖仓库里的一个文件（需要 token 有 Contents 读写权限） */
-export async function putRepoFile(path: string, content: string | Uint8Array, message: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function putRepoFile(path: string, content: string | Uint8Array, message: string, fetchImpl: typeof fetch = fetch, expectedRepo?:string): Promise<void> {
   const src = await getTbSource();
+  if(expectedRepo && src.repo!==expectedRepo)throw Error("仓库配置已更改，请重新确认");
   if (!src.token) throw new Error('还没有填 GitHub token（在「课本」页填）');
   const url = `https://api.github.com/repos/${src.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
   const headers = { Authorization: `Bearer ${src.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };

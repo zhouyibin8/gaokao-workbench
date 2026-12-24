@@ -10,6 +10,7 @@ export interface UsageLog {
   model: string;
   inTokens: number;
   outTokens: number;
+  reasoningTokens?: number;
   cacheHitTokens?: number;
   purpose: string;
   transport: string;

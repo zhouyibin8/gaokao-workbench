@@ -66,7 +66,7 @@ export function nextFade(m: Pick<Mistake, 'fade' | 'reviews' | 'diagnosis'>, kin
   return m.fade;
 }
 
-export const VARIANT_PLAN_LABEL: Record<VariantPlan, string> = { ai: 'AI 出变式题', peer: '同知识点的另一道题', delay: '隔 14 天独立重做原题' };
+export const VARIANT_PLAN_LABEL: Record<VariantPlan, string> = { ai: '家长下发变式题', peer: '同知识点的另一道题', delay: '隔 14 天独立重做原题' };
 export type Track = '解题' | '背诵';
 export const TRACKS: Track[] = ['解题', '背诵'];
 export const DEFAULT_TRACK_INTERVALS: Record<Track, number[]> = { 解题: [3, 8, 21, 45, 90], 背诵: [1, 2, 4, 7, 15, 30, 60] };

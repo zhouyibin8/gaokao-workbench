@@ -150,7 +150,7 @@ export async function explainSheetItem(
     const user = PSX.user({ ...q, hasImage: !!crop });
     const { value } = await callJSON(
       {
-        role: crop ? 'vision' : 'reasoning',
+        role: crop ? 'tutorVision' : 'tutor',
         purpose: '整页批改·讲解',
         system: PSX.system(subject, !!crop),
         user: crop ? [await img(crop), { type: 'text', text: user }] : user,
@@ -172,7 +172,7 @@ export async function explainSheetItem(
     messages.push({ role: 'assistant', content: t.a });
   }
   messages.push({ role: 'user', content: `${PSX.FOLLOW_UP}\n【追问】${ask}` });
-  const r = await chat({ role: useImg ? 'vision' : 'reasoning', purpose: '整页批改·追问', messages, timeoutMs: 180000, signal });
+  const r = await chat({ role: useImg ? 'tutorVision' : 'tutor', purpose: '整页批改·追问', messages, timeoutMs: 180000, signal });
   const v = r.text.replace(/^```(?:markdown|md)?\s*\n/, '').replace(/\n```\s*$/, '').trim();
   if (!v) throw new LlmError('parse', '模型没有输出内容');
   return { text: tidyMarkdown(v), highlight: null };

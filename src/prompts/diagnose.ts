@@ -37,7 +37,7 @@ export function system(subject: string, causeList: string, tag?: TagLists, local
 3. cause_codes：从错因表选 1–2 个编码（做对了为 []）；agrees：是否与学生自己选的一致（学生没选为 true）；reason：一句话理由。
 4. hints：两级提示，第 1 条给方向，第 2 条给关键步骤，都不能出现最终答案。
 5. solution：简洁完整的解析，公式 $LaTeX$，化学式 $\\ce{...}$。${LAYOUT}
-6. core：这道题最核心的一句话，以后复习和出变式题只看这句；${coreRule(subject)}。
+6. core：这道题最核心的一句话，点明易错条件、第一步判断与可迁移方法，不复述题干，不写成标题；${coreRule(subject)}。
 ${refutable ? `${tag ? '10' : '7'}. refute：错因是概念理解偏差（K1）或明显的直觉性错误时写反驳文本，否则为 null。格式 {"intuition":"学生的直觉想法，用学生的口吻一句话（如"物体受力越大速度越大"）","why":"为什么不对：一个反例或一步推理","textbook":"课本的准确表述${subject === '生物' ? '，带出处【必修x 第y页】' : ''}"}。先说直觉再驳倒，比直接给正确说法更能改掉错误概念。
 ` : ''}${extra}错因表：${causeList}
 ${subject === '生物' ? (localTextbook ? BIO_RULES_LOCAL : BIO_RULES) + '\ncore 也要带出处。\n' : ''}${JSON_ONLY}

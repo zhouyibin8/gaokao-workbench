@@ -123,7 +123,7 @@ export default function SettingsPage() {
               )}
             </details>
             <details open={!!draft.extraBody[r.id]}>
-              <summary>附加参数{draft.extraBody[r.id] ? '（已关闭深度思考，省 token）' : '（高级）'}</summary>
+              <summary>附加参数{draft.extraBody[r.id] ? '（已配置，请核对模型支持情况）' : '（高级）'}</summary>
               <textarea
                 rows={2}
                 value={draft.extraBody[r.id]}

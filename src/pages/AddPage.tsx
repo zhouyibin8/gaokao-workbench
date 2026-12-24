@@ -1,3 +1,4 @@
+import {candidates,release} from "../lib/originals";
 /**
  * 录题（SPEC 4.1）。流程（第二轮按妹妹的使用习惯改过）：
  *  1. 拍照 / 选图 → 先裁剪（可旋转）。题目分页的话可以加好几页，每页单独裁剪；
@@ -106,6 +107,8 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
   const [errs, setErrs] = useState<Partial<Record<Job, string>>>({});
   const [editStem, setEditStem] = useState(false);
   const [saving, setSaving] = useState(false);
+  const recognized=useRef<string>('');
+  const [keepOriginal,setKeep]=useState(false);
   const [withDiag, setWithDiag] = useState(() => localStorage.getItem(DIAG_KEY) !== '0');
   const live = useRef<Draft | null>(null);
   const pending = useRef(new Set<Promise<void>>());
@@ -301,6 +304,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         stem: { markdown: stem.stem, options: stem.options.length ? stem.options : undefined },
         myAnswerText: mine ?? x.myAnswerText,
       }));
+      recognized.current=JSON.stringify([stemId,(await latest()).m.images.photos]);
       setEditStem(false);
       const now = (await latest()).m;
       if (withDiag) startEntryDiagnosis(now);
@@ -410,6 +414,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
       await pruneImages(final);
       if (!editId) {
         await db.kv.delete(DRAFT_KEY);
+        if(!keepOriginal&&final.images.originals?.length&&recognized.current===JSON.stringify([final.images.stem,final.images.photos]))try{await release((await candidates()).filter(x=>x.owner===final.id),final.id)}catch{ /* Any uncertainty keeps originals. */ }
         localStorage.setItem('lastSubject', cur.subject);
         localStorage.setItem('lastSource', cur.source.kind);
       }
@@ -679,6 +684,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
         />
         <p className="small muted">
           {m.answerKey.status === '稍后补' ? '暂时没有答案也可以保存，标为「稍后补」。' : <Badge tone="ok">已录入</Badge>}
+          {!editId&&!!m.images.originals?.length&&<label><input type="checkbox" checked={keepOriginal} onChange={e=>setKeep(e.target.checked)}/>保留裁剪前原图（默认保存成功后仅保留已裁照片、题面、图形和作答）</label>}
         </p>
       </Card>
 
@@ -727,7 +733,7 @@ export default function AddPage({ editId, go }: { editId?: string; go: (r: strin
 
       <div className="sticky-actions row wrap">
         <button className="primary" disabled={!canSave || saving} onClick={save}>
-          {saving ? '保存中…' : editId ? '保存修改' : '保存，去复盘'}
+          {saving ? '保存中…' : editId ? '保存修改' : '保存，去订正'}
         </button>
         {!editId && (
           <button className="ghost danger" onClick={discard}>

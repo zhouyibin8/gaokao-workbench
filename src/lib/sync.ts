@@ -56,6 +56,7 @@ export async function setDataSync(p: Partial<DataSync>) {
 }
 
 /** 这些 kv 不同步：密钥、同步自身的状态、本机备份时间 */
+const parentLocal=(key:string)=>/^(attention|paper|parentRequest):/.test(key);
 const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe', 'parentDrafts', 'parentState']);
 
 export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
@@ -82,7 +83,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
     notes,
     reports,
     inbox,
-    kv: kv.filter((r) => !SKIP_KV.has(r.key)).map((r) => (r.key === 'settings' ? { ...r, value: stripKeys(r.value as Settings) } : r)),
+    kv: kv.filter((r) => !parentLocal(r.key)&&!SKIP_KV.has(r.key)).map((r) => (r.key === 'settings' ? { ...r, value: stripKeys(r.value as Settings) } : r)),
   };
 }
 
@@ -162,7 +163,7 @@ export async function restoreSnapshot(s: Snapshot): Promise<{ mistakes: number; 
     await db.notes.bulkPut(s.notes);
     await db.reports.bulkPut(s.reports);
     for (const r of s.kv) {
-      if (SKIP_KV.has(r.key)) continue;
+      if (parentLocal(r.key)||SKIP_KV.has(r.key)) continue;
       if (r.key === 'settings' && curSettings) {
         const v = r.value as Settings;
         const rp = Object.fromEntries(Object.entries(v.roleProviders || {}).map(([k, x]) => [k, x ? { ...x, apiKey: curSettings.roleProviders?.[k as keyof Settings['roleProviders']]?.apiKey || '' } : x]));

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { db } from './db';
 
-export type Role = 'vision' | 'reasoning' | 'writing' | 'fast';
+export type Role = 'tutor' | 'tutorVision' | 'vision' | 'reasoning' | 'writing' | 'fast';
 export const ROLES: { id: Role; label: string; hint: string }[] = [
   { id: 'vision', label: '识别（vision）', hint: '题目、手写解答、作文的转写，需视觉模型' },
+  { id:'tutor',label:'深度讲解 / 追问',hint:'文字与公式' },
+  { id:'tutorVision',label:'看图讲解',hint:'请使用支持图片的模型' },
   { id: 'reasoning', label: '推理（reasoning）', hint: '诊断、解题、变式题、答案校验' },
   { id: 'writing', label: '写作（writing）', hint: '作文批改、Notes、周报' },
   { id: 'fast', label: '快速（fast）', hint: '查词、简单分类' },
@@ -90,10 +92,10 @@ export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
     label: 'DeepSeek',
     baseURL: 'https://api.deepseek.com',
     console: 'https://platform.deepseek.com/',
-    note: '已按 DeepSeek 文档（2026-12）预填：四个角色都用 deepseek-flash（支持图片，最便宜）。它默认会深度思考，所以识别、写作、快速三个角色关闭思考；推理角色用低强度思考。解题效果不够时，可把推理改成 deepseek-v4-pro（不支持图片）或把 reasoning_effort 改成 high。DeepSeek 允许浏览器直连，不需要中转；重复的提示词前缀会自动缓存，命中部分便宜很多。',
+    note: '已按 DeepSeek 文档（2026-12）预填：常规四个角色用 deepseek-flash，文字辅导用 Pro、看图辅导用 Flash（均高强度）（支持图片，最便宜）。它默认会深度思考，所以识别、写作、快速三个角色关闭思考；推理角色用低强度思考。解题效果不够时，可把推理改成 deepseek-v4-pro（不支持图片）或把 reasoning_effort 改成 high。DeepSeek 允许浏览器直连，不需要中转；重复的提示词前缀会自动缓存，命中部分便宜很多。',
     noThinking: '{"thinking":{"type":"disabled"}}',
     reasoningExtra: '{"thinking":{"type":"enabled"},"reasoning_effort":"low"}',
-    defaultModels: { vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' },
+    defaultModels: { tutor:'deepseek-v4-pro', tutorVision:'deepseek-flash', vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' },
   },
   ark: {
     label: '火山方舟（豆包）',
@@ -122,6 +124,9 @@ export function extraBodyForPlatform(cur: Record<Role, string>, platform: Platfo
     const v = (cur[r] || '').trim();
     if (!v || presets.has(v)) next[r] = PLATFORM_PRESETS[platform].noThinking;
   }
+  const high='{"thinking":{"type":"enabled"},"reasoning_effort":"high"}';
+  for(const role of ['tutor','tutorVision'] as const)
+    if(!cur[role] || cur[role]===high) next[role]=platform==='deepseek'?high:'';
   const rv = (cur.reasoning || '').trim();
   if (!rv || presets.has(rv)) next.reasoning = PLATFORM_PRESETS[platform].reasoningExtra || '';
   return next;
@@ -129,10 +134,11 @@ export function extraBodyForPlatform(cur: Record<Role, string>, platform: Platfo
 
 /** 切换平台时预填模型名：只替换空值或其他平台的预设模型名 */
 export function modelsForPlatform(cur: Record<Role, string>, platform: Platform): Record<Role, string> {
-  const presets = new Set(Object.values(PLATFORM_PRESETS).flatMap((p) => Object.values(p.defaultModels || {})));
+
   const next = { ...cur };
   for (const r of Object.keys(next) as Role[]) {
     const v = (cur[r] || '').trim();
+    const presets = new Set(Object.values(PLATFORM_PRESETS).map(p=>p.defaultModels?.[r]));
     const d = PLATFORM_PRESETS[platform].defaultModels?.[r];
     if (!v || presets.has(v)) next[r] = d || (presets.has(v) ? '' : v);
   }
@@ -145,9 +151,9 @@ export const DEFAULT_SETTINGS: Settings = {
   baseURL: PLATFORM_PRESETS.deepseek.baseURL,
   transport: 'direct', // DeepSeek 允许浏览器直连；改用不允许跨域的平台时再切到中转
   relayURL: '/api/llm',
-  models: { vision: '', reasoning: '', writing: '', fast: '' },
+  models: { tutor:'', tutorVision:'', vision: '', reasoning: '', writing: '', fast: '' },
   roleProviders: {},
-  extraBody: { vision: '', reasoning: '', writing: '', fast: '' }, // 首次加载时按平台填入关闭思考的参数
+  extraBody: { tutor:'', tutorVision:'', vision: '', reasoning: '', writing: '', fast: '' }, // 首次加载时按平台填入关闭思考的参数
   timeoutMs: 60000,
   price: {},
   monthlySoftLimitCNY: 50,
@@ -175,6 +181,10 @@ export async function loadSettings(): Promise<Settings> {
     extraBody: { ...DEFAULT_SETTINGS.extraBody, ...(stored.extraBody || {}) },
     roleProviders: { ...(stored.roleProviders || {}) },
   };
+  for(const role of ['tutor','tutorVision'] as const){
+    if(stored.models?.[role]===undefined) cache.models[role]=modelsForPlatform(cache.models,cache.platform)[role];
+    if(stored.extraBody?.[role]===undefined) cache.extraBody[role]=extraBodyForPlatform(cache.extraBody,cache.platform)[role];
+  }
   if (!row) {
     cache.extraBody = extraBodyForPlatform(cache.extraBody, cache.platform);
     cache.models = modelsForPlatform(cache.models, cache.platform);

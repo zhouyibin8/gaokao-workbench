@@ -1,3 +1,4 @@
+import {combine} from '../lib/study';
 /** 错题列表与筛选（SPEC 4.7）、高频错因聚集、组卷打印、回收站入口。 */
 import { mcqKindOf } from '../lib/answer';
 import { useMemo, useState } from 'react';
@@ -52,7 +53,7 @@ export function matches(m: Mistake, f: Filter, noteText = ''): boolean {
   if (f.node && !inKNode(m.nodeIds, coversOf(f.node))) return false;
   if (f.q) {
     const k = f.q.toLowerCase();
-    const hay = [m.stem.markdown, ...(m.stem.options || []), m.myAnswerText, m.core?.text, noteText, m.source.note, ...m.nodeIds.map((n) => nodePath(m.subject, n))].join(' ').toLowerCase();
+    const hay = [m.studyGroup,m.stem.markdown, ...(m.stem.options || []), m.myAnswerText, m.core?.text, noteText, m.source.note, ...m.nodeIds.map((n) => nodePath(m.subject, n))].join(' ').toLowerCase();
     if (!hay.includes(k)) return false;
   }
   return true;
@@ -98,6 +99,8 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
         <div className="row wrap">
           {pick ? (
             <>
+              <button disabled={pick.size<2} onClick={()=>combine(all.filter(m=>pick.has(m.id)))}>合并同类项</button>
+              <button disabled={!pick.size} onClick={()=>combine(all.filter(m=>pick.has(m.id)),true)}>解除关联</button>
               <button onClick={() => setPick(new Set(list.map((m) => m.id)))}>全选当前 {list.length} 题</button>
               <button
                 className="primary"
@@ -115,7 +118,7 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
             </>
           ) : (
             <>
-              <button onClick={() => setPick(new Set())}>🖨 组卷</button>
+              <button onClick={() => setPick(new Set())}>多选 · 合并 / 组卷</button>
               <button className="ghost" onClick={() => go('trash')}>
                 🗑 回收站{trashN ? `（${trashN}）` : ''}
               </button>
@@ -180,7 +183,7 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
             )}
             <button className="ghost mrow" onClick={() => (pick ? setPick((p) => { const s2 = new Set(p); if (s2.has(m.id)) s2.delete(m.id); else s2.add(m.id); return s2; }) : go(`m/${m.id}`))}>
               <div className="row wrap small">
-                <b>{m.subject}</b>
+                <b>{m.subject}</b>{m.studyGroup&&<Badge>同类 · {m.studyGroup}</Badge>}
                 <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>
                 {m.outcome !== '做错' && <Badge tone={m.outcome === '蒙对' ? 'warn' : 'neutral'}>{m.outcome}</Badge>}
                 {m.microOf && <Badge tone="info">微卡片</Badge>}
@@ -192,7 +195,7 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
                 {m.core && m.core.status !== '已确认' && <Badge tone="warn">核心句待确认</Badge>}
               </div>
               <div className="mrow-stem">{plain(m.stem.markdown).slice(0, 120) || '（无题干文字）'}</div>
-              {m.core?.status === '已确认' && <div className="mrow-core">💡 {plain(m.core.text)}</div>}
+              {m.core?.status === '已确认' && <div className="mrow-core">💡 {m.nodeIds.length ? nodePath(m.subject,m.nodeIds[0]).split(" › ").pop() : "查看核心句 →"}</div>}
               <div className="small muted">
                 {m.nodeIds.map((id) => nodePath(m.subject, id).split(' › ').slice(-1)[0]).join('、')}
                 {m.reflection?.causeCodes.length ? ` · ${m.reflection.causeCodes.map(causeName).join('、')}` : ''}

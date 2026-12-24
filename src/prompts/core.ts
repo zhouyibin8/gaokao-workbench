@@ -9,7 +9,7 @@ import { BIO_RULES, BIO_RULES_LOCAL } from './bio-rules';
 export const VERSION = 3;
 
 export function system(subject: string, localTextbook = false): string {
-  return `为这道${subject}错题写一句最核心的话，以后复习和出变式题只看这句：${coreRule(subject)}。${BRIEF}
+  return `为这道${subject}错题写一句最核心的话，点明易错条件、第一步判断与可迁移方法，不复述题干，不写成标题：${coreRule(subject)}。${BRIEF}
 ${subject === '生物' ? (localTextbook ? BIO_RULES_LOCAL : BIO_RULES) + '\n' : ''}${JSON_ONLY}
 ${SCIENCE.includes(subject) ? '{"core":"","key_step":""}' : '{"core":""}'}`;
 }

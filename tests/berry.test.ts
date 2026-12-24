@@ -1,0 +1,161 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { db } from '../src/lib/db';
+import { newMistake } from '../src/lib/mistakes';
+import { ensureMistakeNote, kbEntries } from '../src/lib/kb';
+import { groupRows } from '../src/lib/study';
+import { assignment, pack, receive, queueRequest } from '../src/lib/assignments';
+import { getDrafts } from '../src/lib/parent';
+import { readingText } from '../src/lib/reading';
+import { candidates, release } from '../src/lib/originals';
+import { exportBackup, importBackup } from '../src/lib/backup';
+import { chat } from '../src/lib/llm';
+import { saveSettings } from '../src/lib/settings';
+import { tutorContext } from '../src/ui/Tutor';
+import { origLink } from '../src/lib/noteTidy';
+const sample = () => ({
+  ...newMistake('数学'),
+  id: 'q1',
+  stem: { markdown: '有放回独立抽球', options: ['甲', '乙', '丙', '丁'] },
+  myChoice: ['C'],
+});
+beforeEach(async () => {
+  await Promise.all([db.kv.clear(), db.mistakes.clear(), db.notes.clear(), db.images.clear(), db.usage.clear()]);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+it('links and unlinks without SRS or review loss, rolls back partial writes', async () => {
+  const a = sample(),
+    b = { ...sample(), id: 'q2' };
+  a.reviews.push({ at: 1, kind: '原题', correct: false });
+  await db.mistakes.bulkPut([a, b]);
+  await expect(groupRows('mistakes', ['q1', 'missing'], '同类')).rejects.toThrow();
+  expect((await db.mistakes.get('q1'))?.studyGroup).toBeUndefined();
+  await groupRows('mistakes', ['q1', 'q2'], '同类');
+  expect(await db.mistakes.get('q1')).toMatchObject({ studyGroup: '同类', reviews: a.reviews, srs: a.srs });
+  await groupRows('mistakes', ['q1', 'q2']);
+  expect((await db.mistakes.get('q1'))?.studyGroup).toBeUndefined();
+  const n = await ensureMistakeNote(a);
+  await db.notes.update(n.id, { title: '二项分布', markdown: '注意独立性' });
+  await db.notes.put({ ...n, id: 'own', mistakeId: undefined, updatedAt: 7 });
+  await groupRows('notes', [n.id, 'own'], '概率');
+  expect(kbEntries(await db.notes.toArray(), [a]).map((e) => e.note.studyGroup)).toEqual(['概率', '概率']);
+  expect((await db.notes.get(n.id))?.title).toBe('二项分布');
+});
+it('requires a backup, rechecks references, restores raw originals from zip', async () => {
+  const a = sample();
+  a.images = { stem: 'stemimg', photos: ['cropped'], originals: ['originalimg'], figures: [] };
+  await db.mistakes.put(a);
+  for (const id of ['stemimg', 'cropped', 'originalimg'])
+    await db.images.put({ id, mistakeId: a.id, createdAt: 1, blob: new Blob(['abc'], { type: 'image/jpeg' }) });
+  const rows = await candidates();
+  expect(rows.map((x) => x.id)).toEqual(['originalimg']);
+  await expect(release(rows)).rejects.toThrow();
+  const { blob } = await exportBackup();
+  await db.kv.put({ key: 'addDraft', value: { image: 'originalimg' } });
+  await expect(release(rows)).rejects.toThrow();
+  await db.kv.delete('addDraft');
+  await release(rows);
+  expect(await db.images.count()).toBe(2);
+  await importBackup(blob);
+  expect(await db.images.count()).toBe(3);
+});
+it('protects masks and inline figures, removes only the selected original link', async () => {
+  const n = await ensureMistakeNote(sample());
+  await db.notes.update(n.id, {
+    markdown: '==原文== ' + origLink('screenshota') + ' ![](img:figureb)',
+    images: ['screenshota', 'figureb'],
+  });
+  await db.images.put({ id: 'screenshota', mistakeId: n.id, createdAt: 1, blob: new Blob(['test']) });
+  const rows = await candidates();
+  expect(rows).toHaveLength(1);
+  await db.notes.update(n.id, { masks: { screenshota: [{} as never] } });
+  expect(await candidates()).toHaveLength(0);
+  await db.notes.update(n.id, { masks: {} });
+  await exportBackup();
+  await release(rows);
+  expect((await db.notes.get(n.id))?.markdown).toBe('==原文==  ![](img:figureb)');
+});
+it('keeps equations, columns and undecidable OCR intact', () => {
+  const raw = '这是一段完整的课本文字，\n下 接正文。\nA  B  C\nx = y\nﬁne inter\u00ad\nnal �';
+  expect(readingText(raw)).toBe('这是一段完整的课本文字，下接正文。\nA  B  C\nx = y\nfine internal �');
+});
+it('ties ChatGPT returns to the selected questions, deduplicates and never sends', async () => {
+  const m = sample();
+  await db.mistakes.put(m);
+  const a = assignment([m], [], 1, '数学最多5');
+  expect(a.prompt).toContain('超几何');
+  expect(a.prompt).toContain('物理重在提取对象');
+  expect(a.prompt).toContain('数学最多5');
+  expect(a.prompt).not.toContain('原题是选择题就出选择题');
+  expect(a.prompt).toContain('允许跳过');
+  const { requestId } = await pack(a);
+  expect((await pack(a)).requestId).toBe(requestId);
+  await db.kv.put({ key: 'parentRequest:' + requestId, value: { ids: [m.id], ask: a.ask } });
+  const item = { mistakeId: 'q1', stem: '独立重复三次', options: [], answer: '1/8', solution: '乘法原理', changed: '换情境' };
+  const result = { requestId, format: 'gaokao-variants', items: [item, item] };
+  await expect(receive(requestId, { ...result, items: [{ ...item, mistakeId: 'q2' }] })).rejects.toThrow();
+  await expect(receive(requestId, { ...result, items: [{ ...item, options: 'not an array' }] })).rejects.toThrow();
+  expect(await getDrafts()).toHaveLength(0);
+  expect(await receive(requestId, result)).toBe(1);
+  expect(await receive(requestId, result)).toBe(0);
+  expect(await getDrafts()).toMatchObject([{ requestId, pick: false, checked: false }]);
+  expect((await db.mistakes.get('q1'))?.variants).toHaveLength(0);
+});
+it('refuses public repository before sending any request data', async () => {
+  vi.stubGlobal('localStorage', { getItem: () => 'parent' });
+  await db.kv.put({ key: 'tbSource', value: { repo: 'test/public', token: 'mock' } });
+  const f = vi.fn(async () => Response.json({ private: false }));
+  vi.stubGlobal('fetch', f);
+  await expect(queueRequest(await pack(assignment([sample()], [], 1, '')))).rejects.toThrow('私有');
+  expect(f).toHaveBeenCalledTimes(1);
+});
+it('routes text and images separately, records reasoning and blocks Pro images', async () => {
+  await saveSettings({ apiKey: 'mock', baseURL: 'https://example.invalid', transport: 'direct' });
+  const bodies: any[] = [];
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return Response.json({
+      choices: [{ message: { content: '模拟' } }],
+      usage: { completion_tokens: 12, completion_tokens_details: { reasoning_tokens: 7 }, prompt_cache_hit_tokens: 2 },
+    });
+  });
+  const common = { purpose: '深度讲解', stream: false };
+  await chat({ ...common, role: 'tutor', messages: [{ role: 'user', content: tutorContext(sample()) + '焦点：丙' }] });
+  const img = [{ role: 'user' as const, content: [{ type: 'image_url' as const, image_url: { url: 'data:image/png;base64,AA==' } }] }];
+  await chat({ ...common, role: 'tutorVision', messages: img });
+  await expect(chat({ ...common, role: 'tutor', messages: img })).rejects.toThrow('Pro');
+  expect(bodies.map((x) => x.model)).toEqual(['deepseek-v4-pro', 'deepseek-flash']);
+  expect(bodies[0].messages[0].content).toContain('甲');
+  expect(bodies[0].messages[0].content).toContain('焦点：丙');
+  expect(bodies.every((x) => x.reasoning_effort === 'high' && x.thinking.type === 'enabled')).toBe(true);
+  expect(await db.usage.toArray()).toMatchObject([{ role: 'tutor', reasoningTokens: 7, cacheHitTokens: 2 }, { role: 'tutorVision' }]);
+});
+
+import { fakeGithub } from './fakeGithub';
+it('queues once in private repo and imports reviewed candidates without publishing', async () => {
+  const gh = fakeGithub();
+  vi.stubGlobal('localStorage', { getItem: () => 'parent' });
+  await db.kv.put({ key: 'tbSource', value: { repo: 'a/b', token: 'mock' } });
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+    url.endsWith('/repos/a/b') ? Response.json({ private: true, full_name: 'a/b' }) : gh.f(url, init),
+  );
+  const m = sample();
+  await db.mistakes.put(m);
+  const p = await pack(assignment([m], [], 1, '建模'));
+  await queueRequest(p);
+  await queueRequest(p);
+  const path = 'parent/chatgpt/requests/' + p.requestId + '.json';
+  expect(gh.files.has(path)).toBe(true);
+  expect(gh.log.filter((x) => x.method === 'PUT')).toHaveLength(1);
+  const result = {
+    format: 'gaokao-variants',
+    requestId: p.requestId,
+    items: [{ mistakeId: 'q1', stem: '情境', options: [], answer: '1', solution: '推导', changed: '建模' }],
+  };
+  gh.files.set(path.replace('requests', 'results'), new TextEncoder().encode(JSON.stringify(result)));
+  expect(await receive(p.requestId)).toBe(1);
+  expect(await receive(p.requestId)).toBe(0);
+  expect(gh.files.has('parent/outbox.json')).toBe(false);
+});

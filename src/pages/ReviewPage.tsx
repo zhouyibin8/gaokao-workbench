@@ -1,10 +1,11 @@
+import Tutor from "../ui/Tutor";
 /**
  * 今日复习（SPEC 4.4、4.6；第二版见 docs/REVIEW_SCIENCE.md）：
  *  ① 重做：只显示干净题干，不显示核心一句话、错因、解析（防剧透）。解题类必须动笔：内置草稿板直接写（或拍草稿纸）。
  *  ② 看答案之前：选把握度（有把握 / 不太确定 / 不会），回忆核心一句话（选填）。
  *  ③ 揭晓：标准答案（选择题自动判）、核心一句话（和回忆的并排）、当时的错因；解题类可以「AI 判卷」。
  *  ④ 记录：对 + 有把握才升档；对但不确定不升档；错 / 不会回到第一档并当场重学。
- * 队列交错排序（相邻两题尽量不同科、不同知识点）。离线也能复习（变式题第一次生成、AI 判卷需要联网）。
+ * 队列交错排序（相邻两题尽量不同科、不同知识点）。离线也能复习（接收新变式、AI 判卷需要联网）。
  */
 import { SketchImg } from '../ui/Sketch';
 import SpotError, { canSpot } from '../ui/SpotError';
@@ -18,7 +19,7 @@ import { nodePath } from '../ui/NodePicker';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import { db } from '../lib/db';
-import { checkRedo, gradeBioChain, makeVariant } from '../lib/ai';
+import { checkRedo, gradeBioChain } from '../lib/ai';
 import { MistakeNoteShow, NoteView } from '../ui/MistakeNote';
 import { causeName } from '../lib/causes';
 import { compressImage } from '../lib/image';
@@ -35,13 +36,7 @@ import { CutToNote } from '../ui/Clip';
 import { mistakeSource } from '../lib/clipBuilders';
 import { markVariantDone } from '../lib/variantTodo';
 
-/** 变式题在后台预先生成（进入「待变式验证」时），复习时就不用等 */
-export function prefetchVariant(m: Mistake) {
-  if (m.variants.length || m.variantSkipped || variantPlanOf(m) !== 'ai' || !navigator.onLine) return;
-  makeVariant(m)
-    .then((v) => patchMistake(m.id, (x) => (v ? { ...x, variants: [...x.variants, v] } : { ...x, variantSkipped: true })))
-    .catch(() => {});
-}
+
 
 async function record(m: Mistake, kind: ReviewKind, r: Omit<Review, 'at' | 'kind'>) {
   const s = await loadSettings();
@@ -50,10 +45,10 @@ async function record(m: Mistake, kind: ReviewKind, r: Omit<Review, 'at' | 'kind
   const next = await patchMistake(m.id, (x) => {
     const st = applyReview({ status: x.status, srs: x.srs }, kind, { correct: r.correct, rating: r.selfRating }, at, intervalsFor(s, track), track, { delayVerify: variantPlanOf(x) !== 'ai' });
     const reviews = [...x.reviews, { at, kind, track, ...r }];
-    const fade = track === '解题' ? nextFade({ ...x, reviews }, kind, r.correct && r.selfRating !== '不会') : x.fade;
+    const fade = track === '解题' ? nextFade({ ...x, reviews }, kind, r.correct && !r.assisted && r.selfRating !== '不会') : x.fade;
     return { ...x, ...st, reviews, fade };
   });
-  if (next?.status === '待变式验证' && track === '解题') prefetchVariant(next);
+
   return next;
 }
 
@@ -93,13 +88,13 @@ function IdeaTimer({ t0 }: { t0: number }) {
   );
 }
 
-function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
+function ReviewItem({ m, onDone, onSkip }: { onSkip:()=>void; m: Mistake; onDone: () => void }) {
   const s = useSettings();
   const track: Track = trackOf(m);
   const [kind, setKind] = useState<ReviewKind>(reviewKindFor(m, track));
   // 变式：家长后台发来、还没做过的优先；都做过了用最新一道
   const [variant, setVariant] = useState<Variant | null>(kind === '变式' ? [...m.variants].reverse().find((v) => v.pid && !v.doneAt) || m.variants[m.variants.length - 1] || null : null);
-  const [vMsg, setVMsg] = useState('');
+
   const [vRetry, setVRetry] = useState(0);
   const [peer, setPeer] = useState<Mistake | null>(null);
   const [peerTried, setPeerTried] = useState<string[]>([]);
@@ -112,6 +107,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const [cut, setCut] = useState<Blob | null>(null);
   const [boardSide, setBoardSide] = useState(() => localStorage.getItem('boardSide') === '1');
   const [usePhoto, setUsePhoto] = useState(false);
+  const [assisted,setAssisted]=useState(false);
   const [rating, setRating] = useState<SelfRating>();
   const [recall, setRecall] = useState('');
   const [ai, setAi] = useState<{ correct: boolean; comment: string } | null>(null);
@@ -123,27 +119,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const t0 = useRef(Date.now());
   const wantRecall = !!s?.knowledgeCheck && m.core?.status === '已确认';
 
-  useEffect(() => {
-    if (kind !== '变式' || variant) return;
-    let alive = true;
-    setVMsg('正在生成变式题…');
-    makeVariant(m, { onStatus: (x) => alive && setVMsg(x) })
-      .then(async (v) => {
-        if (!alive) return;
-        if (v) {
-          await patchMistake(m.id, (x) => ({ ...x, variants: [...x.variants, v] }));
-          setVariant(v);
-        } else {
-          await patchMistake(m.id, (x) => ({ ...x, variantSkipped: true }));
-          setKind('原题');
-        }
-        setVMsg('');
-      })
-      .catch((e) => alive && setVMsg(`变式题生成失败：${explainError(e)}`));
-    return () => {
-      alive = false;
-    };
-  }, [kind, variant, m, vRetry]);
+
 
   // 同类题：从错题库找同知识点的另一道题；找不到就改成独立重做原题（已经隔了 ≥ 14 天）
   useEffect(() => {
@@ -256,7 +232,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
     }
     await record(m, kind, {
       correct,
-      selfRating: rating,
+      assisted,selfRating: assisted && rating!=="不会"?"半会":rating,
       seconds: Math.round((Date.now() - t0.current) / 1000),
       workImage: work?.id,
       peerId: kind === '同类题' ? peer?.id : undefined,
@@ -274,8 +250,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
   if (isVariant && !variant) {
     return (
       <Card title="变式题">
-        <p className="muted">{vMsg}</p>
-        {vMsg.includes('失败') && <button onClick={() => setKind('原题')}>先用原题复习</button>}
+        <p>等待家长下发，跳过不会记作完成。</p>
+        <button onClick={onSkip}>先复习其他题</button>
       </Card>
     );
   }
@@ -297,10 +273,8 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
             <button className="ghost small" onClick={() => dropVariant('疑有误')}>
               题目疑有误
             </button>
-            <button className="ghost small" onClick={() => dropVariant('换一题')}>
-              跳过换一题
-            </button>
-            <button className="ghost small" onClick={() => skipToDelay()} title="这道题以后都不出 AI 变式">
+
+            <button className="ghost small" onClick={() => skipToDelay()} title="这道题以后改用延迟验证">
               不出变式，改成重做原题
             </button>
           </>
@@ -324,6 +298,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
           {!m.reviewFocus && ef.done.length > 0 && <span className="muted small">（第{ef.done.map((p) => `(${p})`).join('')}问已掌握，分段复习）</span>}
         </p>
       )}
+      <Tutor key={stem} context={JSON.stringify({stem,options})} figures={figures} onHelp={()=>setAssisted(true)}/> {assisted&&<small>已用提示，本轮不升档</small>}
       <InkOverlay hint={isVariant ? undefined : m.subject === '英语' ? '长句用「/」断开：主干、从句、插入语各一段' : '圈出关键条件、隐含条件和问的是什么（圈画时点不了选项）'}>
       <div className="paper" ref={paperRef}>
         <QuestionView stem={stem} figures={figures} />
@@ -758,6 +733,7 @@ function ReviewItem({ m, onDone }: { m: Mistake; onDone: () => void }) {
 }
 
 export default function ReviewPage({ go }: { go: (r: string) => void }) {
+  const [skipped,setSkipped]=useState(0);
   const [ids, setIds] = useState<string[] | null>(null);
   const [overflow, setOverflow] = useState(0);
   const [i, setI] = useState(0);
@@ -792,7 +768,7 @@ export default function ReviewPage({ go }: { go: (r: string) => void }) {
     import('../lib/reports').then((m) => m.syncReports()).catch(() => {});
     return (
       <div className="page">
-        <h1>今日复习完成 🎉</h1>
+        <h1>{skipped ? "本轮结束 · "+skipped+" 题等待家长下发" : "今日复习完成 🎉"}</h1>
         <p>共 {ids.length} 题。{overflow > 0 && `还有 ${overflow} 题超出每日上限，顺延到明天。`}</p>
         <button className="primary" onClick={() => go('home')}>
           回首页
@@ -818,7 +794,7 @@ export default function ReviewPage({ go }: { go: (r: string) => void }) {
         )}
       </div>
       <p className="muted small no-print">同一科连着做几道再换科；科内把容易混的题型交错排，先判断用哪种方法再动笔（交错练习记得更牢）。</p>
-      {cur && cur.id === ids[i] && <ReviewItem key={cur.id} m={cur} onDone={() => setI(i + 1)} />}
+      {cur && cur.id === ids[i] && <ReviewItem key={cur.id} m={cur} onSkip={()=>{setSkipped(skipped+1);setI(i+1)}} onDone={() => setI(i + 1)} />}
     </div>
   );
 }

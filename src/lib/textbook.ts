@@ -22,6 +22,7 @@ export interface TbBook {
   importedAt: number;
 }
 export interface TbPage {
+  layout?: {version:number; importedAt:number; joins:number[]};
   bookId: string;
   pdf: number;
   printed: number | null;
@@ -56,7 +57,7 @@ export async function importPack(file: Blob, onProgress?: (msg: string) => void)
     const raw = files[`books/${b.id}.json`];
     if (!raw) throw new Error(`课本包里缺少 ${b.id}`);
     const d = JSON.parse(strFromU8(raw)) as { pages: Omit<TbPage, 'bookId'>[] };
-    const rows: TbPage[] = d.pages.map((p) => ({ ...p, bookId: b.id }));
+    const rows: TbPage[] = d.pages.map((p) => ({ ...p, bookId: b.id, layout: undefined }));
     await db.transaction('rw', db.tbBooks, db.tbPages, async () => {
       await db.tbPages.where('bookId').equals(b.id).delete();
       await db.tbPages.bulkPut(rows);

@@ -16,9 +16,10 @@ import { noteImageIds } from './noteImages';
 export const MISTAKE_CAT = '错题';
 export const mistakeNoteId = (mistakeId: string) => `mn_${mistakeId}`;
 
-/** 错题 Note 的标题：核心一句话；还没有就用题目开头 */
+/** 错题 Note 的标题优先用章节，缺失时用题目开头 */
 export function mistakeTitle(m: Mistake): string {
-  return m.core?.text.trim() || stemTitle(m);
+  const p = placeOf(m.subject,m.nodeIds[0]);
+  return (p.detail || (m.nodeIds.length ? p.title : '') || stemTitle(m)).slice(0,32);
 }
 
 function blankMistakeNote(m: Mistake, markdown = '', images: string[] = []): Note {
@@ -84,7 +85,7 @@ export interface KbEntry {
 
 /**
  * 某一科（不传就是全部）的知识库条目：
- * - 每道没删的错题，有核心一句话或写过笔记的，一条（标题实时用核心句）；
+ * - 每道没删的错题，有核心一句话或写过笔记的，一条（已有标题保留）；
  * - 自己的 Note（不对应错题）；
  * - 错题删了（回收站里）的错题 Note 不显示。
  */
@@ -96,7 +97,7 @@ export function kbEntries(notes: Note[], mistakes: Mistake[], subject?: NoteSubj
     const n = byId.get(mistakeNoteId(m.id));
     if (!m.core?.text.trim() && !n?.markdown.trim()) continue;
     const base = n || blankMistakeNote(m);
-    out.push({ note: { ...base, title: mistakeTitle(m), nodeId: m.nodeIds[0] }, m, virtual: !n });
+    out.push({ note: { ...base, updatedAt:n?.updatedAt ?? m.updatedAt, title: n?.title || mistakeTitle(m), nodeId: m.nodeIds[0] }, m, virtual: !n });
   }
   for (const n of notes) if (!n.mistakeId && (!subject || n.subject === subject)) out.push({ note: n, virtual: false });
   return out;

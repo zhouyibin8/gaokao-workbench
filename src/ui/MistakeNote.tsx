@@ -115,7 +115,7 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
   const dialog = tidyOpen && (
     <Suspense fallback={<p>加载中…</p>}>
       <NoteTidy
-        note={{ id, title: mistakeTitle(m), subject: m.subject, masks: note?.masks }}
+        note={{ id, title: note?.title || mistakeTitle(m), subject: m.subject, masks: note?.masks }}
         md={md}
         onClose={() => setTidyOpen(false)}
         onApply={(out) => { setDraft(out); setTidyOpen(false); }}
@@ -127,7 +127,7 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
     const md = (draft ?? '').trim();
     if (md || note) {
       await ensureMistakeNote(m);
-      await db.notes.update(id, { markdown: md, images: noteImageIds(md), title: mistakeTitle(m), updatedAt: Date.now() });
+      await db.notes.update(id, { markdown: md, images: noteImageIds(md), updatedAt: Date.now() });
     }
     await pruneNoteImages(id); // 删掉笔记里不再用的图
     setDraft(null);
