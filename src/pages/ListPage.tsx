@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { Badge } from '../components';
 import { db } from '../lib/db';
 import { CAUSE_GROUPS, causeName } from '../lib/causes';
+import { placeOf } from '../lib/kb';
 import { alive, useLive } from '../lib/mistakes';
 import { MISTAKE_SUBJECTS, OUTCOMES, SOURCE_KINDS, STATUSES, type Mistake } from '../lib/types';
 import { nodePath } from '../ui/NodePicker';
@@ -38,7 +39,7 @@ interface Filter {
   /** 知识点（课程目录节点 id），包含它下面的所有子节点；看板热力图点进来时用 */
   node?: string;
 }
-const EMPTY: Filter = { subject: '', status: '', outcome: '', source: '', cause: '', q: '', from: '', to: '' };
+const EMPTY: Filter = { subject: '数学', status: '', outcome: '', source: '', cause: '', q: '', from: '', to: '' };
 
 /** noteText：这道题的笔记（错题 Note 的正文），搜索用 */
 export function matches(m: Mistake, f: Filter, noteText = ''): boolean {
@@ -61,7 +62,7 @@ export function matches(m: Mistake, f: Filter, noteText = ''): boolean {
 
 function Sel({ value, onChange, label, items }: { value: string; onChange: (v: string) => void; label: string; items: { v: string; t: string }[] }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} style={{ width: 'auto' }}>
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} style={{ width: 'auto' }}>
       <option value="">{label}</option>
       {items.map((i) => (
         <option key={i.v} value={i.v}>
@@ -75,10 +76,13 @@ const opts = (xs: readonly string[]) => xs.map((x) => ({ v: x, t: x }));
 
 export default function ListPage({ go }: { go: (r: string) => void }) {
   const all = useLive(() => db.mistakes.orderBy('createdAt').reverse().filter(alive).toArray(), []);
-  const [f, setF] = useState<Filter>(() => ({ ...EMPTY, ...JSON.parse(sessionStorage.getItem('listFilter') || '{}') }));
+  const [f, setF] = useState<Filter>(() => {
+    const saved = JSON.parse(sessionStorage.getItem('listFilter') || '{}') as Partial<Filter>;
+    return { ...EMPTY, ...saved, subject: saved.subject || EMPTY.subject };
+  });
   const [n, setN] = useState(PAGE);
   const [pick, setPick] = useState<Set<string> | null>(null);
-  const [showClusters, setShowClusters] = useState(() => localStorage.getItem('showClusters') !== '0');
+  const [showClusters, setShowClusters] = useState(() => false);
   const trashN = useLive(() => db.mistakes.filter((m) => !!m.deletedAt).count(), []);
   const set = (p: Partial<Filter>) => {
     const next = { ...f, ...p };
@@ -88,13 +92,29 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
   };
   // 错题笔记在 Notes 里（mn_错题id），搜索时也搜
   const noteText = useLive(async () => new Map((await db.notes.filter((n) => !!n.mistakeId).toArray()).map((n) => [n.mistakeId!, n.markdown])), []);
-  const list = useMemo(() => (all || []).filter((m) => matches(m, f, noteText?.get(m.id))), [all, f, noteText]);
+  const subjectRows = useMemo(() => (all || []).filter(m => m.subject === f.subject), [all, f.subject]);
+  const chapters = useMemo(() => {
+    const items = new Map<string, string>();
+    for (const row of subjectRows) {
+      for (const id of row.nodeIds) {
+        const chapter = placeOf(row.subject, id);
+        const key = chapter.key.startsWith('tp:') ? chapter.key : id;
+        items.set(key, chapter.key.startsWith('tp:') ? chapter.title : nodePath(row.subject, id));
+      }
+    }
+    return [...items].map(([v, t]) => ({ v, t })).sort((a, b) => a.t.localeCompare(b.t, 'zh'));
+  }, [subjectRows]);
+  const chapterOptions = f.node && !chapters.some(item => item.v === f.node)
+    ? [{ v: f.node, t: nodePath((subjectOfNode(f.node) || f.subject) as Subject, f.node) }, ...chapters]
+    : chapters;
+  const list = useMemo(() => subjectRows.filter(m => matches(m, f, noteText?.get(m.id)))
+    .sort((a, b) => b.source.date.localeCompare(a.source.date) || b.createdAt - a.createdAt), [subjectRows, f, noteText]);
   if (!all) return <p className="muted">加载中…</p>;
   return (
     <div className="page">
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
         <h1>
-          错题库 <span className="muted small">{list.length} / {all.length}</span>
+          错题库 <span className="muted small">{list.length} / {subjectRows.length}</span>
         </h1>
         <div className="row wrap">
           {pick ? (
@@ -129,41 +149,48 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
           )}
         </div>
       </div>
-      <details
-        className="card clusters-card"
-        open={showClusters}
-        onToggle={(e) => {
-          const o = (e.target as HTMLDetailsElement).open;
-          setShowClusters(o);
-          localStorage.setItem('showClusters', o ? '1' : '0');
-        }}
-      >
-        <summary>
-          <b>高频错因</b> <span className="muted small">近 30 天每科最常见的 3 个错因，点错因筛选，点题目打开</span>
-        </summary>
-        <CauseClusters all={all} go={go} onCause={(code, subject) => set({ cause: code, subject })} />
-      </details>
+      <div className="seg wrap" aria-label="错题科目">
+        {MISTAKE_SUBJECTS.map(subject => (
+          <button key={subject} className={f.subject === subject ? 'on' : ''} aria-pressed={f.subject === subject}
+            onClick={() => {
+              if (f.subject === subject) return;
+              setPick(null);
+              set({ ...EMPTY, subject, node: undefined, q: f.q });
+            }}>
+            {subject}
+          </button>
+        ))}
+      </div>
       <div className="filters row wrap">
-        <input placeholder="搜索题干、核心句、课名…" value={f.q} onChange={(e) => set({ q: e.target.value })} style={{ flex: 1, minWidth: 200 }} />
-        <Sel label="全部科目" value={f.subject} onChange={(v) => set({ subject: v })} items={opts(MISTAKE_SUBJECTS)} />
+        <input placeholder="搜索本学科错题…" value={f.q} onChange={(e) => set({ q: e.target.value })} style={{ flex: 1, minWidth: 180 }} />
+        <Sel label="全部章节" value={f.node || ''} onChange={node => set({ node: node || undefined })} items={chapterOptions} />
+      </div>
+      <details>
+        <summary>更多筛选{(f.status || f.outcome || f.source || f.cause || f.from || f.to) && ' · 已启用'}</summary>
+        <div className="filters row wrap">
         <Sel label="全部状态" value={f.status} onChange={(v) => set({ status: v })} items={opts(STATUSES)} />
         <Sel label="全部结果" value={f.outcome} onChange={(v) => set({ outcome: v })} items={opts(OUTCOMES)} />
         <Sel label="全部来源" value={f.source} onChange={(v) => set({ source: v })} items={opts(SOURCE_KINDS)} />
         <Sel label="全部错因" value={f.cause} onChange={(v) => set({ cause: v })} items={CAUSE_GROUPS.flatMap((g) => g.items.map((i) => ({ v: i.code, t: `${g.name}·${i.name}` })))} />
         <input type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} aria-label="从" />
         <input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} aria-label="到" />
-        {f.node && (
-          <button className="chip on" onClick={() => set({ node: undefined })} title="去掉这个筛选">
-            知识点：{nodePath((f.subject || subjectOfNode(f.node)) as Subject, f.node).split(' › ').slice(-2).join(' › ')} ×
-          </button>
-        )}
-        {JSON.stringify({ ...f, node: f.node || undefined }) !== JSON.stringify(EMPTY) && (
-          <button className="ghost" onClick={() => set(EMPTY)}>
-            清除筛选
-          </button>
-        )}
-      </div>
-      {list.length === 0 && <p className="muted">{all.length ? '没有符合条件的错题。' : '还没有错题，点「＋ 录题」开始。'}</p>}
+          <button className="ghost" onClick={() => set({ ...EMPTY, subject: f.subject, node: undefined })}>清除筛选</button>
+        </div>
+      <details
+        className="card clusters-card"
+        open={showClusters}
+        onToggle={(e) => {
+          const o = (e.target as HTMLDetailsElement).open;
+          setShowClusters(o);
+        }}
+      >
+        <summary>
+          <b>高频错因</b> <span className="muted small">近 30 天每科最常见的 3 个错因，点错因筛选，点题目打开</span>
+        </summary>
+        <CauseClusters all={all} go={go} onCause={(code, subject) => set({ ...EMPTY, cause: code, subject, node: undefined })} />
+      </details>
+      </details>
+      {list.length === 0 && <p className="muted">{all.length ? '本学科没有符合条件的错题。' : '还没有错题，点「＋ 录题」开始。'}</p>}
       <ul className="mlist">
         {list.slice(0, n).map((m) => (
           <li key={m.id} className={pick ? 'picking' : ''}>
