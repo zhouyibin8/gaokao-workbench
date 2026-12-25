@@ -1,3 +1,4 @@
+import VocabPrint from '../ui/VocabPrint';
 /**
  * 单词本（SPEC 6.2）：查词、按时间 / 课标级别 / 话题分组、打印 A4 词表（可隐藏中文做默写版）。
  */
@@ -31,7 +32,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
   const [slowOnly, setSlowOnly] = useState(false);
   const [lookupWord, setLookupWord] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  const [printZh, setPrintZh] = useState(true);
+  const [printPreview, setPrintPreview] = useState(false);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [tb, setTb] = useState<TbVocab | null>(null);
@@ -49,6 +50,7 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
     setIdx(0);
     setFaceUp(false);
   }, [group, q, rareOnly, slowOnly, mode]);
+  if (printPreview) return <VocabPrint onBack={() => setPrintPreview(false)} />;
   if (!all || !s) return <p className="muted">加载中…</p>;
 
   const now = Date.now();
@@ -167,25 +169,15 @@ export default function VocabPage({ go }: { go: (r: string) => void }) {
           </button>
         )}
         <span style={{ flex: 1 }} />
-        {mode === '列表' && (
-          <>
-            <label className="check">
-              <input type="checkbox" checked={!printZh} onChange={(e) => setPrintZh(!e.target.checked)} />
-              默写版（隐藏中文）
-            </label>
-            <button onClick={() => window.print()} disabled={!all.length}>
-              🖨 打印词表
-            </button>
-          </>
-        )}
+        {mode === '列表' && <button onClick={() => setPrintPreview(true)} disabled={!all.length}>🖨 打印词表</button>}
       </div>
       {err && <p className="err">{err}</p>}
       <SpellStatsCard all={all} />
 
       {!all.length && <p className="muted">单词本还是空的。</p>}
       {mode === '列表' ? (
-        <div className={`vocab-print ${printZh ? '' : 'hide-zh'}`}>
-          <h2 className="print-only">单词本 · {new Date().toLocaleDateString()}{printZh ? '' : '（默写版）'}</h2>
+        <div className="vocab-print">
+          <h2 className="print-only">单词本 · {new Date().toLocaleDateString()}</h2>
           {keys.map((k) => (
             <section key={k} className="vgroup">
               <h3>

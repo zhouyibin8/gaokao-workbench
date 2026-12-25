@@ -1,3 +1,5 @@
+import { PrintWordPicker } from '../ui/VocabPrint';
+import { loadVocabPrint, selectPrintWords } from '../lib/vocabPrint';
 import { getNoteVariants } from '../lib/noteVariants';
 import RemoteCleanup from '../ui/RemoteCleanup';
 import {localDay,sourceLabel} from '../lib/variantDisplay';
@@ -9,7 +11,6 @@ import Worksheet from "../ui/Worksheet";
 import { useEffect, useMemo, useState } from 'react';
 import { Badge, Card } from '../components';
 import {assignment,pack,queueRequest,receive,requestSources} from '../lib/assignments';
-import {dueVocab,dueSense} from '../lib/dict';
 import { makeVariant } from '../lib/ai';
 import { db } from '../lib/db';
 import { isParentDevice, setParentDevice } from '../lib/device';
@@ -74,7 +75,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
   const [busy, setBusy] = useState('');
   const papers=useLive(()=>db.kv.where('key').startsWith('paper:').reverse().limit(30).toArray(),[])||[]
   const [printing,setPrinting]=useState<false|VariantDraft[]|'daily'>(false);
-  const words=useLive(async()=>dueVocab(await db.vocab.toArray(),Date.now(),Infinity).queue,[])||[];
+  const words = useLive(loadVocabPrint, [])?.recommended || [];
   const [auto,setAuto]=useState(()=>localStorage.getItem('parentAutoPull')==='1');
   useEffect(()=>{
     if(printing||!parent||!data?.hasToken||!data.st.pulledAt||!auto)return;
@@ -122,7 +123,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
       {msg && <p className="small">{msg}</p>}
       {st.pulledAt && <Card title="今日待办 · 以最近上传为准">
         {(!st.savedAt||new Date(st.savedAt).toDateString()!==new Date().toDateString()) && <p className="warn-text">快照非今日，请先拉取，以下仅为历史进度</p>}
-        {words.length>0 && <button onClick={()=>go('vocab')}>到期词汇 {words.length} · 查看打印</button>}
+        {words.length>0 && <button onClick={()=>go('vocab')}>推荐打印词汇 {words.length} · 查看打印</button>}
         <button onClick={()=>setTab('错题')}>选择出题 · 待变式且无题 {ms.filter(m=>m.status==='待变式验证'&&!m.variants.length&&!drafts.some(d=>d.mistakeId===m.id)).length}</button>
         <button onClick={()=>setTab('变式')}>审核 / 下发 {waiting}</button>
         <button onClick={()=>setTab('ChatGPT')}>导入结果</button>
@@ -843,7 +844,7 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
   const [space, setSpace] = useState(true);
   const [answers, setAnswers] = useState(false);
   const [reverse,setReverse]=useState(false);
-  const [omit,setOmit]=useState<string[]>([]);
+  const [wordOverrides, setWordOverrides] = useState<Record<string, boolean>>({});
   const [includeWords,setIncludeWords]=useState(daily);
   const today = localDay(Date.now());
   const dateOf = (draft: VariantDraft) => localDay(draft.sentAt ?? draft.createdAt);
@@ -852,8 +853,8 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
     !daily || (dateOf(draft) === today && !draft.options?.length &&
       !ms.find(m => m.id === draft.mistakeId)?.variants.some(v => v.pid === draft.id && v.doneAt))
   ).map(draft => draft.id)));
-  const words=(useLive(async()=>dueVocab(await db.vocab.toArray(),Date.now(),Infinity).queue,[])||[]);
-  const kept=includeWords?words.filter(w=>!omit.includes(w.lemma)):[];
+  const wordPlan = useLive(loadVocabPrint, []);
+  const kept = includeWords && wordPlan ? selectPrintWords(wordPlan, wordOverrides) : [];
   const [pageBreaks, setPageBreaks] = useState<Set<string>>(() => new Set());
   function breakButton(id: string) {
     const active = pageBreaks.has(id);
@@ -939,11 +940,12 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
               </section>
             ))}
           </div>
-          {!!words.length&&<label><input type="checkbox" checked={includeWords} onChange={e=>setIncludeWords(e.target.checked)}/>附上到期词汇</label>}
-          {includeWords&&!!words.length&&<details><summary>选择词汇</summary>{words.map(({lemma:x})=><label key={x}><input type="checkbox" checked={!omit.includes(x)} onChange={()=>setOmit(omit.includes(x)?omit.filter(y=>y!==x):[...omit,x])}/>{x}</label>)}</details>}
+          {!!wordPlan?.all.length && <label><input type="checkbox" checked={includeWords} onChange={e=>setIncludeWords(e.target.checked)}/>附上词汇</label>}
+          {includeWords && wordPlan && <PrintWordPicker plan={wordPlan} overrides={wordOverrides}
+            onChange={(lemma, checked) => setWordOverrides(current => ({ ...current, [lemma]: checked }))} />}
           {empty&&<span>请先选择变式或词汇</span>}
           <label><input type="checkbox" checked={reverse} onChange={()=>setReverse(!reverse)}/>中译英</label>
-          <button disabled={empty} onClick={()=>db.kv.put({key:'paper:'+new Date().toLocaleDateString('sv-SE')+':'+JSON.stringify([paper.map(d=>d.id),kept.map(w=>[w.lemma,dueSense(w).sense]),reverse]),value:{title,at:Date.now(),variants:paper.map(d=>[d.id,d.mistakeId]),words:kept.map(w=>[w.lemma,dueSense(w).sense])}}).then(()=>alert('已记录打印，不计作答'))}>确认已打印</button>
+          <button disabled={empty} onClick={()=>db.kv.put({key:'paper:'+new Date().toLocaleDateString('sv-SE')+':'+JSON.stringify([paper.map(d=>d.id),kept.map(w=>[w.lemma,w.printSense]),reverse]),value:{title,at:Date.now(),variants:paper.map(d=>[d.id,d.mistakeId]),words:kept.map(w=>[w.lemma,w.printSense])}}).then(()=>{setWordOverrides({});alert('已记录打印，不计作答')})}>确认已打印</button>
           <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="卷子标题" style={{ flex: 1, minWidth: 240 }} />
           <label className="check">
             <input type="checkbox" checked={space} onChange={(e) => setSpace(e.target.checked)} /> 每题后留作答空白
@@ -968,11 +970,11 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
           </li>
         ))}
       </ol>
-      {kept.map(w=><p key={w.lemma} style={{ breakBefore: pageBreaks.has('word:'+w.lemma) ? 'page' : undefined }}>{breakButton('word:'+w.lemma)} {reverse?w.card.senses[dueSense(w).sense]?.zh:w.lemma} __________________</p>)}
+      {kept.map(w=><p key={w.lemma} style={{ breakBefore: pageBreaks.has('word:'+w.lemma) ? 'page' : undefined }}>{breakButton('word:'+w.lemma)} {reverse?w.card.senses[w.printSense]?.zh:w.lemma} <small>（{w.printKind}）</small> __________________</p>)}
       {answers && (
         <section className="print-answers">
           <h2>家长版 · 答案与解析</h2>
-          {kept.map(w=><p key={w.lemma}>{w.lemma} · {w.card.senses[dueSense(w).sense]?.zh}</p>)}
+          {kept.map(w=><p key={w.lemma}>{w.lemma} · {w.card.senses[w.printSense]?.zh}</p>)}
           {paper.map((d, i) => {
             const m = byId.get(d.mistakeId || '');
             return (

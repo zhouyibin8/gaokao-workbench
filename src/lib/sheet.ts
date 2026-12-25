@@ -1,3 +1,4 @@
+import { completeEntryImages } from './originals';
 /**
  * 整页批改：拍一整页作业（可以再拍答案页），AI 一次找出每道题、判对错、给出位置；
  * 前端按位置把每道题裁出来。做错、没写、AI 拿不准的题先自动出讲解（可以追问），学生看完再决定：
@@ -154,7 +155,7 @@ export async function prepareSheetEntry(itemId: string) {
       await db.images.put({ ...image, id: imageId, mistakeId: id });
       return imageId;
     }
-    const photo = await copy(item.crop);
+    const photo = await copy(item.crop) || await copy(sheet.pages[item.page]?.image);
     const figures = (await Promise.all(item.figureIds.map(copy))).filter((x): x is string => !!x);
     const mistake = { ...sheetMistake(item, sheet, { photo, figures }), id };
     if (mistake.answerKey.status === '已录入') {
@@ -196,4 +197,20 @@ export async function promoteSheetNote(mistake: Mistake) {
   await db.notes.add({ ...old, id, mistakeId: mistake.id });
   await db.images.where('mistakeId').equals(old.id).modify({ mistakeId: id });
   await db.notes.delete(old.id);
+}
+
+/** A new question can keep its own copy. The batch's shared photo stays owned by the batch. */
+export async function retainSheetOriginal(itemId: string, entry: Mistake, keep: boolean): Promise<Mistake> {
+  if (!keep && completeEntryImages(entry)) return entry;
+  const sheet = await loadSheet();
+  const item = sheet?.items.find(row => row.id === itemId);
+  const page = item && sheet?.pages[item.page];
+  const image = page && await db.images.get(page.image);
+  if (!image) return entry;
+  const id = entry.id + '-' + image.id;
+  if (entry.images.photos.includes(id)) return entry;
+  await db.images.put({ ...image, id, mistakeId: entry.id });
+  const photos = entry.images.photos;
+  return { ...entry, images: { ...entry.images, photos: photos.length ? photos : [id],
+    originals: photos.length ? [id, ...photos.slice(1)] : [id] } };
 }
