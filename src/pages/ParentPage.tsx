@@ -346,15 +346,16 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
   const [msg, setMsg] = useState('');
   const [stop, setStop] = useState<AbortController | null>(null);
   const noteOf = useMemo(() => new Map(ns.map((n) => [n.id, n])), [ns]);
-  const list = useMemo(() => {
+  const allMatchingMistakes = useMemo(() => {
     const k = q.trim().toLowerCase();
     return ms
-      .filter((m) => inBrowseDates(m.createdAt, dates) && (!sub || m.subject === sub) && (!status || m.status === status))
+      .filter((m) => (!sub || m.subject === sub) && (!status || m.status === status))
       .filter(m=>(!onlyFollowing || !marks[m.id]?.hidden)&&(stars<0||(marks[m.id]?.stars||0)===stars))
       .filter((m) => !noV || (!m.variants.length && !drafts.some((d) => d.mistakeId === m.id)))
       .filter((m) => !k || [m.stem.markdown, m.core?.text, noteOf.get(mistakeNoteId(m.id))?.markdown, placeOf(m.subject, m.nodeIds[0]).title,placeOf(m.subject,m.nodeIds[0]).detail].join(' ').toLowerCase().includes(k))
       .sort((a, b) => (b.source.date || '').localeCompare(a.source.date || '') || b.createdAt - a.createdAt);
   }, [stars,marks,onlyFollowing,ms, sub, status, q, noV, drafts, noteOf]);
+  const list = allMatchingMistakes.filter(m => inBrowseDates(m.createdAt, dates));
   const [chapters,setChapters]=useState(false);
   const sections=new Map<string,Mistake[]>();
   for(const m of list){
