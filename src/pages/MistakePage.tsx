@@ -1,3 +1,4 @@
+import MistakePhotos from '../ui/MistakePhotos';
 import QuestionUnderstanding from '../ui/QuestionUnderstanding';
 import StudyExcerpt from '../ui/StudyExcerpt';
 import { VariantTutor } from '../ui/Tutor';
@@ -43,7 +44,9 @@ export const STATUS_TONE: Record<Mistake['status'], 'warn' | 'info' | 'ok' | 'ne
 
 function Img({ id, alt }: { id?: string; alt: string }) {
   const url = useImageURL(id);
-  return url ? <img className="ref-img" src={url} alt={alt} /> : null;
+  return url ? <a href={url} target="_blank" rel="noreferrer" aria-label={'查看' + alt}>
+    <img className="ref-img" src={url} alt={alt} />
+  </a> : null;
 }
 
 const RATING_LABEL: Record<string, string> = { 会: '有把握', 半会: '不太确定', 不会: '不会' };
@@ -479,19 +482,15 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
             </div>
           </InkOverlay>
         )}
-        <details>
-          <summary>原图</summary>
-          <div className="thumbs">
-            {m.images.photos.map((p) => (
-              <Img key={p} id={p} alt="照片" />
-            ))}
-          </div>
+        <MistakePhotos mistake={m} extraOnly />
+        {!!m.images.photos.length && <details>
+          <summary>从照片摘录到 Notes</summary>
           <div className="row wrap">
             {m.images.photos.map((p, i) => (
               <CutButton key={p} imageId={p} base={{}} label={m.images.photos.length > 1 ? `✂️ 从第 ${i + 1} 张截一块进 Note` : '✂️ 截一块进 Note'} />
             ))}
           </div>
-        </details>
+        </details>}
       </Card>
 
       <div className="split">
@@ -503,7 +502,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
           ) : null}
           {m.myAnswerText ? <FigMd text={m.myAnswerText} /> : !m.myChoice?.length && <p className="muted">未作答</p>}
           {m.images.mine && (
-            <details>
+            <details open>
               <summary>解答原图</summary>
               <Img id={m.images.mine} alt="我的解答" />
               <CutButton imageId={m.images.mine} base={{ title: '我的解答' }} />
@@ -513,7 +512,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         <Card title="标准答案">
           <AnswerKey m={m} />
           {m.images.key && (
-            <details>
+            <details open>
               <summary>答案原图</summary>
               <Img id={m.images.key} alt="答案" />
             </details>

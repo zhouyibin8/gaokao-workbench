@@ -44,16 +44,20 @@ export default function VocabPhotoPage({ go }: { go: (r: string) => void }) {
     setQueue((q) => [...q, ...bs]);
   };
   const recognize = async () => {
-    abort.current = new AbortController();
+    if (abort.current || !pages.length) return;
+    const controller = new AbortController();
+    abort.current = controller;
     setErr('');
     setBusy('识别照片里的英文…');
     try {
-      const text = await transcribeEnglish(pages, abort.current.signal);
+      const text = await transcribeEnglish(pages, controller.signal);
+      if (controller.signal.aborted) return;
       update({ text, source: `拍照 ${today()}`, picks: [], at: Date.now() });
       setPages([]);
     } catch (e) {
       setErr(explainError(e));
     } finally {
+      abort.current = null;
       setBusy('');
     }
   };

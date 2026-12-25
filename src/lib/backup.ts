@@ -1,3 +1,4 @@
+import { IMAGE_DETACHMENTS_KEY } from './imageLinks';
 /**
  * 备份：一键导出 zip（JSON 数据 + 图片），可再导入恢复（SPEC 2.4）。
  * API Key 不进备份；恢复时保留本机现有的 Key。
@@ -106,6 +107,7 @@ export async function importBackup(file: Blob): Promise<{ mistakes: number; imag
     await db.dict.bulkPut(m.dict || []);
     await db.essayPrompts.bulkPut(m.essayPrompts || []);
     await db.essays.bulkPut(m.essays || []);
+    await db.kv.bulkDelete([IMAGE_DETACHMENTS_KEY, 'capture-tombstones']);
     for (const r of m.kv) {
       if (r.key === 'settings' && curSettings) {
         const s = r.value as Settings;
