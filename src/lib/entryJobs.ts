@@ -116,7 +116,7 @@ export function applyEntryDiagnosis(x: Mistake, r: EntryResult): Mistake {
     ...x,
     outcome: !t.has('outcome') && out.outcome ? out.outcome : x.outcome,
     questionTypeId: !t.has('type') && r.questionTypeId ? r.questionTypeId : x.questionTypeId,
-    nodeIds: !t.has('nodes') && r.nodeIds.length ? r.nodeIds : x.nodeIds,
+
     difficulty: !t.has('difficulty') && out.tag.difficulty ? out.tag.difficulty : x.difficulty,
     myChoice: !t.has('mine') && !x.myChoice?.length && x.stem.options?.length && out.mine.length ? out.mine.filter((l) => l.charCodeAt(0) - 65 < x.stem.options!.length) : x.myChoice,
     diagnosis: toDiagnosis(x, out, sources, { atEntry: true, aiAnswer: out.answer || undefined }),

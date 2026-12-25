@@ -1,10 +1,12 @@
+import FindNoteNodes from '../ui/FindNoteNodes';
+import { prepareVariantEntry } from '../lib/variantTodo';
 import EntryNoteDraft from '../ui/EntryNoteDraft';
 import { clipBlock, saveClip } from '../lib/clip';
 import { ensureMistakeNote } from '../lib/kb';
 import QuestionUnderstanding from '../ui/QuestionUnderstanding';
 import { prepareSheetEntry, promoteSheetNote, retainSheetOriginal } from '../lib/sheet';
 import {answerOrigin,readKey,overlaps} from '../lib/entryAnswers';
-import { completeEntryImages, releaseNewEntryOriginals } from "../lib/originals";
+import { completeEntryImages, removeUnusedEntryCaptures } from "../lib/originals";
 /**
  * 录题（SPEC 4.1）。流程（第二轮按妹妹的使用习惯改过）：
  *  1. 拍照 / 选图 → 先裁剪（可旋转）。题目分页的话可以加好几页，每页单独裁剪；
@@ -20,9 +22,9 @@ import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
 import { compressImage } from '../lib/image';
 import { cropBlob, drawLabeledBoxes, padBox, relativeBox, stackBlobs, type Box } from '../lib/imageproc';
-import { autoTag, transcribeAnswer, transcribeHandwriting, transcribeStem } from '../lib/ai';
+import { transcribeAnswer, transcribeHandwriting, transcribeStem } from '../lib/ai';
 import { attachDraft, afterSaved, detachDraft, startEntryDiagnosis, useEntryDiagnosis } from '../lib/entryJobs';
-import { getImageBlob, newMistake, pruneImages, putImage, saveMistake, useImageURL } from '../lib/mistakes';
+import { getImageBlob, newMistake, putImage, saveMistake, useImageURL } from '../lib/mistakes';
 import { typeLabel } from '../lib/qtypes';
 import { MISTAKE_SUBJECTS, OUTCOMES, SOURCE_KINDS, type Mistake, type MistakeSubject } from '../lib/types';
 import BoxEditor, { type Boxes } from '../ui/BoxEditor';
@@ -46,7 +48,7 @@ interface Draft {
   /** 与 m.images.photos 一一对应：每页上框的题目 / 图形 / 解答 */
   boxes: Boxes[];
 }
-type Job = 'generate' | 'tag' | 'figure' | 'photo';
+type Job = 'generate' | 'figure' | 'photo';
 type Touch = NonNullable<Mistake['touched']>[number];
 
 /** 旧草稿里 boxes 是单个对象或 null */
@@ -106,7 +108,7 @@ interface CropJob {
   replace?: number;
 }
 
-export default function AddPage({ editId, sheetItemId, go }: { editId?: string; sheetItemId?: string; go: (r: string) => void }) {
+export default function AddPage({ editId, sheetItemId, variantId, go }: { editId?: string; sheetItemId?: string; variantId?: string; go: (r: string) => void }) {
   const [d, setD] = useState<Draft | null>(null);
   const [page, setPage] = useState(0);
   const [crop, setCrop] = useState<CropJob | null>(null);
@@ -119,7 +121,7 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
   const [saving, setSaving] = useState(false);
   const recognized = useRef<string>('');
 
-  const [withDiag, setWithDiag] = useState(() => localStorage.getItem(DIAG_KEY) !== '0');
+  const [withDiag, setWithDiag] = useState(() => localStorage.getItem(DIAG_KEY) === '1');
   const live = useRef<Draft | null>(null);
   const pending = useRef(new Set<Promise<void>>());
   live.current = d;
@@ -128,6 +130,12 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
   // 载入：编辑已有错题，或恢复未保存的草稿，或新建
   useEffect(() => {
     (async () => {
+      if (variantId) {
+        const item = await prepareVariantEntry(variantId).catch(() => null);
+        if (item) setD(normalize({ m: item, boxes: null }));
+        else go('variants');
+        return;
+      }
       if (sheetItemId) {
         try {
           const entry = await prepareSheetEntry(sheetItemId);
@@ -152,7 +160,7 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
       if (lastSource && (SOURCE_KINDS as string[]).includes(lastSource)) m.source.kind = lastSource as Mistake['source']['kind'];
       setD({ m, boxes: [] });
     })();
-  }, [editId, sheetItemId]);
+  }, [editId, sheetItemId, variantId]);
 
   // 后台诊断回来时直接填进草稿
   const mid = d?.m.id;
@@ -164,10 +172,10 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
 
   // 新建时自动保存草稿
   useEffect(() => {
-    if (!d || editId || sheetItemId || saving) return;
+    if (!d || editId || sheetItemId || variantId || saving) return;
     const t = setTimeout(() => db.kv.put({ key: DRAFT_KEY, value: d }), 400);
     return () => clearTimeout(t);
-  }, [d, editId, sheetItemId, saving]);
+  }, [d, editId, sheetItemId, variantId, saving]);
 
   const photoURL = useImageURL(d?.m.images.photos[page]);
   if (!d) return <p className="muted">加载中…</p>;
@@ -200,20 +208,6 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
     p.finally(() => pending.current.delete(p));
     return p;
   };
-
-  const tag = (mm: Mistake) =>
-    run('tag', '自动标注课程目录…', async () => {
-      const t = await autoTag(mm);
-      update((x) => {
-        const touched = new Set(x.touched || []);
-        return {
-          ...x,
-          nodeIds: touched.has('nodes') || x.nodeIds.length ? x.nodeIds : t.nodeIds,
-          questionTypeId: touched.has('type') ? x.questionTypeId : x.questionTypeId || t.questionTypeId,
-          difficulty: touched.has('difficulty') ? x.difficulty : x.difficulty || t.difficulty,
-        };
-      });
-    });
 
   // ---------- 照片：裁剪、分页 ----------
   const pickPhotos = async (files: File[], replace?: number) => {
@@ -343,7 +337,7 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
       setEditStem(false);
       const now = (await latest()).m;
       if (withDiag) startEntryDiagnosis(now);
-      else tag(now);
+
     });
   };
 
@@ -416,6 +410,7 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
   };
 
   const discard = async () => {
+    if (variantId) return go('variants');
     if (sheetItemId) {
       if (await db.mistakes.get(m.id)) return go('sheet/' + sheetItemId);
       await db.images.where('mistakeId').equals(m.id).delete();
@@ -442,13 +437,23 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
       await new Promise((r) => setTimeout(r, 0)); // 让最后一次 setState 生效
       const cur = live.current!.m;
       detachDraft(cur.id);
-      const final: Mistake = { ...cur, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
+      const final: Mistake = { ...cur, keepOriginalCapture: editId ? cur.keepOriginalCapture : keepOriginal || undefined, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
       const append = live.current!.noteAppend || [];
+      const captures = [...final.images.photos, ...(final.images.originals || []), ...(final.images.stem ? [final.images.stem] : [])];
+      const proof = JSON.stringify([final.images.stem, final.images.photos, final.images.figures,
+        final.images.mine, final.images.key, live.current!.boxes, final.stem.markdown, final.stem.options || []]);
+      if (!editId && !sheetItemId && !variantId && !keepOriginal && recognized.current === proof && completeEntryImages(final) &&
+          (await db.images.bulkGet([...final.images.figures, final.images.mine, final.images.key].filter((id): id is string => !!id))).every(Boolean)) {
+        final.images = { ...final.images, photos: [], originals: undefined, stem: undefined };
+      }
       await db.transaction('rw', db.mistakes, db.notes, db.images, db.kv, async () => {
         if (sheetItemId) {
           if (await db.mistakes.get(final.id)) return;
           await db.mistakes.add(await retainSheetOriginal(sheetItemId, final, keepOriginal));
           await promoteSheetNote(final);
+        } else if (variantId) {
+          if (await db.mistakes.get(final.id)) return;
+          await db.mistakes.add(final);
         } else await saveMistake(final);
         if (append.length) {
           let note = await ensureMistakeNote(final);
@@ -457,17 +462,16 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
           }
         }
       });
-      if (sheetItemId) return go('sheet/' + sheetItemId);
+      if (sheetItemId) {
+        try { await removeUnusedEntryCaptures(final.id, captures); } catch { /* Saved; preserve any uncertain blobs. */ }
+        return go('sheet/' + sheetItemId);
+      }
+      if (variantId) return go('variants');
       await afterSaved(final.id);
-      if (!editId && recognized.current) await pruneImages(final);
+
       if (!editId) {
         await db.kv.delete(DRAFT_KEY);
-        const proof = JSON.stringify([final.images.stem, final.images.photos, final.images.figures,
-          final.images.mine, final.images.key, live.current!.boxes, final.stem.markdown, final.stem.options || []]);
-        if (!keepOriginal && final.images.originals?.length && recognized.current === proof) {
-          try { await releaseNewEntryOriginals(final); }
-          catch { /* A new reference or a failed cleanup leaves the original intact. */ }
-        }
+        try { await removeUnusedEntryCaptures(final.id, captures); } catch { /* Saved; preserve any uncertain blobs. */ }
         localStorage.setItem('lastSubject', cur.subject);
         localStorage.setItem('lastSource', cur.source.kind);
       }
@@ -539,6 +543,12 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
         title="① 拍题"
         actions={pages > 0 && <FilePick label="＋加一页" onFiles={(f) => pickPhotos(f)} multiple />}
       >
+        {!editId && pages > 0 && <label className="check">
+          <input type="checkbox" checked={keepOriginal} disabled={saving}
+            onChange={e => { const checked = e.target.checked; setD(cur => cur && ({ ...cur, keepOriginal: checked })); }} />
+          保留原截图
+        </label>}
+        {!editId && pages > 0 && !keepOriginal && <p className="muted small">资料完整时，保存后清理多余原截图。必要图、作答证据及识别不全的照片会保留。</p>}
         {pages === 0 && (
           <div className="empty-photo">
             <FilePick label="📷 拍照 / 选图" onFiles={(f) => pickPhotos(f)} multiple primary />
@@ -757,9 +767,7 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
 
       <Card
         title="⑤ 结果、题型、课次、难度"
-        actions={jobs.tag ? <span className="muted small">{jobs.tag}</span> : !entry.running && <button onClick={() => tag(m)}>AI 推荐</button>}
       >
-        {errs.tag && <p className="err">{errs.tag}</p>}
         <div className="field-row">
           <span className="field-l">
             结果 <AiMark show={ai('outcome')} />
@@ -782,6 +790,9 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
           <span className="field-l">
             课次 <AiMark show={ai('nodes') && m.nodeIds.length > 0} />
           </span>
+          <FindNoteNodes key={m.subject} subject={m.subject} content={[m.stem.markdown, ...(m.stem.options || [])].join('\n')}
+            auto={!editId && !!(sheetItemId || variantId || recognized.current)}
+            value={m.nodeIds} onChange={ids => update(x => touch('nodes')({ ...x, nodeIds: ids }))} />
           <NodePicker subject={m.subject} value={m.nodeIds} onChange={(ids) => update((x) => touch('nodes')({ ...x, nodeIds: ids }))} />
         </div>
         <div className="field-row">
@@ -801,24 +812,13 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
       <EntryNoteDraft key={m.id} mistake={m} pending={d.noteAppend || []} disabled={saving}
         onAppend={body => setD(current => current && ({ ...current, noteAppend: [...new Set([...(current.noteAppend || []), body])] }))}
         onRemove={index => setD(current => current && ({ ...current, noteAppend: current.noteAppend?.filter((_, i) => i !== index) }))} />
-      {!editId && (pages > 0 || sheetItemId) && <div className="card small">
-        <label className="check">
-          <input type="checkbox" checked={keepOriginal} disabled={saving}
-            onChange={e => { const checked = e.target.checked; setD(cur => cur && ({ ...cur, keepOriginal: checked })); }} />
-          保留原图
-        </label>
-        <p className="muted">{keepOriginal ? '保存时保留原图。' :
-          sheetItemId ? '默认只存本题裁图；识别不全时保留整页副本，原批改页继续可用。' :
-          '默认在识别完整并保存成功后清理多余原图。题图、作答和答案证据会保留；识别不全时也会保留原图。'}</p>
-        {!keepOriginal && !completeEntryImages(m) && <p className="small muted">目前题面或图像资料还不完整，原图将保留。</p>}
-      </div>}
       <div className="sticky-actions row wrap">
         <button className="primary" disabled={!canSave || saving || reading>0} onClick={save}>
-          {saving ? '保存中…' : editId ? '保存修改' : sheetItemId ? '保存并返回批改' : '保存，去订正'}
+          {saving ? '保存中…' : editId ? '保存修改' : sheetItemId ? '保存并返回批改' : variantId ? '保存并返回变式' : '保存，去订正'}
         </button>
         {!editId && (
           <button className="ghost danger" disabled={saving} onClick={discard}>
-            {sheetItemId ? "取消并返回批改" : "放弃"}
+            {sheetItemId ? "取消并返回批改" : variantId ? "取消并返回变式" : "放弃"}
           </button>
         )}
         {busy.length > 0 && (

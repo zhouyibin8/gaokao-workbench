@@ -1,3 +1,4 @@
+import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import SourcePractice from '../ui/SourcePractice';
 import { getNoteVariants } from '../lib/noteVariants';
 import StudyExcerpt from '../ui/StudyExcerpt';
@@ -18,7 +19,7 @@ import { stackBlobs } from '../lib/imageproc';
 import { explainError } from '../lib/llm';
 import ScratchBoard, { type ScratchBoardHandle } from '../ui/ScratchBoard';
 import { db } from '../lib/db';
-import { markVariantDone, parentVariants, patchVariant, requeueOriginal, spawnFromVariant, submitVariantWork } from '../lib/variantTodo';
+import { markVariantDone, parentVariants, patchVariant, requeueOriginal, submitVariantWork } from '../lib/variantTodo';
 import type { Mistake, Variant } from '../lib/types';
 import QuestionView, { FigMd, LETTERS, Options } from '../ui/QuestionView';
 
@@ -27,19 +28,20 @@ const day = (t: number) => new Date(t).toLocaleDateString('zh-CN', { month: 'num
 
 export default function VariantsPage({ go }: { go: (r: string) => void }) {
   const ms = useLive(async () => (await db.mistakes.toArray()).filter(alive), []);
+  const dates = useBrowseDates('student-variants');
   const [tab, setTab] = useState<'待做' | '做过'>('待做');
   const [sub, setSub] = useState('');
   // 这次打开刚做完的题先留在「待做」里，好看答案；下次进来才挪到「做过」
   const [just, setJust] = useState<Set<string>>(new Set());
   const practice = useLive(getNoteVariants, []) || [];
   const isDue = (v: typeof practice[number]) => !v.doneAt || (!!v.nextReviewAt && v.nextReviewAt <= Date.now());
-  const practiceList = practice.filter(v => (!sub || v.subject === sub) && (tab === '待做' ? isDue(v) || just.has(v.pid) : !!v.doneAt));
+  const practiceList = practice.filter(v => (inBrowseDates(v.receivedAt || v.createdAt, dates) || just.has(v.pid)) && (!sub || v.subject === sub) && (tab === '待做' ? isDue(v) || just.has(v.pid) : !!v.doneAt));
   const practiceDue = practice.filter(isDue).length;
   const all = useMemo(() => (ms ? parentVariants(ms) : []), [ms]);
   if (!ms) return <p className="muted">加载中…</p>;
   const todo = all.filter((x) => !x.v.doneAt || just.has(x.v.pid!));
   const done = all.filter((x) => x.v.doneAt).sort((a, b) => b.v.doneAt! - a.v.doneAt!);
-  const list = (tab === '待做' ? todo.sort((a, b) => a.v.createdAt - b.v.createdAt) : done).filter((x) => !sub || x.m.subject === sub);
+  const list = (tab === '待做' ? todo.sort((a, b) => a.v.createdAt - b.v.createdAt) : done).filter((x) => (inBrowseDates(x.v.receivedAt || x.v.createdAt, dates) || just.has(x.v.pid!)) && (!sub || x.m.subject === sub));
   const subs = SUBS.filter((s) => all.some((x) => x.m.subject === s) || practice.some(v => v.subject === s));
   return (
     <div className="page">
@@ -47,6 +49,7 @@ export default function VariantsPage({ go }: { go: (r: string) => void }) {
         变式待做 <span className="muted small">{all.filter((x) => !x.v.doneAt).length + practiceDue} 道</span>
       </h1>
       <div className="row wrap">
+        <BrowseDates range={dates} />
         <div className="seg">
           <button className={tab === '待做' ? 'on' : ''} onClick={() => setTab('待做')}>
             待做（{all.filter((x) => !x.v.doneAt).length + practiceDue}）
@@ -68,7 +71,7 @@ export default function VariantsPage({ go }: { go: (r: string) => void }) {
           </div>
         )}
       </div>
-      {!list.length && !practiceList.length && <p className="muted">{tab === '待做' ? '没有待做的变式题 🎉' : '还没做过。'}</p>}
+      {!list.length && !practiceList.length && <p className="muted">{dates.today ? '今天没有符合条件的变式。可切换到全部。' : tab === '待做' ? '没有待做的变式题 🎉' : '还没做过。'}</p>}
       <ol className="vlist">
         {practiceList.map((exercise, i) => <SourcePractice key={tab + ':' + exercise.pid} exercise={exercise} number={i+1} history={tab === '做过' || (just.has(exercise.pid) && !isDue(exercise))} onDone={() => setJust(previous => new Set([...previous, exercise.pid]))} />)}
         {list.map(({ m, v }, i) => (
@@ -142,12 +145,13 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
     setBusy('记下来…');
     try {
       if (how !== '新题') await requeueOriginal(m.id);
-      if (how !== '原题') await spawnFromVariant(m.id, v.pid!);
+      if (how !== '原题') { go('variant-entry/' + v.pid); return; }
       await patchVariant(m.id, v.pid!, { filed: how });
     } finally {
       setBusy('');
     }
   };
+  const recorded = useLive(() => db.mistakes.get('variant-' + v.pid), [v.pid]);
   const canSubmit = isChoice ? picked.length > 0 : photos.length > 0 || (boardOn && ink);
 
   return (
@@ -279,16 +283,16 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
               <button onClick={() => markVariantDone(m.id, v.pid!, false, false)}>做错了</button>
             </div>
           )}
-          {v.doneAt && v.doneCorrect === false && !v.filed && (
+          {v.doneAt && v.doneCorrect === false && !v.filed && !recorded && (
             <div className="vfile">
-              <b>做错了，怎么记？</b>
+              <b>加入错题本？</b>
               <p className="small muted">错的地方和原题一样，就记在原题下；是新的问题（别的知识点、别的坑），就另记一道新错题。</p>
               <div className="row wrap">
                 <button disabled={!!busy} onClick={() => file('原题')}>
                   📎 和原题放一起
                 </button>
                 <button disabled={!!busy} onClick={() => file('新题')}>
-                  ➕ 另记一道新错题
+                  加入错题本
                 </button>
                 <button disabled={!!busy} onClick={() => file('都要')}>
                   两个都要
@@ -296,6 +300,7 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
               </div>
             </div>
           )}
+          {recorded && <a href={'#/m/' + recorded.id}>查看已录入的错题</a>}
           {v.filed && (
             <p className="small">
               {FILED_TEXT[v.filed]}{' '}

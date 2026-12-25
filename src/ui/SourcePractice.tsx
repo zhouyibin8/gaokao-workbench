@@ -1,3 +1,4 @@
+import { useLive } from '../lib/mistakes';
 import { useRef, useState } from 'react';
 import { updateNoteVariant, type NoteVariant } from '../lib/noteVariants';
 import { db } from '../lib/db';
@@ -13,6 +14,7 @@ export default function SourcePractice({ exercise, number, history, onDone }: {
   history: boolean;
   onDone: () => void;
 }) {
+  const recorded = useLive(() => db.mistakes.get('variant-' + exercise.pid), [exercise.pid]);
   const submission = history ? undefined : exercise.submission;
   const revealed = history || !!submission;
   const [picked, setPicked] = useState<string[]>([]);
@@ -109,6 +111,9 @@ export default function SourcePractice({ exercise, number, history, onDone }: {
         <button disabled={saving} onClick={() => grade(true)}>做对了</button>
         <button disabled={saving} onClick={() => grade(false)}>还要练</button>
       </div>}
+      {history && exercise.doneCorrect === false && (recorded
+        ? <a href={'#/m/' + recorded.id}>查看已录入的错题</a>
+        : <p>加入错题本？ <a className="btn-like" href={'#/variant-entry/' + exercise.pid}>加入错题本</a></p>)}
       <Tutor context={JSON.stringify({题面: exercise.stem, 选项: exercise.options, 答案: exercise.answer,
         解析: exercise.solution, 我的选择: choice, 来源: exercise.sources.map(source => source.title)})}
         figures={exercise.figures} scopeOptions={exercise.options || []} turns={exercise.tutoring}

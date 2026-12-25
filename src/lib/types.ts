@@ -126,6 +126,7 @@ export interface Diagnosis {
 }
 
 export interface Variant {
+  receivedAt?: number;
   tutoring?: { question: string; text: string; at: number }[];
   stem: string;
   options?: string[];
@@ -220,7 +221,8 @@ export interface Mistake {
   /** 语文 / 英语轻量模式下，这道题仍加入每日复习（按背诵方式，不出变式） */
   inReview?: boolean;
   /** 由变式题做错另记的新错题：原题 id 和那道变式的 pid */
-  fromVariant?: { mistakeId: string; pid: string };
+  keepOriginalCapture?: boolean;
+  fromVariant?: { mistakeId?: string; pid: string; sources?: { kind: 'mistake' | 'note'; id: string; title: string }[] };
   /** 学生标记「题目疑有误」的变式题（题干开头） */
   variantFlags?: string[];
   /** 旧版：错题笔记原来存在这里，现在搬进 Notes（id mn_错题id），打开应用时自动搬，见 lib/kb.ts */

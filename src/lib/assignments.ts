@@ -1,3 +1,4 @@
+import { STUDY_SCOPE } from '../prompts/study-scope';
 import { db } from './db';
 import { getTbSource } from './textbook';
 import { getRepoJSON } from './repo';
@@ -30,7 +31,7 @@ export function assignment(ms: Mistake[], ns: Note[], perQ: number, ask: string,
     perQ,
     ask,
     prompt: [
-      transfer,
+      STUDY_SCOPE, transfer,
       version === 1 ? variantRules(perQ, ask, true) :
         '遵循 groups 与家长要求，优先自然融合，不为凑数强拼。无合理组合可跳过。配图须可独立理解，独立验算。家长要求：' + ask,
       '每日上限优先，每题题量仅是建议，允许少出或跳过。',

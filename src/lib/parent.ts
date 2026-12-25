@@ -17,7 +17,7 @@ import { causeName } from './causes';
 import { kbEntries, kbGroups, mistakeNoteId, mistakeTitle, placeOf } from './kb';
 import { putRepoFile } from './reports';
 import { getRepoJSON, listRepoDir, putRepoFiles } from './repo';
-import { fetchSnapshot, restoreSnapshot } from './sync';
+import { fetchSnapshot, protectRemovedCaptures, restoreSnapshot } from './sync';
 import { isParentDevice } from './device';
 import { fetchRemoteImage, imagePath, resetRemoteImages } from './imageSync';
 import { vVariant } from './schema';
@@ -123,13 +123,13 @@ export async function pullMirror(f: typeof fetch = fetch) {
 }
 async function loadMirror(f:typeof fetch) {
   if(!isParentDevice()) throw Error('仅限家长设备拉取');
-  const snap = await fetchSnapshot(f);
+  const snap = await protectRemovedCaptures(await fetchSnapshot(f));
   if(!isParentDevice()||snap.version!==1||!Number.isFinite(snap.savedAt))throw Error("设备或同步版本不符");
   if(snap.savedAt<((await getParentState()).savedAt||0))throw Error('仓库快照较旧，请核对学生上传时间');
   const r = await restoreSnapshot(snap);
   resetRemoteImages();
   const cleared=await db.transaction('rw',db.images,db.kv,async()=>{
-    const refs=JSON.stringify([{...snap,removedImages:undefined,kv:snap.kv.filter(r=>r.key!=='imageSync')},await getDrafts(),await db.kv.get('addDraft')]);
+    const refs=JSON.stringify([{...snap,removedImages:undefined,kv:snap.kv.filter(r=>r.key!=='imageSync' && r.key!=='capture-tombstones')},await getDrafts(),await db.kv.get('addDraft')]);
     const stale=(await db.images.where('mistakeId').equals('_remote').primaryKeys()).filter(id=>!refs.includes(id));
     await db.images.bulkDelete(stale);
     return stale.length;
@@ -194,7 +194,7 @@ export async function applyOutbox(f: typeof fetch = fetch): Promise<number> {
       if (it.sources?.length && it.groupId && !it.mistakeId) {
         const previous = noteItems.get(it.id);
         noteItems.set(it.id, {
-          ...previous, ...it.variant, pid: it.id, groupId: it.groupId, requestId: it.requestId, sources: it.sources, subject: it.sources[0].subject,
+          ...previous, ...it.variant, receivedAt: previous?.receivedAt || it.sentAt, pid: it.id, groupId: it.groupId, requestId: it.requestId, sources: it.sources, subject: it.sources[0].subject,
         });
         applied.add(appliedKey(it));
         changedNotes = true;
@@ -205,7 +205,7 @@ export async function applyOutbox(f: typeof fetch = fetch): Promise<number> {
       const m = await db.mistakes.get(it.mistakeId);
       applied.add(appliedKey(it));
       if (!m || m.deletedAt) continue;
-      const v = { ...it.variant, pid: it.id };
+      const v = { ...it.variant, receivedAt: m.variants.find(x => x.pid === it.id)?.receivedAt || it.sentAt, pid: it.id };
       const has = m.variants.some((x) => x.pid === it.id);
       if (has && !it.rev) continue;
       const variants = has ? m.variants.map((x) => (x.pid === it.id ? v : x)) : [...m.variants, v];

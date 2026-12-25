@@ -4,6 +4,8 @@ import { isParentDevice } from './device';
 import { origLink } from './noteTidy';
 import { exportBackup, LAST_BACKUP_KEY } from './backup';
 
+export const CAPTURE_TOMBSTONES = 'capture-tombstones';
+
 export type Candidate = { id: string; owner: string; label: string; bytes: number; at: number; kind: 'note' | 'question' };
 const tables = () => [
   db.images,
@@ -44,7 +46,7 @@ async function scan() {
     if (count === expected) out.push({ id, owner, label, kind, bytes: image.blob.size, at: image.createdAt });
   }
   for (const m of ms) {
-    if (m.deletedAt || !m.stem.markdown.trim() || !m.images.stem || !(await db.images.get(m.images.stem))) continue;
+    if (m.deletedAt || !completeEntryImages(m) || !m.images.stem || !(await db.images.get(m.images.stem))) continue;
     for (const [i, id] of (m.images.originals || []).entries()) {
       const saved = m.images.photos[i];
       if (saved && saved !== id && (await db.images.get(saved)))
@@ -132,4 +134,27 @@ export async function releaseNewEntryOriginals(saved: Mistake): Promise<void> {
   if ((await db.images.bulkGet(required)).some(image => !image)) return;
   const fresh = (await candidates()).filter(item => item.kind === 'question' && item.owner === saved.id);
   if (fresh.length) await release(fresh, saved.id);
+}
+
+/** Remove only capture blobs that the saved record and all other local records no longer reference. */
+export async function removeUnusedEntryCaptures(owner: string, ids: string[]) {
+  if (!ids.length || isParentDevice()) return;
+  await db.transaction('rw', tables(), async () => {
+    if (!await db.mistakes.get(owner)) return;
+    const records = (await Promise.all(tables().slice(1).map(table =>
+      table === db.kv ? db.kv.filter(row => row.key !== 'imageSync' && row.key !== CAPTURE_TOMBSTONES).toArray() : table.toArray(),
+    ))).flat().map(row => JSON.stringify(row));
+    const removed: string[] = [];
+    for (const id of new Set(ids)) {
+      if (records.some(record => record.includes(id))) continue;
+      if ((await db.images.get(id))?.mistakeId === owner) {
+        await db.images.delete(id);
+        removed.push(id);
+      }
+    }
+    if (removed.length) {
+      const existing = (await db.kv.get(CAPTURE_TOMBSTONES))?.value as string[] | undefined;
+      await db.kv.put({ key: CAPTURE_TOMBSTONES, value: [...new Set([...(existing || []), ...removed])] });
+    }
+  });
 }

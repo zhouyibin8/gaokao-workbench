@@ -1,3 +1,4 @@
+import { CAPTURE_TOMBSTONES } from './originals';
 /**
  * 自动同步：把文字数据（错题、单词本、作文、考试、笔记、报告、复习进度、设置）压缩后存到 Berry 的私有仓库
  * `sync/workbench-data.json.gz`，用的是日报已经配好的 GitHub token。
@@ -82,7 +83,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
     db.inbox.toArray(),
   ]);
   const done=(kv.find(r=>r.key==='imageSync')?.value as {done?:string[]})?.done||[];
-  const removedImages=done.length&&!isParentDevice()?await absentImages(done,[mistakes,vocab,essayPrompts,essays,exams,notes,reports,inbox,kv.filter(r=>r.key!=='imageSync')]):[];
+  const removedImages=done.length&&!isParentDevice()?await absentImages(done,[mistakes,vocab,essayPrompts,essays,exams,notes,reports,inbox,kv.filter(r=>r.key!=='imageSync' && r.key!==CAPTURE_TOMBSTONES)]):[];
   return {
     ...(removedImages.length?{removedImages}:{}),
     format: FORMAT,
@@ -160,7 +161,33 @@ export async function fetchSnapshot(fetchImpl: typeof fetch = fetch): Promise<Sn
  * 用同步文件替换本机的文字数据。图片、词典缓存、API Key、token 保持本机的不动。
  * 错题里引用的图片如果本机没有（比如换了 iPad），就只是不显示；可以再导入手动备份的 zip 把图片补回来。
  */
+export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapshot> {
+  const stored = (await db.kv.get(CAPTURE_TOMBSTONES))?.value;
+  const incoming = snapshot.kv.find(row => row.key === CAPTURE_TOMBSTONES)?.value;
+  const ids = new Set([
+    ...(Array.isArray(stored) ? stored : []),
+    ...(Array.isArray(incoming) ? incoming : []),
+  ].filter((id): id is string => typeof id === 'string' && !!id));
+  if (!ids.size) return snapshot;
+  const mistakes = snapshot.mistakes.map(m => {
+    const { photos, originals, stem } = m.images;
+    const kept = photos.flatMap((id, index) => ids.has(id) ? [] : [index]);
+    return { ...m, images: {
+      ...m.images, photos: kept.map(index => photos[index]),
+      originals: originals?.length === photos.length
+        ? kept.map(index => ids.has(originals[index]) ? photos[index] : originals[index])
+        : originals?.filter(id => !ids.has(id)),
+      stem: stem && !ids.has(stem) ? stem : undefined,
+    } };
+  });
+  return { ...snapshot, mistakes, kv: [
+    ...snapshot.kv.filter(row => row.key !== CAPTURE_TOMBSTONES),
+    { key: CAPTURE_TOMBSTONES, value: [...ids] },
+  ] };
+}
+
 export async function restoreSnapshot(s: Snapshot): Promise<{ mistakes: number; vocab: number; essays: number }> {
+  s = await protectRemovedCaptures(s);
   const curSettings = (await db.kv.get('settings'))?.value as Settings | undefined;
   await db.transaction('rw', [db.mistakes, db.vocab, db.essayPrompts, db.essays, db.exams, db.notes, db.reports, db.inbox, db.kv], async () => {
     if (s.inbox) {
