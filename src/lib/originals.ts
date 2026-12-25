@@ -1,3 +1,4 @@
+import type { Mistake } from './types';
 import { db } from './db';
 import { isParentDevice } from './device';
 import { origLink } from './noteTidy';
@@ -71,6 +72,12 @@ export async function release(chosen: Candidate[], freshId?: string, expectedMar
       if (freshId ? freshId !== owner || kind !== 'question' : !backup || backup < item.at) throw Error('请先备份');
       if (kind === 'question') {
         const m = (await db.mistakes.get(owner))!;
+        if (freshId) {
+          const needed = [m.images.stem, ...m.images.photos, ...m.images.figures, m.images.mine, m.images.key]
+            .filter((id): id is string => !!id);
+          if (!completeEntryImages(m) || (await db.images.bulkGet(needed)).some(image => !image))
+            throw Error('识别或图像资料不完整，已保留原图');
+        }
         const originals = m.images.originals!.map((v, i) => (v === id ? m.images.photos[i] : v));
         await db.mistakes.update(owner, { images: { ...m.images, originals }, updatedAt: Date.now() });
       } else {
@@ -102,4 +109,27 @@ export async function removeOriginal(owner: string, id: string, markdown: string
   if (!confirm('请确认已保存备份。删除这一张原截图和本篇对应链接？保留正文及其他图片，不清除 GitHub 图片或历史。')) return false;
   await release([item], undefined, markdown);
   return true;
+}
+
+/** Only successful, complete transcription can authorize automatic cleanup. */
+export function completeEntryImages(m: Pick<Mistake, 'stem' | 'images' | 'myAnswerText' | 'answerKey'>) {
+  const uncertain = /【\s*[?？]|\[\s*[?？]\s*\]|\(看不清\)|（看不清）|\uFFFD/;
+  const { markdown, options } = m.stem;
+  if (!markdown.trim() || (options || []).some(option => !option.trim())) return false;
+  if ([markdown, ...(options || []), m.myAnswerText || '', m.answerKey.markdown || ''].some(value => uncertain.test(value))) return false;
+  const text = [markdown, ...(options || [])].join('\n');
+  if ([...text.matchAll(/\[图\s*(\d+)\]/g)].some(match => !m.images.figures[Number(match[1]) - 1])) return false;
+  return !!m.images.figures.length || !/如图|见图|下图|右图|左图|上图|下表|如表|见表|图中|表中/.test(text);
+}
+
+/** This is only called after the newly entered question and its Note commit. */
+export async function releaseNewEntryOriginals(saved: Mistake): Promise<void> {
+  if (!completeEntryImages(saved)) return;
+  const current = await db.mistakes.get(saved.id);
+  if (!current || JSON.stringify(current.images) !== JSON.stringify(saved.images) || !completeEntryImages(current)) return;
+  const required = [current.images.stem, ...current.images.photos, ...current.images.figures, current.images.mine, current.images.key]
+    .filter((id): id is string => !!id);
+  if ((await db.images.bulkGet(required)).some(image => !image)) return;
+  const fresh = (await candidates()).filter(item => item.kind === 'question' && item.owner === saved.id);
+  if (fresh.length) await release(fresh, saved.id);
 }
