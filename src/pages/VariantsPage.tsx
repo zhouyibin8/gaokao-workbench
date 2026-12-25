@@ -1,3 +1,5 @@
+import SourcePractice from '../ui/SourcePractice';
+import { getNoteVariants } from '../lib/noteVariants';
 import StudyExcerpt from '../ui/StudyExcerpt';
 import { VariantTutor } from '../ui/Tutor';
 /**
@@ -29,24 +31,28 @@ export default function VariantsPage({ go }: { go: (r: string) => void }) {
   const [sub, setSub] = useState('');
   // 这次打开刚做完的题先留在「待做」里，好看答案；下次进来才挪到「做过」
   const [just, setJust] = useState<Set<string>>(new Set());
+  const practice = useLive(getNoteVariants, []) || [];
+  const isDue = (v: typeof practice[number]) => !v.doneAt || (!!v.nextReviewAt && v.nextReviewAt <= Date.now());
+  const practiceList = practice.filter(v => (!sub || v.subject === sub) && (tab === '待做' ? isDue(v) || just.has(v.pid) : !!v.doneAt));
+  const practiceDue = practice.filter(isDue).length;
   const all = useMemo(() => (ms ? parentVariants(ms) : []), [ms]);
   if (!ms) return <p className="muted">加载中…</p>;
   const todo = all.filter((x) => !x.v.doneAt || just.has(x.v.pid!));
   const done = all.filter((x) => x.v.doneAt).sort((a, b) => b.v.doneAt! - a.v.doneAt!);
   const list = (tab === '待做' ? todo.sort((a, b) => a.v.createdAt - b.v.createdAt) : done).filter((x) => !sub || x.m.subject === sub);
-  const subs = SUBS.filter((s) => all.some((x) => x.m.subject === s));
+  const subs = SUBS.filter((s) => all.some((x) => x.m.subject === s) || practice.some(v => v.subject === s));
   return (
     <div className="page">
       <h1>
-        变式待做 <span className="muted small">{all.filter((x) => !x.v.doneAt).length} 道</span>
+        变式待做 <span className="muted small">{all.filter((x) => !x.v.doneAt).length + practiceDue} 道</span>
       </h1>
       <div className="row wrap">
         <div className="seg">
           <button className={tab === '待做' ? 'on' : ''} onClick={() => setTab('待做')}>
-            待做（{all.filter((x) => !x.v.doneAt).length}）
+            待做（{all.filter((x) => !x.v.doneAt).length + practiceDue}）
           </button>
           <button className={tab === '做过' ? 'on' : ''} onClick={() => setTab('做过')}>
-            做过（{done.length}）
+            做过（{done.length + practice.filter(v => v.doneAt).length}）
           </button>
         </div>
         {subs.length > 1 && (
@@ -62,8 +68,9 @@ export default function VariantsPage({ go }: { go: (r: string) => void }) {
           </div>
         )}
       </div>
-      {!list.length && <p className="muted">{tab === '待做' ? '没有待做的变式题 🎉' : '还没做过。'}</p>}
+      {!list.length && !practiceList.length && <p className="muted">{tab === '待做' ? '没有待做的变式题 🎉' : '还没做过。'}</p>}
       <ol className="vlist">
+        {practiceList.map(exercise => <SourcePractice key={exercise.pid} exercise={exercise} onDone={() => setJust(previous => new Set([...previous, exercise.pid]))} />)}
         {list.map(({ m, v }, i) => (
           <VariantItem key={v.pid} m={m} v={v} n={i + 1} go={go} onDone={() => setJust((s) => new Set(s).add(v.pid!))} />
         ))}

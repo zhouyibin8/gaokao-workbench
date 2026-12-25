@@ -1,3 +1,4 @@
+import { getNoteVariants, NOTE_VARIANTS_KEY, type PracticeSource } from './noteVariants';
 import {answerOrigin} from '../lib/entryAnswers';
 /**
  * 家长后台：Berry 在自己的手机 / 电脑上看妹妹的全部错题和 Notes，出变式题、打印、发回 iPad。
@@ -38,7 +39,9 @@ export const VARIANTS_FORMAT = 'gaokao-variants';
 export interface VariantDraft {
   requestId?: string;
   id: string;
-  mistakeId: string;
+  mistakeId?: string;
+  groupId?: string;
+  sources?: PracticeSource[];
   stem: string;
   options?: string[];
   answer: string;
@@ -66,7 +69,10 @@ export interface ParentState {
 }
 export interface OutboxItem {
   id: string;
-  mistakeId: string;
+  mistakeId?: string;
+  groupId?: string;
+  requestId?: string;
+  sources?: PracticeSource[];
   variant: Variant;
   sentAt: number;
   /** 发过以后又改了再发：版本号变了，iPad 就用新的替换 */
@@ -142,7 +148,7 @@ export async function sendDrafts(ds: VariantDraft[], f: typeof fetch = fetch): P
   const byId = new Map(cur.items.map((x) => [x.id, x]));
   const now = Date.now();
   // 新的发过去；发过又改了（sentAt 被清掉）的换成新版本
-  const add = ds.filter((d) => !byId.has(d.id) || !d.sentAt).map((d) => ({ id: d.id, mistakeId: d.mistakeId, variant: draftToVariant(d), sentAt: now, rev: byId.has(d.id) ? now : undefined }));
+  const add = ds.filter((d) => !byId.has(d.id) || !d.sentAt).map((d) => ({ id: d.id, ...(d.sources ? { groupId: d.groupId, requestId: d.requestId, sources: d.sources } : { mistakeId: d.mistakeId }), variant: draftToVariant(d), sentAt: now, rev: byId.has(d.id) ? now : undefined }));
   if (!add.length) return 0;
   // 家长上传的配图先传到仓库（原题的图 iPad 本来就有）
   const figIds = [...new Set(ds.filter((d) => add.some((x) => x.id === d.id)).flatMap((d) => d.figures || []))];
@@ -180,8 +186,22 @@ export async function applyOutbox(f: typeof fetch = fetch): Promise<number> {
   const todo = box.items.filter((x) => !done(x));
   const removed = new Set(box.removed || []);
   let n = 0;
-  await db.transaction('rw', db.mistakes, db.kv, async () => {
+  await db.transaction('rw', db.mistakes, db.kv, db.notes, async () => {
+    const noteItems = new Map((await getNoteVariants()).map(v => [v.pid, v]));
+    let changedNotes = false;
     for (const it of todo) {
+      if (removed.has(it.id)) continue;
+      if (it.sources?.length && it.groupId && !it.mistakeId) {
+        const previous = noteItems.get(it.id);
+        noteItems.set(it.id, {
+          ...previous, ...it.variant, pid: it.id, groupId: it.groupId, requestId: it.requestId, sources: it.sources, subject: it.sources[0].subject,
+        });
+        applied.add(appliedKey(it));
+        changedNotes = true;
+        n++;
+        continue;
+      }
+      if (!it.mistakeId || it.sources) continue;
       const m = await db.mistakes.get(it.mistakeId);
       applied.add(appliedKey(it));
       if (!m || m.deletedAt) continue;
@@ -193,16 +213,19 @@ export async function applyOutbox(f: typeof fetch = fetch): Promise<number> {
       n++;
     }
     if (removed.size) {
+      for (const id of removed) if (noteItems.delete(id)) { changedNotes = true; n++; }
       const hit = (await db.mistakes.toArray()).filter((m) => m.variants.some((v) => v.pid && removed.has(v.pid)));
       for (const m of hit) {
         await db.mistakes.put({ ...m, variants: m.variants.filter((v) => !v.pid || !removed.has(v.pid)), updatedAt: Date.now() });
         n++;
       }
     }
+    if (changedNotes) await db.kv.put({ key: NOTE_VARIANTS_KEY, value: [...noteItems.values()] });
     if (todo.length) await db.kv.put({ key: OUTBOX_APPLIED, value: [...applied] });
   });
   // 变式的配图本机没有就从仓库下载（这次没下成的下次同步再试）
   const figs = [...new Set((await db.mistakes.toArray()).flatMap((m) => m.variants.filter((v) => v.pid).flatMap((v) => v.figures || [])))];
+  for (const row of await getNoteVariants()) for (const figure of row.figures || []) if (!figs.includes(figure)) figs.push(figure);
   const have = await db.images.bulkGet(figs);
   await Promise.all(figs.filter((_, i) => !have[i]).map((id) => fetchRemoteImage(id, f)));
   return n;

@@ -1,3 +1,4 @@
+import { getNoteVariants } from './noteVariants';
 /**
  * 图片同步（给家长后台看）：iPad 把错题、Notes 用到的图片传到私有仓库 `sync/images/图片id.jpg`，
  * 家长的设备需要显示时再按 id 下载（存在本机，下次不用再下）。
@@ -77,7 +78,10 @@ export async function syncImages(f: typeof fetch = fetch, maxBatches = 10): Prom
 async function syncBatch(f: typeof fetch): Promise<number> {
   const st = await getImageSync();
   const done = new Set(st.done);
-  const want = imagesToSync(await db.mistakes.toArray(), await db.notes.toArray()).filter((id) => !done.has(id));
+  const want = [...new Set([
+    ...imagesToSync(await db.mistakes.toArray(), await db.notes.toArray()),
+    ...(await getNoteVariants()).flatMap(v => v.work || []),
+  ])].filter(id => !done.has(id));
   if (!want.length) {
     if (st.left) await setImageSync({ left: 0 });
     return 0;

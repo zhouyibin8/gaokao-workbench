@@ -18,7 +18,7 @@
 {"format":"gaokao-request","version":1,"perQ":1,"ask":"数学最多5题，当前只需一道基础题","prompt":"按错因检验迁移，独立验算，按 gaokao-variants 输出","questions":[{"mistakeId":"demo-1","material":"数学，放回抽取。误把独立事件当互斥。","notes":["容易忽略试验条件"],"images":[],"reviews":[{"kind":"原题","correct":false,"selfRating":"半会"}],"history":[{"stem":"此前的合成题","options":[],"doneAt":1,"correct":false}],"questionsAsked":["何时独立？"]}],"requestId":"0000000000000000000000000000000000000000000000000000000000000000"}
 ```
 
-material 为选题、选项、状态、答案记录、错因、关联笔记等 Markdown。notes 为明确关联的自建笔记。images 仅为授权仓库内必要图片路径模式，无权访问时提示家长补图。reviews 的 selfRating、history 的 options、doneAt、correct 及 questionsAsked 均可缺省。没有证据不能推断已掌握或未掌握。
+material 为选题、选项、状态、答案记录、错因、关联笔记等 Markdown。notes 为显式附加的关联资料，未选择的笔记不随请求发送。images 仅为授权仓库内必要图片路径模式，无权访问时提示家长补图。reviews 的 selfRating、history 的 options、doneAt、correct 及 questionsAsked 均可缺省。没有证据不能推断已掌握或未掌握。
 
 ```json
 {"format":"gaokao-variants","requestId":"0000000000000000000000000000000000000000000000000000000000000000","items":[{"mistakeId":"demo-1","stem":"两台独立传感器各以 0.2 的概率误报。两台同时误报的概率为多少？","options":["0","0.04","0.2","0.4"],"answer":"B","solution":"两次误报可同时发生，按独立性相乘，得 0.04。用 100 组等可能结果中的 4 组核对。","changed":"从抽取换为传感器，检验能否区分独立与互斥。"}]}
@@ -51,3 +51,72 @@ npm test 通过 18 个测试文件共 260 项。npm run build 通过，仍有体
 私库文件需单独确认。学生端更新并上传后，家长端拉取，展开「清理私库图片」，预览路径、大小，可在 GitHub 登录后查看原图。确认备份后勾选删除。仅处理同步记录内、学生设备已移除且快照无引用的 sync/images 文件。回收站、合并归档、复习记录、本机家长草稿和私库 parent、kb 内的 JSON、Markdown 和文本引用会阻止清理。其他未同步设备的本地草稿无法检查，清理前请核对。旧快照无删除清单时不清理。提交前重新检查，私库变化需重新预览。只移除当前文件，可从该提交的上一版恢复，Git 历史和既有备份不变。
 
 本轮 269 项测试与生产构建通过。浏览器采用模拟私库验证打开拉取、缓存清理、勾选确认和仅删除所选路径。未连接真实资料库。
+
+## 组合出题协议 v2
+
+家长在「错题」页可勾选错题和「选择独立 Notes」中的笔记，按科目、章节浏览。共享错题笔记只通过对应错题的「附上这道错题的笔记」选择。默认「合成 1 道题」将当前来源放进同一组。关闭后，同一批各来源分别成组，仍受每日题量、每组数量和家长要求约束。独立 Note 以正文中的实际知识点出题。
+
+### 请求 gaokao-request
+
+- 路径仍为 parent/chatgpt/requests/<requestId>.json。
+- version 1 沿用上方示例。questions 各项通过 mistakeId 关联，不含 groups。
+- version 2 的 questions 是明确勾选的材料清单。错题条目保留 v1 字段；独立 Note 条目是 noteId、subject、chapter、material、images。material 含标题与正文。images 是必要图片的仓库路径模式。
+- version 2 的 groups 各项含 groupId、quantity 和 sources。每个 source 是 {"kind":"mistake"|"note","id":"实际 ID"}。组号在本请求内唯一。按组将所有来源共同考查于同一题。quantity 是上限，组合模式为 1。合适时允许少出或跳过整组。
+- requestId 仍为发送前在请求内容上计算的 64 位小写十六进制 SHA-256 标识。监控原样回传；不可拿另一请求的编号替代。只读取列出的材料与配图，不浏览其他学习记录。
+
+以下为合成的混合请求。多组示例同时展示错题＋笔记以及仅一篇 Note。错题 A＋错题 B、Note A＋Note B 只需将相应两条引用放入一个组。仅 Note 请求可去掉错题条目和 g1，只保留 g2。
+
+~~~json
+{
+  "format": "gaokao-request",
+  "version": 2,
+  "requestId": "1111111111111111111111111111111111111111111111111111111111111111",
+  "perQ": 1,
+  "ask": "数学最多 5 道。优先基础迁移。",
+  "prompt": "结合各组材料，按实际证据考查，不虚构错因，独立验算。",
+  "groups": [
+    {"groupId":"g1","quantity":1,"sources":[{"kind":"mistake","id":"demo-a"},{"kind":"note","id":"demo-n1"}]},
+    {"groupId":"g2","quantity":1,"sources":[{"kind":"note","id":"demo-n2"}]}
+  ],
+  "questions": [
+    {"mistakeId":"demo-a","material":"独立重复试验，曾混淆有放回与不放回。","notes":[],"images":[],"reviews":[],"history":[]},
+    {"noteId":"demo-n1","subject":"数学","chapter":"概率与统计","material":"二项分布要求固定次数、独立且每次成功概率相同。","images":[]},
+    {"noteId":"demo-n2","subject":"数学","chapter":"数列","material":"等差数列的公差是相邻项之差。","images":[]}
+  ]
+}
+~~~
+
+### 结果 gaokao-variants
+
+- 路径仍为 parent/chatgpt/results/<requestId>.json。v1 返回 format、requestId、items，可省略 version 或写 1。每题仅用 mistakeId。
+- v2 必须写 version:2。每题必须有 groupId 和该组完整的 sources，kind、id 与顺序须匹配请求；不能在 item 顶层另给 mistakeId 或 noteId。保留 stem、answer、solution、changed 必填非空字符串，options 是可选的非空字符串数组（大题可省略或传 []）。自动结果禁止附 figures 或 images，家长需要时可在草稿手动附图。
+- 校验本机登记的请求、全部来源是否仍存在以及每组数量。重复来源组合加同题干会去重。导入只进入未勾选的待审草稿；家长审核、勾选并确认后才送到 outbox。
+- v2 下发沿用 outbox 外层 version 1，item 通过 requestId、groupId 和 sources 追踪；每个来源多带本地确认的 title、subject。旧 mistakeId item 保持兼容。新版学生端在「变式待做」只显示一次，能回看来源、答题、看解析和追问。复习结果单独记录，做错次日再练，做对 7 天后再练，原错题和 Note 的掌握状态独立。
+
+~~~json
+{
+  "format": "gaokao-variants",
+  "version": 2,
+  "requestId": "1111111111111111111111111111111111111111111111111111111111111111",
+  "items": [
+    {
+      "groupId": "g1",
+      "sources": [{"kind":"mistake","id":"demo-a"},{"kind":"note","id":"demo-n1"}],
+      "stem": "有放回地均匀抽三次，每次抽到红球的概率为 1/2。求恰好两次抽到红球的概率。",
+      "options": ["1/8","3/8","1/2"],
+      "answer": "B",
+      "solution": "有放回使三次独立，成功次数服从二项分布。三个成功位置方案各有概率 1/8，所以为 3/8。",
+      "changed": "需先用有放回判断独立，再用二项分布计数。"
+    },
+    {
+      "groupId": "g2",
+      "sources": [{"kind":"note","id":"demo-n2"}],
+      "stem": "等差数列前三项为 2、5、8，求第四项。",
+      "options": [],
+      "answer": "11",
+      "solution": "相邻项差为 3，所以第四项为 8+3=11。",
+      "changed": "检验用相邻项之差确定公差。"
+    }
+  ]
+}
+~~~

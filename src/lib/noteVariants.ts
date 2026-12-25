@@ -1,0 +1,27 @@
+import { db } from './db';
+import type { NoteSubject, Variant } from './types';
+
+export const NOTE_VARIANTS_KEY = 'noteVariants';
+
+export type PracticeSource = { kind: 'mistake' | 'note'; id: string; title: string; subject: NoteSubject };
+
+export interface NoteVariant extends Variant {
+  pid: string;
+  sources: PracticeSource[];
+  groupId: string;
+  requestId?: string;
+  subject: NoteSubject;
+  nextReviewAt?: number;
+  attempts?: { at: number; correct: boolean; choice?: string[] }[];
+}
+
+export async function getNoteVariants(): Promise<NoteVariant[]> {
+  return (await db.kv.get(NOTE_VARIANTS_KEY))?.value as NoteVariant[] | undefined || [];
+}
+
+export async function updateNoteVariant(id: string, update: (current: NoteVariant) => NoteVariant) {
+  await db.transaction('rw', db.kv, async () => {
+    const rows = await getNoteVariants();
+    await db.kv.put({ key: NOTE_VARIANTS_KEY, value: rows.map(row => row.pid === id ? update(row) : row) });
+  });
+}
