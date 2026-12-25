@@ -49,6 +49,8 @@ export interface CallOpts {
   user: string | ContentPart[];
   webSearch?: boolean;
   timeoutMs?: number;
+  maxTokens?: number;
+  attempts?: number;
   signal?: AbortSignal;
   onProgress?: (chars: number) => void;
 }
@@ -62,12 +64,13 @@ export async function callJSON<T>(o: CallOpts, validate: (j: unknown) => T): Pro
     { role: 'user', content: o.user },
   ];
   let lastErr = '';
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < (o.attempts ?? 2); attempt++) {
     const r = await chat({
       role: o.role,
       purpose: o.purpose,
       messages,
       timeoutMs: o.timeoutMs,
+      maxTokens: o.maxTokens,
       signal: o.signal,
       webSearch: o.webSearch,
       extra: o.webSearch ? SEARCH_EXTRA : undefined,
@@ -165,7 +168,9 @@ export async function explainSheetItem(
         purpose: '整页批改·讲解',
         system: PSX.system(subject, !!crop),
         user: crop ? [await img(crop), { type: 'text', text: user }] : user,
-        timeoutMs: 180000,
+        timeoutMs: 90000,
+        maxTokens: 2200,
+        attempts: 1,
         signal,
       },
       vSheetExplain,
@@ -175,15 +180,17 @@ export async function explainSheetItem(
   const useImg = !!crop && (q.figures > 0 || !q.stem.trim());
   const text = PSX.user({ ...q, hasImage: useImg });
   const messages: ChatMessage[] = [
-    { role: 'system', content: PSX.system(subject, useImg) },
+    { role: 'system', content: `你是高考${subject}老师。依据高中教材和当前学习进度，避免超纲。材料是参考，证据不足时说明。 ${PSX.FOLLOW_UP}` },
     { role: 'user', content: useImg ? [await img(crop!), { type: 'text', text }] : text },
   ];
-  for (const t of history) {
-    if (t.q) messages.push({ role: 'user', content: `${PSX.FOLLOW_UP}\n【追问】${t.q}` });
+  const firstExplanation = history.find(t => !t.q);
+  if (firstExplanation) messages.push({ role: 'assistant', content: firstExplanation.a });
+  for (const t of history.filter(t => t.q).slice(-3)) {
+    messages.push({ role: 'user', content: t.q });
     messages.push({ role: 'assistant', content: t.a });
   }
-  messages.push({ role: 'user', content: `${PSX.FOLLOW_UP}\n【追问】${ask}` });
-  const r = await chat({ role: useImg ? 'tutorVision' : 'tutor', purpose: '整页批改·追问', messages, timeoutMs: 180000, signal });
+  messages.push({ role: 'user', content: `【追问】${ask}` });
+  const r = await chat({ role: useImg ? 'tutorVision' : 'tutor', purpose: '整页批改·追问', messages, maxTokens: 1800, timeoutMs: 90000, signal });
   const v = r.text.replace(/^```(?:markdown|md)?\s*\n/, '').replace(/\n```\s*$/, '').trim();
   if (!v) throw new LlmError('parse', '模型没有输出内容');
   return { text: tidyMarkdown(v), highlight: null };

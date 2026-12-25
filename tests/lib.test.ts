@@ -111,7 +111,7 @@ import { modelsForPlatform } from '../src/lib/settings';
 describe('DeepSeek defaults', () => {
   it('prefills deepseek-flash, keeps manual model names, clears presets when leaving', () => {
     const empty = { tutor:'', tutorVision:'', vision: '', reasoning: '', writing: '', fast: '' };
-    expect(modelsForPlatform(empty, 'deepseek')).toEqual({ tutor:'deepseek-v4-pro', tutorVision:'deepseek-flash', vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' });
+    expect(modelsForPlatform(empty, 'deepseek')).toEqual({ tutor:'deepseek-flash', tutorVision:'deepseek-flash', vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' });
     expect(modelsForPlatform({ ...empty, reasoning: 'deepseek-v4-pro' }, 'deepseek').reasoning).toBe('deepseek-v4-pro');
     expect(modelsForPlatform(modelsForPlatform(empty, 'deepseek'), 'bailian').vision).toBe('');
   });

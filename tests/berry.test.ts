@@ -127,11 +127,13 @@ it('routes text and images separately, records reasoning and blocks Pro images',
   await chat({ ...common, role: 'tutor', messages: [{ role: 'user', content: tutorContext(sample()) + '焦点：丙' }] });
   const img = [{ role: 'user' as const, content: [{ type: 'image_url' as const, image_url: { url: 'data:image/png;base64,AA==' } }] }];
   await chat({ ...common, role: 'tutorVision', messages: img });
+  const settings = await saveSettings({});
+  await saveSettings({ models: { ...settings.models, tutor: 'deepseek-v4-pro' } });
   await expect(chat({ ...common, role: 'tutor', messages: img })).rejects.toThrow('Pro');
-  expect(bodies.map((x) => x.model)).toEqual(['deepseek-v4-pro', 'deepseek-flash']);
+  expect(bodies.map((x) => x.model)).toEqual(['deepseek-flash', 'deepseek-flash']);
   expect(bodies[0].messages[0].content).toContain('甲');
   expect(bodies[0].messages[0].content).toContain('焦点：丙');
-  expect(bodies.every((x) => x.reasoning_effort === 'high' && x.thinking.type === 'enabled')).toBe(true);
+  expect(bodies.every((x) => !x.reasoning_effort && x.thinking.type === 'disabled')).toBe(true);
   expect(await db.usage.toArray()).toMatchObject([{ role: 'tutor', reasoningTokens: 7, cacheHitTokens: 2 }, { role: 'tutorVision' }]);
 });
 
@@ -252,4 +254,27 @@ it('rejects spoofed group members, versions, and excess questions, then imports 
   expect(await receive(p.requestId, result)).toBe(0);
   expect(await getDrafts()).toMatchObject([{ groupId: 'g1', sources: [{ id: a.id }, { id: n.id }], pick: false, checked: false }]);
   expect((await db.mistakes.get(a.id))?.variants.length).toBe(0);
+});
+
+it('does not retry failed or timed-out tutor requests, or save truncated output', async () => {
+  await saveSettings({ apiKey: 'mock' });
+  const opts = { role: 'tutor' as const, purpose: '追问', messages: [], maxTokens: 100 };
+  const pending = vi.fn(async (_: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+    const signal = init.signal!;
+    const cancel = () => reject(new DOMException('Aborted', 'AbortError'));
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
+  }));
+  vi.stubGlobal('fetch', pending);
+  await expect(chat({ ...opts, timeoutMs: 5 })).rejects.toMatchObject({ kind: 'timeout' });
+  const controller = new AbortController();
+  controller.abort();
+  await expect(chat({ ...opts, signal: controller.signal })).rejects.toMatchObject({ kind: 'abort' });
+  expect(pending).toHaveBeenCalledTimes(2);
+  const failed = vi.fn(async () => Response.json({}, { status: 503 }));
+  vi.stubGlobal('fetch', failed);
+  await expect(chat(opts)).rejects.toMatchObject({ kind: 'http' });
+  expect(failed).toHaveBeenCalledTimes(1);
+  vi.stubGlobal('fetch', async () => Response.json({ choices: [{ message: { content: '部分内容' }, finish_reason: 'length' }] }));
+  await expect(chat(opts)).rejects.toThrow('字数上限');
 });

@@ -160,7 +160,8 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     ctrl.abort();
   }, timeoutMs);
   const onAbort = () => ctrl.abort();
-  opts.signal?.addEventListener('abort', onAbort);
+  if (opts.signal?.aborted) ctrl.abort();
+  else opts.signal?.addEventListener('abort', onAbort);
 
   const t0 = performance.now();
   let firstTokenMs: number | null = null;
@@ -171,6 +172,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   let reasoningTokens = 0;
   let cacheHitTokens = 0;
   let sourceMsg: any = {};
+  let finishReason: string | undefined;
   const readUsage = (u: any) => {
     if (!u) return;
     inTokens = u.prompt_tokens ?? inTokens;
@@ -214,7 +216,9 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
             continue;
           }
           if (j.error) throw new LlmError('http', '平台在流中返回错误', undefined, JSON.stringify(j.error));
-          const d = j.choices?.[0]?.delta;
+          const choice = j.choices?.[0];
+          finishReason = choice?.finish_reason ?? finishReason;
+          const d = choice?.delta;
           if (d?.annotations) sourceMsg.annotations = [...(sourceMsg.annotations || []), ...d.annotations];
           if (d?.server_tool_calls) sourceMsg.server_tool_calls = d.server_tool_calls;
           if (d) {
@@ -247,12 +251,16 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       } catch {
         throw new LlmError('parse', '平台返回的不是 JSON', res.status, raw.slice(0, 300));
       }
+      finishReason = j.choices?.[0]?.finish_reason;
       text = j.choices?.[0]?.message?.content ?? '';
       reasoning = j.choices?.[0]?.message?.reasoning_content ?? '';
       sourceMsg = j.choices?.[0]?.message || {};
       readUsage(j.usage);
       firstTokenMs = performance.now() - t0;
       opts.onDelta?.(text, reasoning);
+    }
+    if (opts.maxTokens && finishReason === 'length') {
+      throw new LlmError('parse', '讲解达到字数上限。请缩小问题范围，或选择详细讲解后重试。');
     }
     ok = true;
     return {
