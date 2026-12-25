@@ -1,3 +1,4 @@
+import { getPhotoSyncState } from './photoSyncState';
 import { getNoteVariants } from './noteVariants';
 /**
  * 图片同步（给家长后台看）：iPad 把错题、Notes 用到的图片传到私有仓库 `sync/images/图片id.jpg`，
@@ -76,6 +77,8 @@ export async function syncImages(f: typeof fetch = fetch, maxBatches = 10): Prom
   }
 }
 async function syncBatch(f: typeof fetch): Promise<number> {
+  const start = await getPhotoSyncState();
+  if (start.revision !== start.uploaded || (await getDataSync()).lastError) return 0;
   const st = await getImageSync();
   const done = new Set(st.done);
   const want = [...new Set([
@@ -89,7 +92,11 @@ async function syncBatch(f: typeof fetch): Promise<number> {
   const rows = (await db.images.bulkGet(want.slice(0, BATCH))).filter((x): x is NonNullable<typeof x> => !!x);
   try {
     const files = await Promise.all(rows.map(async (r) => ({ path: imagePath(r.id, r.blob.type), bytes: new Uint8Array(await r.blob.arrayBuffer()) })));
-    await putRepoFiles(files, `sync images · ${files.length} 张`, f);
+    await putRepoFiles(files, `sync images · ${files.length} 张`, f, async () => {
+      const now = await getPhotoSyncState();
+      if (now.revision !== start.revision || (await getDataSync()).lastError)
+        throw Error('图片记录已变化，等待文字同步完成');
+    });
     // 本机找不到的图（早就删了）也算处理过，免得每次都重试
     const handled = want.slice(0, BATCH);
     await setImageSync({ done: [...done, ...handled], lastAt: Date.now(), lastError: undefined, left: want.length - handled.length });

@@ -1,3 +1,4 @@
+import { getPhotoSyncState } from '../lib/photoSyncState';
 import Storage from "../ui/Storage";
 /** 用量统计 + 备份导出/导入 + 考前模式 */
 import { useState } from 'react';
@@ -29,7 +30,10 @@ function AutoSyncCard() {
   const now = async () => {
     setBusy(true);
     setMsg('');
-    try { await syncImages(); } catch {
+    try {
+      const photos = await getPhotoSyncState();
+      if (photos.revision === photos.uploaded) await syncImages();
+    } catch {
       setMsg('图片上传失败，请联网重试。为避免家长看到不完整的改动，本次手动同步已暂停。');
       setBusy(false);
       return;

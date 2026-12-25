@@ -10,7 +10,7 @@ import { useImageURL, useLive } from '../lib/mistakes';
 import { candidates, release, removeVariantWorkImage, variantWorkImages, workImagesWithOtherReferences, inspectImageUsage, detachAndRemoveImage, type ImageUse } from '../lib/originals';
 import Storage from '../ui/Storage';
 
-const categories = ['全部', '错题原截图', '错题配图或作答', '变式作答', '变式配图', 'Notes', '其他'] as const;
+const categories = ['全部', '错题原截图', '错题配图或作答', '变式作答', '变式配图', 'Notes', '作文', '其他'] as const;
 type Category = typeof categories[number];
 type Link = { category: Category; title: string; href: string };
 const pageSize = 18;
@@ -32,8 +32,8 @@ export default function ImageManagementPage() {
   const [message, setMessage] = useState('');
   const requested = new URLSearchParams(location.hash.split('?')[1] || '').get('image');
   const index = useLive(async () => {
-    const [keys, mistakes, notes, works, safe, combinations] = await Promise.all([
-      db.images.toCollection().primaryKeys(), db.mistakes.toArray(), db.notes.toArray(), variantWorkImages(), candidates(), getNoteVariants(),
+    const [keys, mistakes, notes, works, safe, combinations, essays, prompts] = await Promise.all([
+      db.images.toCollection().primaryKeys(), db.mistakes.toArray(), db.notes.toArray(), variantWorkImages(), candidates(), getNoteVariants(), db.essays.toArray(), db.essayPrompts.toArray(),
     ]);
     const links = new Map<string, Link>();
     const map = (ids: (string | undefined)[], link: Link) => ids.forEach(id => { if (id && !links.has(id)) links.set(id, link); });
@@ -46,6 +46,10 @@ export default function ImageManagementPage() {
     }
     for (const v of combinations) map(v.figures || [], { category: '变式配图', title: v.stem.slice(0, 48), href: '#/variants' });
     for (const n of notes) map([...(n.images || []), ...noteImageIds(n.markdown)], { category: 'Notes', title: n.title, href: '#/note/' + n.id });
+    for (const essay of essays) for (const draft of essay.drafts)
+      map(draft.images, { category: '作文', title: (draft.title || '作文') + ' · 第 ' + draft.version + ' 稿', href: '#/essay/' + essay.id + '?draft=' + draft.version });
+    for (const prompt of prompts)
+      map(prompt.images || [], { category: '作文', title: prompt.title || '作文题目', href: '#/eprompt/' + prompt.id });
     for (const work of works) map([work.id], { category: '变式作答', title: work.title.slice(0, 48), href: '#/variants' });
     const referenced = new Set(await workImagesWithOtherReferences(works));
     const allowed = new Map(works.filter(row => row.ready && !referenced.has(row.id)).map(row => [row.id, row.owner]));
@@ -106,7 +110,7 @@ export default function ImageManagementPage() {
       const saved = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
       if ((!saved || saved < details.at) && (!confirm('先导出完整备份？') || !await backup())) return;
       const message = picked.length
-        ? '请确认备份已保存。将解除 ' + picked.length + ' 条所选关联。题目或笔记可能少一张配图、作答或答案图。还有其他引用时会保留图片。继续？'
+        ? '请确认备份已保存。将解除 ' + picked.length + ' 条所选关联。相关记录可能少一张配图、作答或原稿照片。还有其他引用时会保留图片。继续？'
         : '请确认备份已保存。移除这张未发现本机引用的图片？私库和其他设备的文件不在本次操作范围内。';
       if (!confirm(message)) return;
       const deleted = await detachAndRemoveImage(details.id, picked, details.uses);
@@ -135,10 +139,10 @@ export default function ImageManagementPage() {
       {!!details.uses.length && <p className="small muted">勾选要解除的记录。同一张图仍有其他用途时会保留。若移除的是唯一题图或作答图，这道题将缺少该材料。</p>}
       {details.uses.map((use, i) => {
         const item = use.detachment;
-        const isPicked = !!item && picked.some(row => row.kind === item.kind && row.record === item.record);
+        const isPicked = !!item && picked.some(row => row.kind === item.kind && row.record === item.record && row.draftVersion === item.draftVersion);
         return <p key={i} className="row wrap small">
           {item && !details.external && <label><input type="checkbox" checked={isPicked} onChange={e =>
-            setPicked(rows => e.target.checked ? [...rows, item] : rows.filter(row => row.kind !== item.kind || row.record !== item.record))}
+            setPicked(rows => e.target.checked ? [...rows, item] : rows.filter(row => row.kind !== item.kind || row.record !== item.record || row.draftVersion !== item.draftVersion))}
           />解除关联</label>}
           {use.href ? <a href={use.href}>{use.title}</a> : <span>{use.title}</span>} · {use.label}
         </p>;

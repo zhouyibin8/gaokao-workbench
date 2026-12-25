@@ -1,4 +1,5 @@
-import { detachMistakeImage, detachNoteImage, IMAGE_DETACHMENTS_KEY, mistakeImageRoles, noteUsesImage, type Detachment } from './imageLinks';
+import { queuePhotoSync } from './photoSyncState';
+import { detachEssayImage, detachMistakeImage, detachNoteImage, IMAGE_DETACHMENTS_KEY, mistakeImageRoles, noteUsesImage, type Detachment } from './imageLinks';
 import { getNoteVariants, NOTE_VARIANTS_KEY } from './noteVariants';
 import type { Mistake } from './types';
 import { db } from './db';
@@ -32,6 +33,7 @@ async function recordDeletedImages(ids: string[]) {
   if (!ids.length) return;
   const existing = (await db.kv.get(CAPTURE_TOMBSTONES))?.value as string[] | undefined;
   await db.kv.put({ key: CAPTURE_TOMBSTONES, value: [...new Set([...(existing || []), ...ids])] });
+  await queuePhotoSync();
 }
 async function scan() {
   const out: Candidate[] = [];
@@ -153,7 +155,7 @@ export async function releaseNewEntryOriginals(saved: Mistake): Promise<void> {
 export async function removeUnusedEntryCaptures(owner: string, ids: string[]) {
   if (!ids.length || isParentDevice()) return;
   await db.transaction('rw', tables(), async () => {
-    if (!await db.mistakes.get(owner)) return;
+    if (!await db.mistakes.get(owner) && !await db.essays.get(owner)) return;
     const records = await references();
     const removed: string[] = [];
     for (const id of new Set(ids)) {
@@ -223,8 +225,8 @@ export type ImageUse = {
 };
 
 export async function inspectImageUsage(id: string): Promise<ImageUse[]> {
-  const [mistakes, notes, works, combinations] = await Promise.all([
-    db.mistakes.toArray(), db.notes.toArray(), variantWorkImages(), getNoteVariants(),
+  const [mistakes, notes, works, combinations, essays, prompts] = await Promise.all([
+    db.mistakes.toArray(), db.notes.toArray(), variantWorkImages(), getNoteVariants(), db.essays.toArray(), db.essayPrompts.toArray(),
   ]);
   const uses: ImageUse[] = [];
   for (const m of mistakes) {
@@ -245,12 +247,20 @@ export async function inspectImageUsage(id: string): Promise<ImageUse[]> {
     title: note.title, label: 'Notes 图片或原截图', href: '#/note/' + note.id,
     detachment: { id, record: note.id, kind: 'note' },
   });
+  for (const essay of essays) for (const draft of essay.drafts.filter(d => d.images.includes(id))) uses.push({
+    title: draft.title || prompts.find(prompt => prompt.id === essay.promptId)?.title || '作文',
+    label: '第 ' + draft.version + ' 稿的原稿照片',
+    href: '#/essay/' + essay.id + '?draft=' + draft.version,
+    detachment: { id, kind: 'essay', record: essay.id, draftVersion: draft.version },
+  });
+  for (const prompt of prompts.filter(row => row.images?.includes(id)))
+    uses.push({ title: prompt.title, label: '作文题目图片 · 从作文题目处理', href: '#/eprompt/' + prompt.id });
   for (const row of works.filter(v => v.id === id))
     uses.push({ title: row.title.slice(0, 50), label: row.ready ? '已交卷的变式作答照片' : '变式作答未完成', href: '#/variants' });
   for (const v of combinations.filter(v => v.figures?.includes(id)))
     uses.push({ title: v.stem.slice(0, 50), label: '家长下发的变式配图', href: '#/variants' });
   const [other, draft] = await Promise.all([
-    Promise.all(tables().slice(4).map(table => table.toArray())),
+    Promise.all(tables().slice(4).filter(table => table !== db.essays && table !== db.essayPrompts).map(table => table.toArray())),
     db.kv.filter(row => row.key !== 'imageSync' && row.key !== CAPTURE_TOMBSTONES &&
       row.key !== IMAGE_DETACHMENTS_KEY && row.key !== NOTE_VARIANTS_KEY).toArray(),
   ]);
@@ -277,16 +287,15 @@ export async function detachAndRemoveImage(id: string, chosen: Detachment[], exp
         const m = (await db.mistakes.get(selection.record))!;
         const next = detachMistakeImage(m, id);
         await db.mistakes.put({ ...next, updatedAt: Date.now() });
+      } else if (selection.kind === 'essay') {
+        const essay = (await db.essays.get(selection.record))!;
+        await db.essays.put({ ...detachEssayImage(essay, selection.draftVersion, id), updatedAt: Date.now() });
       } else {
         const note = (await db.notes.get(selection.record))!;
         await db.notes.put({ ...detachNoteImage(note, id), updatedAt: Date.now() });
       }
     }
-    if (chosen.length) {
-      const old = (await db.kv.get(IMAGE_DETACHMENTS_KEY))?.value as Detachment[] | undefined;
-      const all = new Map([...(old || []), ...chosen].map(entry => [JSON.stringify(entry), entry]));
-      await db.kv.put({ key: IMAGE_DETACHMENTS_KEY, value: [...all.values()] });
-    }
+    await rememberDetachments(chosen);
     if ((await references()).some(record => record.includes(id))) {
       if (!chosen.length) throw Error('仍有未核实引用，图片未删除');
       return false;
@@ -295,4 +304,22 @@ export async function detachAndRemoveImage(id: string, chosen: Detachment[], exp
     await recordDeletedImages([id]);
     return true;
   });
+}
+
+/** Record attachment changes in the same transaction as the record write. */
+export async function rememberDetachments(chosen: Detachment[]) {
+  if (!chosen.length) return;
+  const old = (await db.kv.get(IMAGE_DETACHMENTS_KEY))?.value as Detachment[] | undefined;
+  const all = new Map([...(old || []), ...chosen].map(entry => [JSON.stringify(entry), entry]));
+  await db.kv.put({ key: IMAGE_DETACHMENTS_KEY, value: [...all.values()] });
+  await queuePhotoSync();
+}
+
+export async function downloadImageBackup() {
+  const { blob, name } = await exportBackup();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

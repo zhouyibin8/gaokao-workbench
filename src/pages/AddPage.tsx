@@ -1,3 +1,7 @@
+import { detachMistakeImage, mistakeImageRoles } from '../lib/imageLinks';
+import { downloadImageBackup, rememberDetachments } from '../lib/originals';
+import { LAST_BACKUP_KEY } from '../lib/backup';
+import { queuePhotoSync } from '../lib/photoSyncState';
 import MistakePhotos from '../ui/MistakePhotos';
 import FindNoteNodes from '../ui/FindNoteNodes';
 import { prepareVariantEntry } from '../lib/variantTodo';
@@ -120,6 +124,7 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
   const [reading,setReading]=useState(0);
   const onReading=(busy:boolean)=>setReading(n=>n+(busy?1:-1));
   const [saving, setSaving] = useState(false);
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
   const recognized = useRef<string>('');
 
   const [withDiag, setWithDiag] = useState(() => localStorage.getItem(DIAG_KEY) === '1');
@@ -437,8 +442,19 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
       while (pending.current.size) await Promise.allSettled([...pending.current]);
       await new Promise((r) => setTimeout(r, 0)); // 让最后一次 setState 生效
       const cur = live.current!.m;
+      let final: Mistake = { ...cur, keepOriginalCapture: editId ? cur.keepOriginalCapture : keepOriginal || undefined, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
+      const selected = editId ? [...removed].filter(id => mistakeImageRoles(final).some(row => row.id === id)) : [];
+      if (selected.length) {
+        const backup = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
+        const pictures = await db.images.bulkGet(selected);
+        if (!backup || pictures.some(image => image && image.createdAt > backup)) {
+          if (!confirm('先导出完整备份，再移除已选图片？')) return;
+          await downloadImageBackup();
+        }
+        if (!confirm('请确认备份已保存。保存时仅移除本题选中的 ' + selected.length + ' 张图片。题面或答案可能缺图，其他记录仍引用的图片会保留。继续？')) return;
+        for (const id of selected) final = detachMistakeImage(final, id);
+      }
       detachDraft(cur.id);
-      const final: Mistake = { ...cur, keepOriginalCapture: editId ? cur.keepOriginalCapture : keepOriginal || undefined, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
       const append = live.current!.noteAppend || [];
       const captures = [...final.images.photos, ...(final.images.originals || []), ...(final.images.stem ? [final.images.stem] : [])];
       const proof = JSON.stringify([final.images.stem, final.images.photos, final.images.figures,
@@ -450,12 +466,18 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
       await db.transaction('rw', db.mistakes, db.notes, db.images, db.kv, async () => {
         if (sheetItemId) {
           if (await db.mistakes.get(final.id)) return;
-          await db.mistakes.add(await retainSheetOriginal(sheetItemId, final, keepOriginal));
+          const saved = await retainSheetOriginal(sheetItemId, final, keepOriginal);
+          await db.mistakes.add(saved);
+          if (final.images.photos.length && !saved.images.photos.length) await queuePhotoSync();
           await promoteSheetNote(final);
         } else if (variantId) {
           if (await db.mistakes.get(final.id)) return;
           await db.mistakes.add(final);
-        } else await saveMistake(final);
+        } else {
+          await saveMistake(final);
+          await rememberDetachments(selected.map(id => ({ kind: 'mistake', record: final.id, id })));
+          if (!editId && captures.length && !final.images.photos.length) await queuePhotoSync();
+        }
         if (append.length) {
           let note = await ensureMistakeNote(final);
           for (const body of append) {
@@ -469,6 +491,9 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
       }
       if (variantId) return go('variants');
       await afterSaved(final.id);
+      if (selected.length) {
+        try { await removeUnusedEntryCaptures(final.id, selected); } catch { /* Other references keep the file. */ }
+      }
 
       if (!editId) {
         await db.kv.delete(DRAFT_KEY);
@@ -550,7 +575,9 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
           保留原截图
         </label>}
         {!editId && pages > 0 && !keepOriginal && <p className="muted small">资料完整时，保存后清理多余原截图。必要图、作答证据及识别不全的照片会保留。</p>}
-        {editId && <MistakePhotos mistake={m} />}
+        {editId && <MistakePhotos mistake={m} removed={removed} onToggle={saving ? undefined : id =>
+          setRemoved(current => new Set(current.has(id) ? [...current].filter(x => x !== id) : [...current, id]))} />}
+        {editId && removed.size > 0 && <p className="small muted">已标记 {removed.size} 张。保存前可撤销，取消编辑不会移除。</p>}
         {pages === 0 && (
           <div className="empty-photo">
             <FilePick label="📷 拍照 / 选图" onFiles={(f) => pickPhotos(f)} multiple primary />
@@ -818,6 +845,7 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
         <button className="primary" disabled={!canSave || saving || reading>0} onClick={save}>
           {saving ? '保存中…' : editId ? '保存修改' : sheetItemId ? '保存并返回批改' : variantId ? '保存并返回变式' : '保存，去订正'}
         </button>
+        {editId && <button disabled={saving} onClick={() => go('m/' + m.id)}>取消编辑</button>}
         {!editId && (
           <button className="ghost danger" disabled={saving} onClick={discard}>
             {sheetItemId ? "取消并返回批改" : variantId ? "取消并返回变式" : "放弃"}

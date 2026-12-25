@@ -100,7 +100,7 @@ export function reportPath(key: string): string {
 }
 
 /** 新建或覆盖仓库里的一个文件（需要 token 有 Contents 读写权限） */
-export async function putRepoFile(path: string, content: string | Uint8Array, message: string, fetchImpl: typeof fetch = fetch, expectedRepo?:string): Promise<void> {
+export async function putRepoFile(path: string, content: string | Uint8Array, message: string, fetchImpl: typeof fetch = fetch, expectedRepo?:string, checkExisting?: (sha: string | undefined) => Promise<boolean | void>): Promise<string | undefined> {
   const src = await getTbSource();
   if(expectedRepo && src.repo!==expectedRepo)throw Error("仓库配置已更改，请重新确认");
   if (!src.token) throw new Error('还没有填 GitHub token（在「课本」页填）');
@@ -110,10 +110,15 @@ export async function putRepoFile(path: string, content: string | Uint8Array, me
   const g = await fetchImpl(url, { headers, cache: 'no-store' });
   if (g.ok) sha = ((await g.json()) as { sha?: string }).sha;
   else if (g.status === 401) throw new Error('token 不对或已过期');
+  if (checkExisting) {
+    if ((g.ok && !sha) || (!g.ok && g.status !== 404)) throw new Error('无法核实私库当前版本，未上传');
+    if (await checkExisting(sha) === false) return sha;
+  }
   const r = await fetchImpl(url, { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ message, content: typeof content === 'string' ? b64utf8(content) : b64bytes(content), sha }) });
   if (r.status === 403 || r.status === 404) throw new Error('token 没有写入权限：要把 token 的 Contents 权限改成 Read and write');
   if (r.status === 409 || r.status === 422) throw new Error('仓库里的文件刚被改过，稍后会自动重试');
   if (!r.ok) throw new Error(`上传失败（${r.status}）`);
+  if (checkExisting) return (await r.json().catch(() => undefined))?.content?.sha;
 }
 
 /** 把还没上传的报告传上去。没开同步就什么都不做 */

@@ -1,3 +1,6 @@
+import PhotoSyncStatus from './ui/PhotoSyncStatus';
+import { startPhotoSync } from './lib/photoSync';
+import { getPhotoSyncState } from './lib/photoSyncState';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { isParentDevice } from './lib/device';
 import { useKeyboardInput } from './lib/useKeyboardInput';
@@ -125,6 +128,7 @@ export default function App() {
     localStorage.setItem(OPEN_KEY, JSON.stringify([...next]));
   };
   useEffect(() => {
+    const stopPhotoSync = startPhotoSync();
     // 回收站里超过 30 天的错题彻底删除
     purgeTrash().catch(() => {});
     // 旧版错题里的笔记搬进 Notes（只搬一次，搬过的就没了）
@@ -136,8 +140,11 @@ export default function App() {
       // 之后再传图片（错开，免得两边同时往仓库提交）
       import('./lib/sync')
         .then((m) => m.syncData({ urgent }))
-        .catch(() => {})
-        .then(() => (urgent || isParentDevice() ? 0 : import('./lib/imageSync').then((m) => m.syncImages())))
+        .then(async result => {
+          if (result === 'error' || urgent || isParentDevice()) return;
+          const photos = await getPhotoSyncState();
+          if (photos.revision === photos.uploaded) await import('./lib/imageSync').then(m => m.syncImages());
+        })
         .catch(() => {});
       // 收件箱里没处理完的照片继续处理
       if (!urgent && !isParentDevice()) import('./lib/inbox').then((m) => m.processInbox()).catch(() => {});
@@ -151,6 +158,7 @@ export default function App() {
     document.addEventListener('visibilitychange', onHide);
     return () => {
       clearTimeout(t);
+      stopPhotoSync();
       document.removeEventListener('visibilitychange', onHide);
     };
   }, []);
@@ -187,7 +195,9 @@ export default function App() {
     el = <EssayPromptPage key={arg} arg={arg} go={go} />;
     navId = 'essays';
   } else if (head === 'essay' && arg) {
-    el = <EssayPage key={arg} id={arg} go={go} />;
+    const [essayId, query] = arg.split('?');
+    const draft = Number(new URLSearchParams(query).get('draft')) || undefined;
+    el = <EssayPage key={arg} id={essayId} draftVersion={draft} go={go} />;
     navId = 'essays';
   } else if (head === 'reports') {
     el = <DashboardPage key="reports" go={go} />;
@@ -294,6 +304,7 @@ export default function App() {
         </>
       )}
       <main className="main">
+        <PhotoSyncStatus />
         <Suspense fallback={<p className="muted">加载中…</p>}>{el}</Suspense>
       </main>
       <DraftPaper route={route} />

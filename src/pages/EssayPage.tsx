@@ -1,3 +1,4 @@
+import { rememberDetachments, removeUnusedEntryCaptures } from '../lib/originals';
 /**
  * 一篇作文（SPEC 7.2–7.6）：拍照 → AI 原样转写 → 必须校对 → 逐句批注 + 估分 → 修改稿 → 两稿对比 → 打印批改版。
  */
@@ -38,10 +39,10 @@ async function patchDraft(id: string, idx: number, patch: Partial<EssayDraft>) {
   });
 }
 
-export default function EssayPage({ id, go }: { id: string; go: (r: string) => void }) {
+export default function EssayPage({ id, draftVersion, go }: { id: string; draftVersion?: number; go: (r: string) => void }) {
   const essay = useLive(() => db.essays.get(id), [id]);
   const prompt = useLive(() => (essay ? db.essayPrompts.get(essay.promptId) : undefined), [essay?.promptId]);
-  const [idx, setIdx] = useState<number | null>(null);
+  const [idx, setIdx] = useState<number | null>(() => draftVersion ? Math.max(0, draftVersion - 1) : null);
   const ver = essay ? (idx === null || idx >= essay.drafts.length ? essay.drafts.length : idx + 1) : 0;
   // 在作文页划选摘录时带上出处
   useClipContext(essay ? { subject: essay.task === '语文作文' ? '语文' : '英语', hint: essay.task === '语文作文' ? '作文素材' : '写作素材', source: essaySource(essay, ver) } : null, [essay?.id, ver]);
@@ -213,6 +214,8 @@ function ProofStage({ essay, idx, onConfirmed }: { essay: Essay; idx: number; on
   return (
     <>
       <Card title={`① 原稿（第 ${d.version} 稿）`}>
+        {!!d.images.length && <label className="check"><input type="checkbox" checked={!!d.keepOriginalCapture} disabled={!!busy}
+          onChange={e => void patchDraft(essay.id, idx, { keepOriginalCapture: e.target.checked })} />保留原稿照片</label>}
         <p className="muted small">拍手写稿，几页都行，按顺序排好；也可以不拍，直接在下面输入。</p>
         <div className="row wrap">
           <label className="btn">
@@ -373,7 +376,22 @@ function GradedStage({ essay, prompt, idx, onEdit }: { essay: Essay; prompt?: Es
       const annotations = anchorAnnotations(raw, sentences);
       const best = out.best && out.best.i >= 0 && out.best.i < sentences.length ? out.best : undefined;
       const g = computeGrade(essay.task, { ...out, best }, { title: d.title, text: d.transcript, annotations });
-      await patchDraft(essay.id, idx, { sentences, annotations, grade: g });
+      if (abort.current?.signal.aborted) return;
+      const removed = await db.transaction('rw', db.essays, db.kv, async () => {
+        const saved = await db.essays.get(essay.id);
+        const current = saved?.drafts[idx];
+        if (!saved || !current?.confirmed || current.transcript !== d.transcript || current.title !== d.title)
+          throw Error('作文文字已修改，请重新批改');
+        const safe = !current.grade && !current.keepOriginalCapture && current.transcript.trim() &&
+          !(current.title + '\n' + current.transcript).includes(UNCLEAR) &&
+          current.images.join() === d.images.join();
+        const photos = safe ? current.images : [];
+        saved.drafts[idx] = { ...current, images: safe ? [] : current.images, sentences, annotations, grade: g };
+        await db.essays.put({ ...saved, updatedAt: Date.now() });
+        await rememberDetachments(photos.map(id => ({ id, record: essay.id, kind: 'essay', draftVersion: current.version })));
+        return photos;
+      });
+      try { await removeUnusedEntryCaptures(essay.id, removed); } catch { /* The grade is saved; uncertain files remain. */ }
     } catch (e) {
       setErr(explainError(e));
     } finally {
@@ -399,8 +417,15 @@ function GradedStage({ essay, prompt, idx, onEdit }: { essay: Essay; prompt?: Es
           </>
         )}
       </div>
+      {d.grade && !!d.images.length && <details>
+        <summary>原稿照片</summary>
+        <div className="thumbs">{d.images.map((id, i) => <PageImage key={id} id={id} i={i} />)}</div>
+      </details>}
       {!d.grade && (
         <Card title="③ 批改">
+          {!!d.images.length && <label className="check"><input type="checkbox" checked={!!d.keepOriginalCapture} disabled={!!busy}
+            onChange={e => void patchDraft(essay.id, idx, { keepOriginalCapture: e.target.checked })} />保留原稿照片</label>}
+          {!!d.images.length && !d.keepOriginalCapture && <p className="small muted">校对完成且批改保存成功后，会清理多余原稿照片。</p>}
           <p className="muted small">AI 会逐句批注（错别字、病句、用词、表达提升、亮点…），按评分标准估分，给 3 条最该改的建议。约 1–2 分钟。</p>
           <div className="row">
             <button className="primary" disabled={!!busy} onClick={grade}>

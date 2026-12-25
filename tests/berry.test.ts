@@ -347,3 +347,22 @@ it('detaches only selected records and restores an explicit backup without stale
   expect(await db.kv.get(IMAGE_DETACHMENTS_KEY)).toBeUndefined();
   expect((await db.mistakes.get(m.id))?.images.figures).toEqual([q.id, 'photo-next-test']);
 });
+
+it('detaches only the selected essay draft photo and keeps grading and shared drafts intact', async () => {
+  const { detachAndRemoveImage, inspectImageUsage } = await import('../src/lib/originals');
+  const { LAST_BACKUP_KEY } = await import('../src/lib/backup');
+  const { buildSnapshot, protectRemovedCaptures } = await import('../src/lib/sync');
+  const draft = { title: '合成作文', transcript: '作文文字', confirmed: true, images: ['essay-shared-photo'], grade: { total: 13 }, createdAt: 1 };
+  await db.essays.put({ id: 'mock-essay', promptId: 'mock-prompt', subject: '英语', task: '应用文', createdAt: 1, updatedAt: 1,
+    drafts: [{ ...draft, version: 1 }, { ...draft, version: 2 }] } as never);
+  await db.images.put({ id: 'essay-shared-photo', mistakeId: 'mock-essay', blob: new Blob(['mock']), createdAt: 1 });
+  await db.kv.put({ key: LAST_BACKUP_KEY, value: 2 });
+  const stale = await buildSnapshot();
+  const uses = await inspectImageUsage('essay-shared-photo');
+  const first = uses.find(u => u.detachment?.draftVersion === 1)!.detachment!;
+  expect(await detachAndRemoveImage(first.id, [first], uses)).toBe(false);
+  expect(await db.images.get(first.id)).toBeDefined();
+  const restored = (await protectRemovedCaptures(stale)).essays.find(e => e.id === 'mock-essay')!;
+  expect(restored.drafts[0]).toMatchObject({ images: [], transcript: draft.transcript, grade: draft.grade });
+  expect(restored.drafts[1].images).toEqual([first.id]);
+});

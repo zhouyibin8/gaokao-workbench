@@ -9,7 +9,7 @@ import Worksheet from "../ui/Worksheet";
  * 家长后台（Berry 用）：统一看妹妹的全部错题和 Notes → 出变式（DeepSeek / ChatGPT / 自己写）→ 看过改过 → 打印 / 发到 iPad。
  * 数据流见 lib/parent.ts。家长设备只读：在这里不改妹妹的错题，只出题。
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Card } from '../components';
 import {assignment,pack,queueRequest,receive,requestSources} from '../lib/assignments';
 import { makeVariant } from '../lib/ai';
@@ -77,14 +77,26 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
   const papers=useLive(()=>db.kv.where('key').startsWith('paper:').reverse().limit(30).toArray(),[])||[]
   const [printing,setPrinting]=useState<false|VariantDraft[]|'daily'>(false);
   const words = useLive(loadVocabPrint, [])?.recommended || [];
-  const [auto,setAuto]=useState(()=>localStorage.getItem('parentAutoPull')==='1');
-  useEffect(()=>{
-    if(printing||!parent||!data?.hasToken||!data.st.pulledAt||!auto)return;
-    const refresh=()=>{if(document.visibilityState==='visible'&&navigator.onLine)void pull()};
-    const timer=setTimeout(refresh,300);
-    document.addEventListener('visibilitychange',refresh);
-    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',refresh)};
-  },[parent,data?.hasToken,!!data?.st.pulledAt,auto,!!printing]);
+  const [auto,setAuto]=useState(()=>localStorage.getItem('parentAutoPull')!=='0');
+  const activePull = useRef(false);
+  const lastPullAttempt = useRef(0);
+  useEffect(() => {
+    if (printing || !parent || !data?.hasToken || !auto) return;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine || Date.now() - lastPullAttempt.current < 15000) return;
+      void pull();
+    };
+    const first = setTimeout(refresh, 350);
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [parent, data?.hasToken, auto, !!printing]);
   if (!data) return <p className="muted">加载中…</p>;
   const { ms, ns, drafts, st, hasToken } = data;
 
@@ -93,6 +105,9 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
   if (printing) return <DraftPrint daily={printing==='daily'} drafts={printing==='daily'?printable:printing} ms={ms} onBack={() => setPrinting(false)} />;
 
   async function pull() {
+    if (activePull.current) return;
+    activePull.current = true;
+    lastPullAttempt.current = Date.now();
     setBusy('正在拉取…');
     setMsg('');
     try {
@@ -101,6 +116,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
     } catch (e) {
       setMsg('拉取失败：' + explainError(e));
     } finally {
+      activePull.current = false;
       setBusy('');
     }
   };
@@ -115,7 +131,7 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
             数据：iPad {fmt(st.savedAt)} 同步 · 本机 {fmt(st.pulledAt)} 拉取
           </span>
           <button disabled={!!busy || !st.pulledAt} onClick={() => go('vocab')}>单词本 / 打印词表</button>
-          {!!st.pulledAt&&<label className="small"><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);localStorage.setItem('parentAutoPull',e.target.checked?'1':'0')}}/>打开或返回时自动拉取</label>}
+          <label className="small"><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);localStorage.setItem('parentAutoPull',e.target.checked?'1':'0')}}/>打开或前台时自动拉取</label>
           <button className="primary" disabled={!!busy} onClick={pull}>
             {busy || '拉取最新'}
           </button>

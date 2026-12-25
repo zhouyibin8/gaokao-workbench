@@ -126,7 +126,12 @@ async function loadMirror(f:typeof fetch) {
   if(!isParentDevice()) throw Error('仅限家长设备拉取');
   const snap = await protectRemovedCaptures(await fetchSnapshot(f));
   if(!isParentDevice()||snap.version!==1||!Number.isFinite(snap.savedAt))throw Error("设备或同步版本不符");
-  if(snap.savedAt<((await getParentState()).savedAt||0))throw Error('仓库快照较旧，请核对学生上传时间');
+  const previous = await getParentState();
+  if (snap.savedAt < (previous.savedAt || 0)) throw Error('仓库快照较旧，请核对学生上传时间');
+  if (snap.savedAt === previous.savedAt) {
+    await setParentState({ pulledAt: Date.now() });
+    return { cleared: 0, mistakes: snap.mistakes.length, notes: snap.notes.length, vocab: snap.vocab.length, essays: snap.essays.length, savedAt: snap.savedAt };
+  }
   const r = await restoreSnapshot(snap);
   resetRemoteImages();
   const cleared=await db.transaction('rw',db.images,db.kv,async()=>{
