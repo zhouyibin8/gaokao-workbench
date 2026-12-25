@@ -131,8 +131,8 @@ export default function ParentPage({ go }: { go: (r: string) => void }) {
         <button disabled={!words.length&&!printable.length} onClick={()=>setPrinting('daily')}>纸笔预览 · 自选变式与词汇</button>
         {!!papers.length&&<details><summary>纸笔记录 · 仅家长核对，不计复习</summary>{papers.map(({key,value})=>{
           const p=value as {title:string;at:number;variants:string[][];words:[string,number][];checked?:boolean}
-          return <p key={key}>{fmt(p.at)} · {p.title} · {p.variants.length} 题 / {p.words.length} 词
-          {p.variants.map(([id,mid])=><span key={id}> · {ms.find(m=>m.id===mid)?.subject} {id.slice(-5)} {ms.find(m=>m.id===mid)?.variants.find(v=>v.pid===id)?.doneAt?'已回传':'待核对'}</span>)}
+          return <p key={key}>{fmt(p.at)} · {p.title} · {p.variants?.length || 0} 题 / {p.words?.length || 0} 词
+          {(p.variants || []).map(([id,mid])=><span key={id}> · {ms.find(m=>m.id===mid)?.subject} {id.slice(-5)} {ms.find(m=>m.id===mid)?.variants.find(v=>v.pid===id)?.doneAt?'已回传':'待核对'}</span>)}
           <button onClick={()=>db.kv.put({key,value:{...p,checked:!p.checked}})}>{p.checked?'已人工核对 · 撤回':'确认已人工核对'}</button></p>
         })}</details>}
         <Worksheet ms={ms} ns={ns} savedAt={st.savedAt}/>
@@ -755,13 +755,25 @@ function DraftEditor({ d, m, onDone }: { d: VariantDraft; m?: Mistake; onDone: (
   const [solution, setSolution] = useState(d.solution);
   const [figs, setFigs] = useState<string[]>(d.figures || []);
   const [pickOrig, setPickOrig] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const origImgs = m ? [...new Set([...m.images.figures, ...(m.images.stem ? [m.images.stem] : m.images.photos)])] : [];
   /** 加一张图：题干里还没写 [图N] 就接在最后 */
-  const addFig = (id: string) => {
-    const next = [...figs, id];
-    setFigs(next);
-    const tag = `[图${next.length}]`;
-    if (!stem.includes(tag)) setStem((s) => (s.trim() ? `${s.trimEnd()}\n\n${tag}` : tag));
+  const addFigures = (ids: string[]) => {
+    const added = ids.filter(id => !figs.includes(id));
+    setFigs([...figs, ...added]);
+    setStem(previous => {
+      const tags = added.map((_, index) => `[图${figs.length + index + 1}]`).filter(tag => !previous.includes(tag));
+      return [previous.trimEnd(), ...tags].filter(Boolean).join('\n\n');
+    });
+  };
+  const removeFig = (index: number) => {
+    const renumber = (text: string) => text.replace(/\[图\s*(\d+)\]/g, (mark, n) =>
+      Number(n) === index + 1 ? '' : Number(n) > index + 1 ? `[图${Number(n) - 1}]` : mark);
+    setFigs(previous => previous.filter((_, i) => i !== index));
+    setStem(renumber);
+    setOpts(renumber);
+    setAnswer(renumber);
+    setSolution(renumber);
   };
   return (
     <div className="pedit">
@@ -777,8 +789,8 @@ function DraftEditor({ d, m, onDone }: { d: VariantDraft; m?: Mistake; onDone: (
               <Thumb id={id} />
               <figcaption>
                 图{i + 1}{' '}
-                <button className="ghost link" onClick={() => setFigs(figs.filter((x) => x !== id))}>
-                  去掉
+                <button className="ghost link" disabled={uploading} aria-label={`移除图 ${i + 1}`} onClick={() => removeFig(i)}>
+                  移除
                 </button>
               </figcaption>
             </figure>
@@ -792,10 +804,20 @@ function DraftEditor({ d, m, onDone }: { d: VariantDraft; m?: Mistake; onDone: (
               accept="image/*"
               hidden
               aria-label="上传配图"
+              multiple
+              disabled={uploading}
               onChange={async (e) => {
-                const file = e.target.files?.[0];
+                const files = [...(e.target.files || [])];
                 e.target.value = '';
-                if (file) addFig(await putImage(PARENT_IMG, await compressImage(file, 1600)));
+                if (!files.length) return;
+                setUploading(true);
+                try {
+                  const ids: string[] = [];
+                  for (const file of files) ids.push(await putImage(PARENT_IMG, await compressImage(file, 1600)));
+                  addFigures(ids);
+                } catch (error) {
+                  alert('配图上传失败：' + explainError(error));
+                } finally { setUploading(false); }
               }}
             />
           </label>
@@ -804,7 +826,7 @@ function DraftEditor({ d, m, onDone }: { d: VariantDraft; m?: Mistake; onDone: (
         {pickOrig && (
           <div className="pimgs">
             {origImgs.map((id) => (
-              <button key={id} className="ghost pfig-pick" disabled={figs.includes(id)} onClick={() => addFig(id)} aria-label="用这张图">
+              <button key={id} className="ghost pfig-pick" disabled={uploading || figs.includes(id)} onClick={() => addFigures([id])} aria-label="用这张图">
                 <Thumb id={id} />
               </button>
             ))}
@@ -826,12 +848,13 @@ function DraftEditor({ d, m, onDone }: { d: VariantDraft; m?: Mistake; onDone: (
       <div className="row">
         <button
           className="primary"
-          disabled={!stem.trim() || !answer.trim()}
+          disabled={uploading || !stem.trim() || !answer.trim()}
           onClick={async () => {
             const o = opts.split('\n').map((x) => x.trim()).filter(Boolean);
             const changedText = stem !== d.stem || answer !== d.answer;
             // 改了题干或答案：DeepSeek 的校验就不算数了
             const figsChanged = figs.join() !== (d.figures || []).join();
+            if (d.sentAt && !confirm('这道题已发给学生。保存会建立待重发版本，重新发送后才更新学生端。请核对题面和剩余配图。')) return;
             await patchDraft(d.id, { stem, options: o.length ? o : undefined, figures: figs.length ? figs : undefined, answer, solution, checked: d.checked && !changedText && !figsChanged, sentAt: undefined });
             onDone();
           }}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLive } from '../lib/mistakes';
 import { confirmVocabPrint, loadVocabPrint, selectPrintWords } from '../lib/vocabPrint';
 
@@ -25,7 +25,17 @@ export function PrintWordPicker({ plan, overrides, onChange }: {
 }
 
 export default function VocabPrint({ onBack }: { onBack: () => void }) {
-  const plan = useLive(loadVocabPrint, []);
+  const [today, setToday] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    const update = () => setToday(new Date().toDateString());
+    const timer = setInterval(update, 15000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+  const plan = useLive(loadVocabPrint, [today]);
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const [hideChinese, setHideChinese] = useState(false);
   const [recorded, setRecorded] = useState(false);
@@ -44,6 +54,7 @@ export default function VocabPrint({ onBack }: { onBack: () => void }) {
       }}>确认已打印</button>
     </div>
     <h2>{title}</h2>
+    <p className="no-print small muted">今天未打印 {plan.pendingToday} 个 · 之前未打印 {plan.pendingEarlier} 个</p>
     <PrintWordPicker plan={plan} overrides={overrides} onChange={(lemma, checked) => {
       setOverrides(current => ({ ...current, [lemma]: checked }));
       setRecorded(false);
@@ -51,9 +62,9 @@ export default function VocabPrint({ onBack }: { onBack: () => void }) {
     {recorded && <p role="status" className="no-print">已记录打印，可手动补打。</p>}
     {!selected.length && <p className="muted no-print">暂无推荐词，可以手动选词补打。</p>}
     {!!selected.length && <table className="vtable">
-      <thead><tr><th>单词</th><th>类型</th><th>{hideChinese ? '默写中文' : '中文'}</th></tr></thead>
+      <thead><tr><th>英文</th><th>{hideChinese ? '默写中文' : '中文'}</th></tr></thead>
       <tbody>{selected.map(word => <tr key={word.lemma}>
-        <td>{word.lemma}</td><td>{word.printKind}</td><td>{hideChinese ? '________________' : word.card.senses[word.printSense]?.zh}</td>
+        <td>{word.lemma}</td><td>{hideChinese ? '________________' : word.card.senses[word.printSense]?.zh}</td>
       </tr>)}</tbody>
     </table>}
   </div>;

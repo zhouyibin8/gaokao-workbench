@@ -27,12 +27,11 @@ export function planVocabPrint(entries: VocabEntry[], history: PrintedWords[], n
       return track.nextReviewAt <= now && !!review && review.at >= dayStart(now, -30)
         && (!review.correct || review.rating === '慢' || review.rating === '半会' || review.rating === '不会');
     }).sort((a, b) => a.nextReviewAt - b.nextReviewAt)[0];
-    const newTrack = tracks.find(track => track.step === 0 && !last.has(track.sense)) ||
-      (entry.addedAt >= dayStart(now, -6) && entry.addedAt <= now ? dueSense(entry) : undefined);
-    const isNew = !printedBefore.has(entry.lemma) && !!newTrack;
+    const isNew = !printedBefore.has(entry.lemma) && entry.addedAt <= now;
+    const newTrack = tracks.find(track => track.step === 0 && !last.has(track.sense));
     const row: PrintWord = {
       ...entry,
-      printSense: isNew ? newTrack.sense : weakTrack?.sense ?? dueSense(entry).sense,
+      printSense: isNew ? newTrack?.sense ?? dueSense(entry).sense : weakTrack?.sense ?? dueSense(entry).sense,
       printKind: isNew ? '新词' : weakTrack ? '复习词' : '补打',
     };
     all.push(row);
@@ -48,7 +47,8 @@ export function planVocabPrint(entries: VocabEntry[], history: PrintedWords[], n
     const old = weak[i / 3];
     if (old) recommended.push(old);
   }
-  return { all, recommended, printedToday };
+  const pendingToday = fresh.filter(word => localDay(word.addedAt) === today).length;
+  return { all, recommended, printedToday, pendingToday, pendingEarlier: fresh.length - pendingToday };
 }
 
 export async function loadVocabPrint(now = Date.now()) {

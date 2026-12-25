@@ -1,3 +1,5 @@
+import { origLink } from './noteTidy';
+import { NOTE_VARIANTS_KEY, type NoteVariant } from './noteVariants';
 import { CAPTURE_TOMBSTONES } from './originals';
 /**
  * 自动同步：把文字数据（错题、单词本、作文、考试、笔记、报告、复习进度、设置）压缩后存到 Berry 的私有仓库
@@ -180,8 +182,20 @@ export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapsh
       stem: stem && !ids.has(stem) ? stem : undefined,
     } };
   });
-  return { ...snapshot, mistakes, kv: [
-    ...snapshot.kv.filter(row => row.key !== CAPTURE_TOMBSTONES),
+  const notes = snapshot.notes.map(note => {
+    const removed = note.images?.filter(id => ids.has(id) && note.markdown.includes(origLink(id)));
+    if (!removed?.length) return note;
+    return {
+      ...note,
+      images: note.images?.filter(id => !removed.includes(id)),
+      markdown: removed.reduce((body, id) => body.replace(origLink(id), ''), note.markdown),
+    };
+  });
+  return { ...snapshot, mistakes, notes, kv: [
+    ...snapshot.kv.filter(row => row.key !== CAPTURE_TOMBSTONES).map(row => row.key !== NOTE_VARIANTS_KEY ? row : {
+      ...row,
+      value: (row.value as NoteVariant[]).map(v => ({ ...v, work: v.work?.filter(id => !ids.has(id)) })),
+    }),
     { key: CAPTURE_TOMBSTONES, value: [...ids] },
   ] };
 }

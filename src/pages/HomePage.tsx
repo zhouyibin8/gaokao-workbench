@@ -272,7 +272,10 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
 
   return (
     <div className="page home">
-      <h1>今日</h1>
+      <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+        <h1>今日</h1>
+        <button onClick={() => go('images')}>图片管理</button>
+      </div>
       {!s.apiKey && (
         <p className="warnbox">
           还没有填 API Key：AI 识别和诊断用不了。<button className="ghost" onClick={() => go('settings')}>去设置</button>
