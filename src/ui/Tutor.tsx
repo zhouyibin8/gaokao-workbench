@@ -33,6 +33,10 @@ export default function Tutor({
   onHelp,
   variant,
   workBlob,
+  scopeOptions,
+  turns,
+  onTurn,
+  getWork,
 }: {
   m?: Mistake;
   context: string;
@@ -40,6 +44,10 @@ export default function Tutor({
   onHelp?: () => void;
   variant?: import("../lib/types").Variant;
   workBlob?: Blob;
+  scopeOptions?: string[];
+  turns?: NonNullable<Mistake['tutoring']>;
+  onTurn?: (turn: NonNullable<Mistake['tutoring']>[number]) => Promise<void>;
+  getWork?: () => Promise<Blob | null> | undefined;
 }) {
   const [includeScan, setIncludeScan] = useState(false);
   const [open, setOpen] = useState(false);
@@ -54,7 +62,7 @@ export default function Tutor({
   const url = useImageURL(id || undefined);
 
   const [crop, setCrop] = useState('');
-  const history = variant ? (local.length ? local : variant.tutoring || []) : m?.tutoring || local;
+  const history = variant ? (local.length ? local : variant.tutoring || []) : m?.tutoring || turns || local;
   const choose = () => {
     const s = window.getSelection()?.toString().trim();
     if (s) setFocus(s);
@@ -81,7 +89,8 @@ export default function Tutor({
         if (!blob) throw Error('必要图片未加载，请重试');
         parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(blob) } });
       }
-      if (workBlob) parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(workBlob) } });
+      const work = workBlob || await getWork?.();
+      if (work) parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(work) } });
       if (crop) parts.push({ type: 'image_url', image_url: { url: crop } });
       const result = await chat({
         role: parts.length > 1 ? 'tutorVision' : 'tutor',
@@ -100,7 +109,8 @@ export default function Tutor({
       if (!result.text.trim()) throw Error('没有返回讲解');
       onHelp?.();
       const turn = { question, text: followUpMarkdown(result.text), at: Date.now() };
-      if (m && variant) {
+      if (onTurn) await onTurn(turn);
+      else if (m && variant) {
         const next = [...history, turn];
         await patchMistake(m.id, x => ({ ...x, variants: x.variants.map(v =>
           (variant.pid ? v.pid === variant.pid : v.createdAt === variant.createdAt && v.stem === variant.stem)
@@ -145,7 +155,7 @@ export default function Tutor({
         <section className="card follow-up-panel">
           <button onClick={() => setOpen(false)}>收起</button>
           <small>仅发送本题或当前篇页、下列选区和最近追问，AI 回答请核对。</small>
-          {m && <FollowUpScopes options={variant ? variant.options : m.stem.options} value={scopes} onChange={setScopes} />}
+          {(m || scopeOptions) && <FollowUpScopes options={scopeOptions || (variant ? variant.options : m?.stem.options)} value={scopes} onChange={setScopes} />}
           <textarea className="follow-up-input" rows={2}
             aria-label="问题焦点"
             placeholder="选中文字后点选中提问，或填写焦点"

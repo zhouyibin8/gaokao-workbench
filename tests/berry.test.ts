@@ -217,3 +217,39 @@ it('carries both original choice and complete work with confirmed key to tutorin
     for (const value of ['C', '我的推导', '标准推导', '已核对', '照片转写']) expect(s).toContain(value);
   }
 });
+
+it('builds one group for any selected source combination, and separate groups on request', () => {
+  const a = sample(), b = { ...sample(), id: 'q2' };
+  const n1 = { id: 'n1', subject: '数学' as const, title: '条件', category: '方法与模型', markdown: '独立性', status: '已修改' as const, createdAt: 1, updatedAt: 1 };
+  const n2 = { ...n1, id: 'n2', title: '模型' };
+  for (const [mistakes, notes] of [[[a,b],[]], [[a],[n1]], [[],[n1,n2]], [[],[n1]], [[a],[]]] as const) {
+    const request = assignment([...mistakes], [], 2, '', [...notes], true);
+    expect(request.groups).toHaveLength(1);
+    expect(request.groups?.[0].quantity).toBe(1);
+    expect(request.groups?.[0].sources).toEqual([
+      ...mistakes.map(m => ({ kind: 'mistake', id: m.id })),
+      ...notes.map(n => ({ kind: 'note', id: n.id })),
+    ]);
+  }
+  const request = assignment([a], [], 2, '', [n1,n2], false);
+  expect(request.groups?.map(g => g.sources.length)).toEqual([1,1,1]);
+  expect(assignment([a], [], 1, '').version).toBe(1);
+});
+
+it('rejects spoofed group members, versions, and excess questions, then imports only one unchecked draft', async () => {
+  const a = sample();
+  const n = { id: 'n1', subject: '数学' as const, title: '模型', category: '方法与模型', markdown: '独立性', status: '已修改' as const, createdAt: 1, updatedAt: 1 };
+  await db.mistakes.add(a);
+  await db.notes.add(n);
+  const p = await pack(assignment([a], [], 1, '', [n], true));
+  await db.kv.put({ key: 'parentRequest:' + p.requestId, value: { version: 2, ids: [a.id], noteIds: [n.id], groups: p.groups, ask: '' } });
+  const item = { groupId: 'g1', sources: p.groups![0].sources, stem: '组合题', options: ['甲', '乙'], answer: 'B', solution: '说明', changed: '同时核对条件和模型' };
+  const result = { format: 'gaokao-variants', version: 2, requestId: p.requestId, items: [item] };
+  await expect(receive(p.requestId, { ...result, version: 1 })).rejects.toThrow('协议');
+  await expect(receive(p.requestId, { ...result, items: [{ ...item, sources: item.sources.slice(0,1) }] })).rejects.toThrow('来源');
+  await expect(receive(p.requestId, { ...result, items: [item, { ...item, stem: '额外题' }] })).rejects.toThrow('题量');
+  expect(await receive(p.requestId, result)).toBe(1);
+  expect(await receive(p.requestId, result)).toBe(0);
+  expect(await getDrafts()).toMatchObject([{ groupId: 'g1', sources: [{ id: a.id }, { id: n.id }], pick: false, checked: false }]);
+  expect((await db.mistakes.get(a.id))?.variants.length).toBe(0);
+});

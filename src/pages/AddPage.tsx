@@ -1,3 +1,6 @@
+import EntryNoteDraft from '../ui/EntryNoteDraft';
+import { clipBlock, saveClip } from '../lib/clip';
+import { ensureMistakeNote } from '../lib/kb';
 import QuestionUnderstanding from '../ui/QuestionUnderstanding';
 import { prepareSheetEntry, promoteSheetNote } from '../lib/sheet';
 import {answerOrigin,readKey,overlaps} from '../lib/entryAnswers';
@@ -37,6 +40,7 @@ const FULL: Box = [0, 0, 1000, 1000];
 const freshBoxes = (): Boxes => ({ question: FULL, figures: [], answer: null });
 
 interface Draft {
+  noteAppend?: string[];
   m: Mistake;
   /** 与 m.images.photos 一一对应：每页上框的题目 / 图形 / 解答 */
   boxes: Boxes[];
@@ -45,10 +49,10 @@ type Job = 'generate' | 'tag' | 'figure' | 'photo';
 type Touch = NonNullable<Mistake['touched']>[number];
 
 /** 旧草稿里 boxes 是单个对象或 null */
-function normalize(d: { m: Mistake; boxes: unknown }): Draft {
+function normalize(d: { m: Mistake; boxes: unknown; noteAppend?: string[] }): Draft {
   const n = d.m.images.photos.length;
   const raw = Array.isArray(d.boxes) ? (d.boxes as Boxes[]) : d.boxes ? [d.boxes as Boxes] : [];
-  return { m: d.m, boxes: Array.from({ length: n }, (_, i) => raw[i] || freshBoxes()) };
+  return { m: d.m, noteAppend: d.noteAppend, boxes: Array.from({ length: n }, (_, i) => raw[i] || freshBoxes()) };
 }
 
 function Thumb({ id, onRemove, onEdit, label }: { id: string; onRemove?: () => void; onEdit?: () => void; label?: string }) {
@@ -172,7 +176,7 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
 
   /** 基于最新状态修改（异步任务回来时状态可能已经变了） */
   const update = (fn: (m: Mistake) => Mistake, boxes?: (b: Boxes[]) => Boxes[]) =>
-    setD((cur) => (cur ? { m: fn(cur.m), boxes: boxes ? boxes(cur.boxes) : cur.boxes } : cur));
+    setD((cur) => (cur ? { ...cur, m: fn(cur.m), boxes: boxes ? boxes(cur.boxes) : cur.boxes } : cur));
   /** 等这次修改生效后拿到最新草稿 */
   const latest = () => new Promise<Draft>((r) => setD((cur) => (r(cur!), cur)));
   const touch = (k: Touch) => (x: Mistake): Mistake => ({ ...x, touched: [...new Set([...(x.touched || []), k])] });
@@ -437,16 +441,21 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
       const cur = live.current!.m;
       detachDraft(cur.id);
       const final: Mistake = { ...cur, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
-      if (sheetItemId) {
-        await db.transaction('rw', db.mistakes, db.notes, db.images, async () => {
-          if (!await db.mistakes.get(final.id)) {
-            await db.mistakes.add(final);
-            await promoteSheetNote(final);
+      const append = live.current!.noteAppend || [];
+      await db.transaction('rw', db.mistakes, db.notes, db.images, async () => {
+        if (sheetItemId) {
+          if (await db.mistakes.get(final.id)) return;
+          await db.mistakes.add(final);
+          await promoteSheetNote(final);
+        } else await saveMistake(final);
+        if (append.length) {
+          let note = await ensureMistakeNote(final);
+          for (const body of append) {
+            if (!note.markdown.includes(clipBlock(body, {}))) note = await saveClip(note.id, body, {});
           }
-        });
-        return go('sheet/' + sheetItemId);
-      }
-      await saveMistake(final);
+        }
+      });
+      if (sheetItemId) return go('sheet/' + sheetItemId);
       await afterSaved(final.id);
       await pruneImages(final);
       if (!editId) {
@@ -781,6 +790,9 @@ export default function AddPage({ editId, sheetItemId, go }: { editId?: string; 
         </div>
       </Card>
 
+      <EntryNoteDraft key={m.id} mistake={m} pending={d.noteAppend || []} disabled={saving}
+        onAppend={body => setD(current => current && ({ ...current, noteAppend: [...new Set([...(current.noteAppend || []), body])] }))}
+        onRemove={index => setD(current => current && ({ ...current, noteAppend: current.noteAppend?.filter((_, i) => i !== index) }))} />
       <div className="sticky-actions row wrap">
         <button className="primary" disabled={!canSave || saving || reading>0} onClick={save}>
           {saving ? '保存中…' : editId ? '保存修改' : sheetItemId ? '保存并返回批改' : '保存，去订正'}

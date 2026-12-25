@@ -1,3 +1,4 @@
+import { getNoteVariants } from '../lib/noteVariants';
 import RemoteCleanup from '../ui/RemoteCleanup';
 import {localDay,sourceLabel} from '../lib/variantDisplay';
 import Worksheet from "../ui/Worksheet";
@@ -7,7 +8,7 @@ import Worksheet from "../ui/Worksheet";
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Badge, Card } from '../components';
-import {assignment,pack,queueRequest,receive} from '../lib/assignments';
+import {assignment,pack,queueRequest,receive,requestSources} from '../lib/assignments';
 import {dueVocab,dueSense} from '../lib/dict';
 import { makeVariant } from '../lib/ai';
 import { db } from '../lib/db';
@@ -315,6 +316,19 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
   const [q, setQ] = useState('');
   const [noV, setNoV] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [notePick, setNotePick] = useState<string[]>([]);
+  const [shared, setShared] = useState<string[]>([]);
+  const [combine, setCombine] = useState(true);
+  const ownNotes = ns.filter(n => !n.mistakeId && n.markdown.trim());
+  const chosenNotes = ownNotes.filter(n => notePick.includes(n.id));
+  const noteGroups = new Map<string, Note[]>();
+  for (const note of ownNotes) {
+    if (sub && note.subject !== sub) continue;
+    const key = note.subject + ' · ' + placeOf(note.subject, note.nodeId).title;
+    const group = noteGroups.get(key);
+    if (group) group.push(note);
+    else noteGroups.set(key, [note]);
+  }
   const [perQ, setPerQ] = useState(1);
   const [ask, setAsk] = useState('');
   const [limits,setLimits]=useState('每日总量优先于每题建议，不必凑数。数学最多5（4简洁选择+1建模大题），物理最多3选择+1情境建模大题，可只选一科出大题。化学、生物各2–3选择，不出大题。其余简洁，考逻辑、原理、条件和概念辨析。');
@@ -365,7 +379,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
         for (let k = 0; k < perQ; k++) {
           if (ac.signal.aborted) break;
           setBusy(`第 ${i + 1}/${picked.length} 题${perQ > 1 ? ` 第 ${k + 1} 道` : ''}：出题、独立校验中…`);
-          const v = await makeVariant(m, { signal: ac.signal, note: noteOf.get(mistakeNoteId(m.id))?.markdown, ask, avoid }).catch((e) => {
+          const v = await makeVariant(m, { signal: ac.signal, note: shared.includes(mistakeNoteId(m.id)) ? noteOf.get(mistakeNoteId(m.id))?.markdown : undefined, ask, avoid }).catch((e) => {
             if (!ac.signal.aborted) fail.push(`${mistakeTitle(m).slice(0, 16)}（${explainError(e)}）`);
             return null;
           });
@@ -413,7 +427,19 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
         <button className="ghost" onClick={() => setSel(new Set([...sel, ...list.map((m) => m.id)]))}>
           全选这些
         </button>
-        {sel.size > 0 && (
+        <details className="card">
+        <summary>选择独立 Notes{chosenNotes.length ? ' · 已选 ' + chosenNotes.length + ' 篇' : ''}</summary>
+        {[...noteGroups].map(([chapter, notes]) => <section key={chapter}>
+          <h4>{chapter}</h4>
+          {notes.map(note => <label key={note.id} className="row small">
+            <input type="checkbox" checked={notePick.includes(note.id)} onChange={e =>
+              setNotePick(current => e.target.checked ? [...current, note.id] : current.filter(id => id !== note.id))} />
+            {note.title}
+          </label>)}
+        </section>)}
+        {!noteGroups.size && <p className="muted">当前科目没有独立 Notes</p>}
+      </details>
+      {sel.size > 0 && (
           <button className="ghost" onClick={() => setSel(new Set())}>
             清空（已选 {sel.size}）
           </button>
@@ -434,6 +460,11 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
             <li key={m.id} className={sel.has(m.id) ? 'on' : ''}>
               <input type="checkbox" className="pick" aria-label="选这题" checked={sel.has(m.id)} onChange={() => toggle(m.id)} />
               <div className="pmain">
+                {sel.has(m.id) && n?.markdown.trim() && <label className="small">
+                  <input type="checkbox" checked={shared.includes(n.id)} onChange={e =>
+                    setShared(current => e.target.checked ? [...current, n.id] : current.filter(id => id !== n.id))} />
+                  附上这道错题的笔记
+                </label>}
                 {sel.has(m.id)&&<input aria-label="逐题要求" placeholder="本题要求（可选）" value={perItem[m.id]||''} onChange={e=>setPerItem({...perItem,[m.id]:e.target.value})}/>}
                 <div>{[1,2,3].map(n=><button key={n} aria-label={n+'星'} onClick={()=>mark(m.id,{stars:marks[m.id]?.stars===n?0:n})}>{n<=(marks[m.id]?.stars||0)?'★':'☆'}</button>)}
                 <button onClick={()=>mark(m.id,{hidden:!marks[m.id]?.hidden})}>{marks[m.id]?.hidden?'恢复关注':'已放心'}</button>
@@ -491,12 +522,17 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
           );
         })}
       </ul></section>)}
-      {sel.size > 0 && (
+      {(picked.length > 0 || chosenNotes.length > 0) && (
         <div className="pbar">
-          <b>已选 {sel.size} 题</b>
+          <b>已选 {picked.length} 道错题 · {chosenNotes.length} 篇 Notes</b>
+          <label><input type="checkbox" checked={combine} onChange={e => setCombine(e.target.checked)} /> 合成 1 道题</label>
+          <details><summary>{combine ? "当前组合" : "分组出题来源"} · {picked.length + chosenNotes.length} 项</summary>
+            {picked.map(m => <button key={m.id} onClick={() => toggle(m.id)}>{mistakeTitle(m)} ×</button>)}
+            {chosenNotes.map(n => <button key={'note-'+n.id} onClick={() => setNotePick(ids => ids.filter(id => id !== n.id))}>{n.title} ×</button>)}
+          </details>
           <label className="small">
             每题
-            <select value={perQ} onChange={(e) => setPerQ(+e.target.value)} aria-label="每题几道">
+            <select value={combine ? 1 : perQ} disabled={combine} onChange={(e) => setPerQ(+e.target.value)} aria-label="每题几道">
               {[1, 2, 3].map((x) => (
                 <option key={x} value={x}>
                   {x}
@@ -507,7 +543,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
           </label>
           <input aria-label="出题要求" placeholder="要求（可不填）：难一点 / 换成大题 / 考易错点…" value={ask} onChange={(e) => setAsk(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
           <button className="primary" onClick={async()=>{try{
-            const p=await pack(assignment(picked,ns,perQ,[limits,ask,...picked.filter(m=>perItem[m.id]).map(m=>m.id+' '+perItem[m.id])].join('\n')));
+            const p=await pack(assignment(picked,ns.filter(n=>shared.includes(n.id)),combine ? 1 : perQ,[limits,ask,...picked.filter(m=>perItem[m.id]).map(m=>m.id+' '+perItem[m.id])].join('\n'),chosenNotes,chosenNotes.length || picked.length > 1 ? combine : undefined));
             if(!confirm('核对选题与资料\n'+p.questions.map(q=>q.material.slice(0,160)).join('\n')))return;
             if(confirm('确定：写入私有仓库请求队列。取消：仅下载本地请求包。')){
               await queueRequest(p);
@@ -515,14 +551,14 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
               setMsg(await copy(instruction)?'已复制指令，请发给已授权的小周。':'请求已保存，请到 ChatGPT 导入页复制指令。');
             }else{
               const key='parentRequest:'+p.requestId;
-              if(!await db.kv.get(key))await db.kv.put({key,value:{ids:p.questions.map(q=>q.mistakeId),ask:p.ask,state:'本地导出'}});
+              if(!await db.kv.get(key))await db.kv.put({key,value:{...requestSources(p),ask:p.ask,state:'本地导出'}});
               download(p.requestId+'.json',JSON.stringify(p,null,2));
             }
           }catch(e){setMsg(String(e))}}}>用 ChatGPT 出变式</button>
           {stop ? (
             <button onClick={() => stop.abort()}>停</button>
           ) : (
-            <button onClick={deepseek}>
+            <button disabled={!!chosenNotes.length || (combine && picked.length > 1)} onClick={deepseek}>
               DeepSeek 出变式
             </button>
           )}
@@ -561,7 +597,7 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
   const picked = list.filter((d) => d.pick && d.stem.trim() && d.answer.trim());
   /** 删掉：发过的同时从她的 iPad 上拿掉 */
   const remove = async (ds: VariantDraft[]) => {
-    const sent = ds.filter((d) => d.sentAt || byId.get(d.mistakeId)?.variants.some((v) => v.pid === d.id));
+    const sent = ds.filter((d) => d.sentAt || byId.get(d.mistakeId || '')?.variants.some((v) => v.pid === d.id));
     const q = sent.length ? `删掉这 ${ds.length} 道？其中 ${sent.length} 道已经发到她的 iPad，会一起从她 iPad 上拿掉（她下次打开时）。` : `删掉这 ${ds.length} 道变式题？`;
     if (!confirm(q)) return;
     setBusy(true);
@@ -578,7 +614,9 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
     }
   };
   /** 她那边的情况（按最近一次拉取的数据） */
-  const theirs = (d: VariantDraft) => byId.get(d.mistakeId)?.variants.find((v) => v.pid === d.id);
+  const practice = useLive(getNoteVariants, []) || [];
+  const theirs = (d: VariantDraft) => practice.find(v => v.pid === d.id) ||
+    byId.get(d.mistakeId || '')?.variants.find(v => v.pid === d.id);
   const setAll = (on: boolean) => saveDrafts(drafts.map((d) => (list.includes(d) ? { ...d, pick: on } : d)));
   if (!drafts.length) return <p className="muted">还没有变式题。到「错题」勾题，用 ChatGPT 出变式，再导入结果。</p>;
   return (
@@ -614,7 +652,7 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
             try {
               if(!confirm('已逐题核对关联、题图和解析，并独立验算答案？确认发送 '+picked.length+' 题'))return;
               const n = await sendDrafts(picked);
-              setMsg(`发好了 ${n} 道。妹妹的 iPad 下次打开（联网）会收到，到「待变式验证」复习那一步就做这道题。`);
+              setMsg(`发好了 ${n} 道。妹妹的 iPad 下次打开（联网）会收到，可以在「变式待做」里查看。`);
             } catch (e) {
               setMsg('发送失败：' + explainError(e));
             } finally {
@@ -629,17 +667,17 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
       <p className="muted small">DeepSeek 出的题出完会另开一次独立解一遍，答案对得上才留下（标「已校验」）；ChatGPT 及人工修改的题须独立验算后再发。</p>
       <ol className="plist drafts">
         {list.map((d) => {
-          const m = byId.get(d.mistakeId);
+          const m = byId.get(d.mistakeId || '');
           return (
             <li key={d.id} className={d.pick ? 'on' : ''}>
               <input type="checkbox" className="pick" aria-label="选这道" checked={!!d.pick} onChange={(e) => patchDraft(d.id, { pick: e.target.checked })} />
               <div className="pmain">
                 <div className="kb-where">
-                  原题：{m ? <FigMd text={`${m.subject} · ${mistakeTitle(m)}`} inline /> : '（原题不在了）'}
+                  {d.sources ? <>来源：{d.sources.map(source => source.subject + ' · ' + source.title).join(' ＋ ')}</> : <>原题：{m ? <FigMd text={`${m.subject} · ${mistakeTitle(m)}`} inline /> : '（原题不在了）'}</>}
                 </div>
                 <div className="row wrap small">
                   <Badge>{sourceLabel(d.source)}</Badge>{d.requestId&&<details><summary>请求详情</summary>编号 {d.requestId.slice(0,8)}</details>}
-                  {m?.variants.find(v=>v.pid===d.id)?.doneAt?'已完成':m?.variants.find(v=>v.pid===d.id)?.work?.length?'待批改':''}
+                  {theirs(d)?.doneAt ? '已完成' : theirs(d)?.work?.length ? '待批改' : ''}
                   {d.checked && <Badge tone="ok">已校验</Badge>}
                   {(() => {
                     const v = theirs(d);
@@ -840,7 +878,7 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
     .sort((a, b) => (b.sentAt ?? b.createdAt) - (a.sentAt ?? a.createdAt));
   const bySubject = new Map<string, VariantDraft[]>();
   for (const draft of visibleDrafts) {
-    const subject = byId.get(draft.mistakeId)?.subject || '未分类';
+    const subject = draft.sources?.[0]?.subject || byId.get(draft.mistakeId || '')?.subject || '未分类';
     const group = bySubject.get(subject);
     if (group) group.push(draft);
     else bySubject.set(subject, [draft]);
@@ -924,7 +962,7 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
         {paper.map((d, i) => (
           <li key={d.id} className="print-q" style={{ breakBefore: pageBreaks.has(d.id) ? 'page' : undefined }}>
             {breakButton(d.id)}
-            <div className="small muted">{byId.get(d.mistakeId)?.subject}</div>
+            <div className="small muted">{d.sources?.[0]?.subject || byId.get(d.mistakeId || '')?.subject}</div>
             <QuestionView number={i + 1} stem={d.stem} options={d.options} figures={d.figures} />
             {space && <div className="print-space" />}
           </li>
@@ -936,11 +974,12 @@ function DraftPrint({ drafts, ms, onBack, daily }: { daily:boolean; drafts: Vari
           <h2>家长版 · 答案与解析</h2>
           {kept.map(w=><p key={w.lemma}>{w.lemma} · {w.card.senses[dueSense(w).sense]?.zh}</p>)}
           {paper.map((d, i) => {
-            const m = byId.get(d.mistakeId);
+            const m = byId.get(d.mistakeId || '');
             return (
               <div key={d.id} className="print-ans">
                 <b>{i + 1}.</b> <b><FigMd text={d.answer} inline /></b>
                 <FigMd text={d.solution} />
+                {origin && d.sources && <div className="small muted">来源 {d.sources.map(source => source.title).join(' ＋ ')}</div>}
                 {origin && m && (
                   <div className="small muted">
                     对应错题：<FigMd text={mistakeTitle(m)} inline />（{m.source.kind} {m.source.date}）

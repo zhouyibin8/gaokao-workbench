@@ -1,3 +1,4 @@
+import { getNoteVariants } from '../lib/noteVariants';
 /**
  * 首页 · 今日：看板。
  * - 倒计时：高考 + 自己加的（月考、期末…），存在 kv `countdowns`，跟着同步和备份走。
@@ -147,7 +148,7 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
   const vocab = useLive(async () => ({ total: await db.vocab.count(), due: await db.vocab.where('srs.nextReviewAt').belowOrEqual(Date.now()).count() }), []);
   const inboxCount = useLive(() => db.inbox.count(), []);
   // 家长后台发来、还没做的变式题
-  const varTodo = useLive(async () => parentVariants(await db.mistakes.toArray()).filter((x) => !x.v.doneAt).length, []);
+  const varTodo = useLive(async () => parentVariants(await db.mistakes.toArray()).filter((x) => !x.v.doneAt).length + (await getNoteVariants()).filter(v => !v.doneAt || (!!v.nextReviewAt && v.nextReviewAt <= Date.now())).length, []);
   // Note 复习：加入复习的篇数、今天到期的篇数
   const noteRev = useLive(async () => {
     // 错题在回收站里的 Note 不算
