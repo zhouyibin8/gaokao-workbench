@@ -1,3 +1,5 @@
+import { getNoteVariants } from './noteVariants';
+import { letterAnswer } from './sheet';
 /** 「变式待做」：家长后台发来的变式题（学生主动做、复习时做） */
 import { db } from './db';
 import { mistakeTitle } from './kb';
@@ -82,4 +84,38 @@ export async function spawnFromVariant(mistakeId: string, pid: string): Promise<
   await db.mistakes.put(next);
   await patchVariant(mistakeId, pid, { spawned: next.id });
   return next.id;
+}
+
+/** Shared-entry draft. Stable id also makes retries and old links safe. */
+export async function prepareVariantEntry(pid: string): Promise<Mistake | null> {
+  const matches = parentVariants(await db.mistakes.toArray());
+  const legacy = matches.find(x => x.v.pid === pid);
+  const combined = (await getNoteVariants()).find(v => v.pid === pid);
+  const variant = legacy?.v || combined;
+  const subject = legacy?.m.subject || combined?.subject;
+  if (!variant?.doneAt || variant.doneCorrect !== false || !subject ||
+      !['数学', '物理', '化学', '生物', '英语', '语文'].includes(subject)) return null;
+  const id = 'variant-' + pid;
+  if (await db.mistakes.get(id) || (legacy?.v.spawned && await db.mistakes.get(legacy.v.spawned))) return null;
+  return db.transaction('rw', db.images, async () => {
+    const copy = async (old: string) => {
+      const image = await db.images.get(old);
+      if (!image) return old;
+      const next = id + '-' + old;
+      await db.images.put({ ...image, id: next, mistakeId: id });
+      return next;
+    };
+    const n = newMistake(subject as Mistake['subject']);
+    const turns = (variant.tutoring || []).map(t => '**AI 追问（待核对） · ' + t.question + '**\n\n' + t.text);
+    return {
+      ...n, id, outcome: '做错', source: { ...n.source, note: '家长变式 · ' + pid },
+      stem: { markdown: variant.stem, options: variant.options },
+      images: { photos: [], figures: await Promise.all((variant.figures || []).map(copy)), mine: variant.work?.[0] ? await copy(variant.work[0]) : undefined },
+      myChoice: variant.myChoice,
+      answerKey: { status: '已录入', choice: letterAnswer(variant.answer, variant.options?.length || 0) || undefined,
+        markdown: ['答案：' + variant.answer, variant.solution, ...new Set(turns)].filter(Boolean).join('\n\n'),
+        confirmed: false },
+      fromVariant: { mistakeId: legacy?.m.id, pid, sources: combined?.sources },
+    };
+  });
 }

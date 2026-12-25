@@ -64,7 +64,7 @@ export const willAdd = (it: Pick<SheetItem, 'choice'>) => it.choice !== '跳过'
 /** 讲解和追问合成一段 Markdown，加入错题本时存下来 */
 export function explainMarkdown(it: Pick<SheetItem, 'explain' | 'chat'>): string | undefined {
   if (!it.explain && !it.chat?.length) return undefined;
-  return [it.explain, ...(it.chat || []).map((t) => `**我问：** ${t.q}\n\n${t.a}`)].filter(Boolean).join('\n\n---\n\n');
+  return [...new Set([it.explain, ...(it.chat || []).map((t) => `**我问：** ${t.q}\n\n**AI 回复：** ${t.a}`)].filter(Boolean))].join('\n\n---\n\n');
 }
 
 export async function loadSheet(): Promise<SheetDraft | null> {
@@ -99,6 +99,9 @@ export function sheetMistake(
   const mine = letterAnswer(it.mine, it.options.length);
   const keyL = it.keySource === '答案页' ? letterAnswer(it.answer, it.options.length) : null;
   const keyMd = it.keySource === '答案页' && !keyL && it.answer.trim() ? `答案：${it.answer.trim()}` : undefined;
+  const review = explainMarkdown(it);
+  const aiReview = review && '**AI 讲解与追问（待核对；如与参考答案不一致，以核实为准）**\n\n' + review;
+  const answerText = [keyMd, it.keySource !== '答案页' && it.answer.trim() ? 'AI 推算答案（未核对）：' + it.answer : '', aiReview].filter(Boolean).join('\n\n');
   return {
     ...m,
     createdAt: now,
@@ -111,7 +114,7 @@ export function sheetMistake(
     stem: { markdown: it.stem, options: opts },
     myChoice: mine || undefined,
     myAnswerText: !mine && it.mine.trim() ? it.mine.trim() : undefined,
-    answerKey: keyL || keyMd ? { status: '已录入', choice: keyL || undefined, markdown: keyMd } : { status: '稍后补' },
+    answerKey: keyL || keyMd || aiReview ? { status: '已录入', choice: keyL || undefined, markdown: answerText || undefined } : { status: '稍后补', markdown: answerText || undefined },
     sheetExplain: explainMarkdown(it),
     understanding: it.understanding,
   };
@@ -159,7 +162,7 @@ export async function prepareSheetEntry(itemId: string) {
     const figures = (await Promise.all(item.figureIds.map(copy))).filter((x): x is string => !!x);
     const mistake = { ...sheetMistake(item, sheet, { photo, figures }), id };
     if (mistake.answerKey.status === '已录入') {
-      mistake.answerKey.origin = '照片转写';
+      mistake.answerKey.origin = item.keySource === '答案页' ? '照片转写' : 'AI 推算';
       mistake.answerKey.confirmed = false;
     }
     if (item.answer.trim() && item.keySource !== '答案页') {
@@ -201,7 +204,15 @@ export async function promoteSheetNote(mistake: Mistake) {
 
 /** A new question can keep its own copy. The batch's shared photo stays owned by the batch. */
 export async function retainSheetOriginal(itemId: string, entry: Mistake, keep: boolean): Promise<Mistake> {
-  if (!keep && completeEntryImages(entry)) return entry;
+  const sheetForCheck = await loadSheet();
+  const itemForCheck = sheetForCheck?.items.find(row => row.id === itemId);
+  if (!keep && itemForCheck?.stem.trim() && completeEntryImages(entry) &&
+      entry.images.photos.length === 1 && !entry.images.originals?.length && !entry.images.stem &&
+      (itemForCheck.verdict === '未作答' || !!itemForCheck.mine.trim()) &&
+      (entry.stem.options?.length || entry.images.mine || itemForCheck.verdict === '未作答') &&
+      (!itemForCheck.figures.length || entry.images.figures.length >= itemForCheck.figures.length)) {
+    return { ...entry, images: { ...entry.images, photos: [] } };
+  }
   const sheet = await loadSheet();
   const item = sheet?.items.find(row => row.id === itemId);
   const page = item && sheet?.pages[item.page];

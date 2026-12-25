@@ -1,3 +1,4 @@
+import { STUDY_SCOPE } from './study-scope';
 /**
  * @prompt variant
  * @version 5  （v2：排版规则 LAYOUT；v3：校验换一条验证路径，减少同源错误；v4：家长后台——她的笔记、家长要求、别重复；
@@ -27,7 +28,7 @@ ${VARIANT_CORE}
 - 给了【她的笔记】就针对笔记里的易错点设计；给了【已经出过的变式】不要重复；给了【家长要求】按要求调整（难度、题型等），但仍要条件完整、答案唯一。
 - 原题是选择题就出选择题（4 个选项，options 不带"A."），answer 只写字母。
 - answer 写最简最终答案（数值、表达式或字母），不写过程；solution 写简洁解析。
-- 公式 $LaTeX$，化学式 $\\ce{...}$。${LAYOUT}${subject === '生物' ? '\n- 知识陈述只能依据「核心一句话」和原题，不引入课本外内容。' : ''}
+- 公式 $LaTeX$，化学式 $\\ce{...}$。${LAYOUT}\n- ${STUDY_SCOPE}${subject === '生物' ? '\n- 知识陈述只能依据「核心一句话」和原题，不引入课本外内容。' : ''}
 ${JSON_ONLY}
 changed 一句话写「原题用什么情境考什么 → 新题换成什么情境、什么问法」。
 {"stem":"","options":[],"answer":"","solution":"","changed":""}`;

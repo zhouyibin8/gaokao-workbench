@@ -50,7 +50,7 @@ export async function previewRemote(f: typeof fetch = fetch): Promise<Plan> {
   const done = (s.kv.find((x) => x.key === 'imageSync')?.value as { done?: string[] })?.done || [];
   const removed = new Set(s.removedImages || []);
   const refs = JSON.stringify([
-    { ...s, removedImages: undefined, kv: s.kv.filter((x) => x.key !== 'imageSync') },
+    { ...s, removedImages: undefined, kv: s.kv.filter((x) => x.key !== 'imageSync' && x.key !== 'capture-tombstones') },
     await db.kv.get('parentDrafts'),
     await db.kv.get('addDraft'),
   ]);

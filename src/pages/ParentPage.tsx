@@ -1,3 +1,4 @@
+import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import { PrintWordPicker } from '../ui/VocabPrint';
 import { loadVocabPrint, selectPrintWords } from '../lib/vocabPrint';
 import { getNoteVariants } from '../lib/noteVariants';
@@ -320,11 +321,13 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
   const [notePick, setNotePick] = useState<string[]>([]);
   const [shared, setShared] = useState<string[]>([]);
   const [combine, setCombine] = useState(true);
+  const dates = useBrowseDates('parent-mistakes');
+  const noteDates = useBrowseDates('parent-notes');
   const ownNotes = ns.filter(n => !n.mistakeId && n.markdown.trim());
   const chosenNotes = ownNotes.filter(n => notePick.includes(n.id));
   const noteGroups = new Map<string, Note[]>();
   for (const note of ownNotes) {
-    if (sub && note.subject !== sub) continue;
+    if ((sub && note.subject !== sub) || !inBrowseDates(note.updatedAt || note.createdAt, noteDates)) continue;
     const key = note.subject + ' · ' + placeOf(note.subject, note.nodeId).title;
     const group = noteGroups.get(key);
     if (group) group.push(note);
@@ -346,7 +349,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
   const list = useMemo(() => {
     const k = q.trim().toLowerCase();
     return ms
-      .filter((m) => (!sub || m.subject === sub) && (!status || m.status === status))
+      .filter((m) => inBrowseDates(m.createdAt, dates) && (!sub || m.subject === sub) && (!status || m.status === status))
       .filter(m=>(!onlyFollowing || !marks[m.id]?.hidden)&&(stars<0||(marks[m.id]?.stars||0)===stars))
       .filter((m) => !noV || (!m.variants.length && !drafts.some((d) => d.mistakeId === m.id)))
       .filter((m) => !k || [m.stem.markdown, m.core?.text, noteOf.get(mistakeNoteId(m.id))?.markdown, placeOf(m.subject, m.nodeIds[0]).title,placeOf(m.subject,m.nodeIds[0]).detail].join(' ').toLowerCase().includes(k))
@@ -424,12 +427,14 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
       </div>
       <input type="search" aria-label="搜错题" placeholder="搜题目、一句话、笔记、专题" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%' }} />
       <div className="row wrap small" style={{ margin: '8px 0' }}>
-        <span>{list.length} 道 · 日期从新到旧</span>
+        <BrowseDates range={dates} />
+        <span>{dates.today && !list.length ? '今天没有符合条件的错题，可切换到全部。' : list.length + ' 道 · 日期从新到旧'}</span>
         <button className="ghost" onClick={() => setSel(new Set([...sel, ...list.map((m) => m.id)]))}>
           全选这些
         </button>
         <details className="card">
         <summary>选择独立 Notes{chosenNotes.length ? ' · 已选 ' + chosenNotes.length + ' 篇' : ''}</summary>
+        <BrowseDates range={noteDates} />
         {[...noteGroups].map(([chapter, notes]) => <section key={chapter}>
           <h4>{chapter}</h4>
           {notes.map(note => <label key={note.id} className="row small">
@@ -592,9 +597,10 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState<'待发' | '已发' | '全部'>('待发');
   const byId = new Map(ms.map((m) => [m.id, m]));
-  const [day,setDay]=useState(()=>localDay(Date.now()));
-  const sent=drafts.filter(d=>d.sentAt&&(!day||localDay(d.sentAt)===day));
-  const list = (show==='已发'?sent:drafts.filter(d=>show==='全部'||!d.sentAt)).sort((a,b)=>show==='已发'?b.sentAt!-a.sentAt!:b.createdAt-a.createdAt);
+  const variantDates = useBrowseDates('parent-variants');
+  const [day,setDay]=useState('');
+  const sent=drafts.filter(d=>d.sentAt&&(day ? localDay(d.sentAt)===day : inBrowseDates(d.sentAt, variantDates)));
+  const list = (show==='已发'?sent:drafts.filter(d=>(show==='全部'||!d.sentAt) && inBrowseDates(d.sentAt || d.createdAt, variantDates))).sort((a,b)=>show==='已发'?b.sentAt!-a.sentAt!:b.createdAt-a.createdAt);
   const picked = list.filter((d) => d.pick && d.stem.trim() && d.answer.trim());
   /** 删掉：发过的同时从她的 iPad 上拿掉 */
   const remove = async (ds: VariantDraft[]) => {
@@ -625,15 +631,15 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
       <div className="row wrap">
         <div className="seg">
           {(['待发', '已发', '全部'] as const).map((s) => (
-            <button key={s} className={show === s ? 'on' : ''} onClick={() => {setShow(s);if(s==='已发')setDay(localDay(Date.now()))}}>
+            <button key={s} className={show === s ? 'on' : ''} onClick={() => {setShow(s)}}>
               {s === '待发' ? `还没发（${drafts.filter((d) => !d.sentAt).length}）` : s === '已发' ? `已发（${sent.length}）` : `全部（${drafts.length}）`}
             </button>
           ))}
         </div>
+        <BrowseDates range={{ ...variantDates, change(value) { setDay(''); variantDates.change(value); } }} />
+        {variantDates.today && !day && !list.length && <span>今天没有符合条件的变式，可切换到全部。</span>}
         {show==='已发'&&<>
           <input type="date" aria-label="发送日期" value={day} onChange={e=>setDay(e.target.value)}/>
-          <button onClick={()=>setDay(localDay(Date.now()))}>今天</button>
-          <button onClick={()=>setDay('')}>全部日期</button>
           {!sent.length&&<span>{day||'全部日期'} 暂无已发题目</span>}
         </>}
         <button className="ghost" onClick={() => setAll(!list.every((d) => d.pick))}>

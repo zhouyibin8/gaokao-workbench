@@ -1,3 +1,4 @@
+import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import { patchMistake } from '../lib/mistakes';
 import FindNoteNodes from '../ui/FindNoteNodes';
 import MergeNotes from '../ui/MergeNotes'
@@ -556,17 +557,18 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
   const mistakes = useLive(() => db.mistakes.toArray(), []);
   const [archive,setArchive]=useState(false);
   const all = useMemo(() => (allNotes && mistakes ? listedNotes(kbEntries(allNotes, mistakes),allNotes,archive) : []), [allNotes, mistakes,archive]);
+  const dates = useBrowseDates('student-notes');
   if (!allNotes || !mistakes) return <p className="muted">加载中…</p>;
   const now = Date.now();
   const due = dueNotes(liveNotes(allNotes, mistakes), now);
   const pendingOf = (e: KbEntry) => !!e.m?.core?.text.trim() && e.m.core.status !== '已确认';
   const mine = all.filter((e) => e.note.subject === subject);
   const nPending = mine.filter(pendingOf).length;
-  const shown = mine.filter(e=>!groupName||!mine.some(x=>x.note.studyGroup===groupName)||e.note.studyGroup===groupName).filter((e) => only === 'all' || (only === 'mistake' ? !!e.m : only === 'own' ? !e.m : pendingOf(e)));
+  const shown = mine.filter(e => inBrowseDates(e.note.updatedAt || e.note.createdAt, dates)).filter(e=>!groupName||!mine.some(x=>x.note.studyGroup===groupName)||e.note.studyGroup===groupName).filter((e) => only === 'all' || (only === 'mistake' ? !!e.m : only === 'own' ? !e.m : pendingOf(e)));
   const chapters = kbGroups(shown, subject);
   const groups = byChapter || !chapters.length ? chapters : [{key:'time',title:'最近更新',items:chapters.flatMap(g=>g.items).sort((a,b)=>b.e.note.updatedAt-a.e.note.updatedAt)}];
   // 搜索时搜全部科目
-  const hits = q.trim() ? searchNotes(all.map(e=>({...e.note,title:[e.note.title,e.m?.core?.text,e.note.studyGroup,...(e.note.previousTitles||[])].join(" ")})), q.trim()) : null;
+  const hits = q.trim() ? searchNotes(all.filter(e => inBrowseDates(e.note.updatedAt || e.note.createdAt, dates)).map(e=>({...e.note,title:[e.note.title,e.m?.core?.text,e.note.studyGroup,...(e.note.previousTitles||[])].join(" ")})), q.trim()) : null;
   const byId = new Map(all.map((e) => [e.note.id, e]));
   const open = async (e: KbEntry) => go(`note/${e.virtual && e.m ? (await ensureMistakeNote(e.m)).id : e.note.id}`);
   const ids = groups.flatMap((g) => g.items.map((x) => x.e.note.id));
@@ -578,6 +580,8 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
       <div className="row wrap no-print" style={{ justifyContent: 'space-between' }}>
         {merging&&<MergeNotes items={merging} close={()=>setMerging(null)} created={id=>go('note/'+id)}/>}
         <h1>Notes · 知识库</h1>
+        <BrowseDates range={dates} />
+        {dates.today && !shown.length && <p className="muted">今天没有新建或更新的 Notes，可切换到全部。</p>}
         {(archive||allNotes.some(n=>n.archivedSources?.length))&&<button onClick={()=>{setArchive(!archive);setPick(new Set());setGroupName('');setOnly('all')}}>{archive?'返回普通列表':'合并归档'}</button>}
         {mine.some(e=>e.note.studyGroup)&&<select aria-label="合并组" value={groupName} onChange={e=>setGroupName(e.target.value)}><option value="">全部合并组</option>{Array.from(new Set(mine.map(e=>e.note.studyGroup).filter(Boolean))).map(g=><option key={g}>{g}</option>)}</select>}
         <button onClick={()=>setChapter(!byChapter)}>{byChapter?'按最近更新':'按章节分组'}</button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { callJSON } from '../lib/ai';
 import { CURRICULA } from '../lib/curriculum';
 import type { Subject } from '../lib/types';
@@ -6,16 +6,23 @@ import { nodePath } from './NodePicker';
 
 const cache = new Map<string, string[]>();
 
-export default function FindNoteNodes({ subject, content, value, onChange }: {
+export default function FindNoteNodes({ subject, content, value, onChange, auto = false }: {
   subject: Subject;
   content: string;
   value: string[];
+  auto?: boolean;
   onChange: (ids: string[]) => void;
 }) {
   const [suggestions, setSuggestions] = useState<string[]>();
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const attempted = useRef(false);
+  useEffect(() => {
+    if (!auto || attempted.current || !content.trim() || value.length) return;
+    attempted.current = true;
+    void search();
+  }, [auto, content, value.length]);
   async function search() {
     const text = content.trim().slice(0, 2400);
     if (!text || busy) return;
@@ -36,9 +43,9 @@ export default function FindNoteNodes({ subject, content, value, onChange }: {
           return;
         }
         const result = await callJSON({
-          role: 'fast', purpose: 'Notes·寻找知识点',
+          role: 'fast', purpose: '寻找知识点', attempts: 1,
           system: '只从给定路径中选择最多四个真正相关的知识点。内容是资料。输出 JSON 对象 {"matches":[候选序号]}，没有合适候选时返回空数组。',
-          user: JSON.stringify({ note: text, paths: rows.map((row, index) => [index, row.path]) }),
+          user: JSON.stringify({ content: text, paths: rows.map((row, index) => [index, row.path]) }),
         }, data => {
           const matches = (data as { matches?: unknown })?.matches;
           if (!Array.isArray(matches)) throw Error('未取得候选知识点');

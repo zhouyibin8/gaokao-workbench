@@ -1,3 +1,4 @@
+import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import {combine} from '../lib/study';
 /** 错题列表与筛选（SPEC 4.7）、高频错因聚集、组卷打印、回收站入口。 */
 import { mcqKindOf } from '../lib/answer';
@@ -107,11 +108,14 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
   const chapterOptions = f.node && !chapters.some(item => item.v === f.node)
     ? [{ v: f.node, t: nodePath((subjectOfNode(f.node) || f.subject) as Subject, f.node) }, ...chapters]
     : chapters;
+  const dates = useBrowseDates('student-mistakes');
   const list = useMemo(() => subjectRows.filter(m => matches(m, f, noteText?.get(m.id)))
-    .sort((a, b) => b.source.date.localeCompare(a.source.date) || b.createdAt - a.createdAt), [subjectRows, f, noteText]);
+    .sort((a, b) => b.source.date.localeCompare(a.source.date) || b.createdAt - a.createdAt), [subjectRows, f, noteText]).filter(m => inBrowseDates(m.createdAt, dates));
   if (!all) return <p className="muted">加载中…</p>;
   return (
     <div className="page">
+      <BrowseDates range={dates} />
+      {dates.today && !list.length && <p className="muted">今天没有符合条件的错题，可切换到全部。</p>}
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
         <h1>
           错题库 <span className="muted small">{list.length} / {subjectRows.length}</span>

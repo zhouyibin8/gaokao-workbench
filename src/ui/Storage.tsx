@@ -5,9 +5,11 @@ import { isParentDevice } from '../lib/device';
 export default function Storage({ backup }: { backup: () => Promise<boolean> }) {
   const [rows, set] = useState<Candidate[]>();
   const [pick, select] = useState<string[]>([]);
+  const [questionsOnly, setQuestionsOnly] = useState(true);
   const [saved, ready] = useState(false);
   if (isParentDevice()) return null;
-  const selected = rows?.filter((r) => pick.includes(r.id)) || [];
+  const visible = rows?.filter(r => !questionsOnly || r.kind === 'question') || [];
+  const selected = visible.filter(r => pick.includes(r.id));
   return (
     <details>
       <summary>管理本机原图 · 不清除 GitHub 文件和历史</summary>
@@ -23,10 +25,15 @@ export default function Storage({ backup }: { backup: () => Promise<boolean> }) 
       {rows && (
         <>
           <p>
-            {rows.length} 张 · {formatBytes(rows.reduce((a, r) => a + r.bytes, 0))}
+            {visible.length} 张 · {formatBytes(visible.reduce((a, r) => a + r.bytes, 0))}
             。仅勾选已核对裁图或转写的项目，删除后无法重新裁原图。
           </p>
-          {rows.map((r) => (
+          <label><input type="checkbox" checked={questionsOnly} onChange={e => {
+            setQuestionsOnly(e.target.checked); select([]); ready(false);
+          }} />只看错题原截图</label>
+          <button disabled={!visible.length} onClick={() => { select(visible.map(r => r.id)); ready(false); }}>全选预览中的图片</button>
+          <p className="muted small">未核实替代图、仍有其他引用或归属不明的图片会保留。先备份，再确认清理。</p>
+          {visible.map((r) => (
             <div key={r.id}>
               <label>
                 <input

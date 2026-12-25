@@ -278,3 +278,20 @@ it('does not retry failed or timed-out tutor requests, or save truncated output'
   vi.stubGlobal('fetch', async () => Response.json({ choices: [{ message: { content: '部分内容' }, finish_reason: 'length' }] }));
   await expect(chat(opts)).rejects.toThrow('字数上限');
 });
+
+it('keeps removed capture references out of a newer mirror built by a stale device', async () => {
+  const { buildSnapshot, protectRemovedCaptures } = await import('../src/lib/sync');
+  const { removeUnusedEntryCaptures, CAPTURE_TOMBSTONES } = await import('../src/lib/originals');
+  const m = sample();
+  m.images = { photos: ['capture'], originals: ['raw'], stem: 'capture', figures: ['diagram'], mine: 'work' };
+  await db.mistakes.put(m);
+  for (const id of ['capture', 'raw', 'diagram', 'work'])
+    await db.images.put({ id, mistakeId: m.id, createdAt: 1, blob: new Blob([id]) });
+  const stale = await buildSnapshot();
+  await db.mistakes.update(m.id, { images: { photos: [], figures: ['diagram'], mine: 'work' } });
+  await removeUnusedEntryCaptures(m.id, ['capture', 'raw', 'diagram', 'work']);
+  expect((await db.kv.get(CAPTURE_TOMBSTONES))?.value).toEqual(['capture', 'raw']);
+  const safe = await protectRemovedCaptures(stale);
+  expect(safe.mistakes[0].images).toEqual({ photos: [], originals: [], figures: ['diagram'], mine: 'work', stem: undefined });
+  expect(await db.images.count()).toBe(2);
+});

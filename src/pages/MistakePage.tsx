@@ -444,12 +444,13 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         {m.source.kind} · {m.source.date} {m.source.note && `· ${m.source.note}`} · {m.outcome}
         {m.questionTypeId ? ` · ${typeLabel(m.questionTypeId)}` : ''}
         {m.difficulty ? ` · 难度 ${m.difficulty}` : ''}
-        {m.fromVariant && (
+        {m.fromVariant?.mistakeId && (
           <>
             {' · '}
             <a href={`#/m/${m.fromVariant.mistakeId}`}>看原来那道错题 →</a>
           </>
         )}
+        {m.fromVariant?.sources?.map(source => <a key={source.kind + source.id} href={'#/' + (source.kind === 'note' ? 'note' : 'm') + '/' + source.id}> · {source.title}</a>)}
       </p>
       {m.nodeIds.length > 0 && (
         <div className="row wrap small">

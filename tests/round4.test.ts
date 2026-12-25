@@ -318,7 +318,7 @@ describe('整页批改', () => {
   });
   it('讲解和追问合成一段存进错题', () => {
     expect(explainMarkdown({})).toBeUndefined();
-    expect(explainMarkdown({ explain: '**答案**：B', chat: [{ q: '为什么', a: '因为' }] })).toBe('**答案**：B\n\n---\n\n**我问：** 为什么\n\n因为');
+    expect(explainMarkdown({ explain: '**答案**：B', chat: [{ q: '为什么', a: '因为' }] })).toBe('**答案**：B\n\n---\n\n**我问：** 为什么\n\n**AI 回复：** 因为');
     const m = sheetMistake({ id: 'x', page: 0, figureIds: [], no: '1', box: null, figures: [], stem: '题', options: [], mine: '', answer: '', keySource: 'AI', verdict: '错', note: '', choice: '做错', explain: '讲解' }, { subject: '数学', kind: '作业' }, { figures: [] });
     expect(m.sheetExplain).toBe('讲解');
   });
