@@ -12,6 +12,7 @@ export interface NoteVariant extends Variant {
   requestId?: string;
   subject: NoteSubject;
   nextReviewAt?: number;
+  submission?: { choice: string[]; work?: string };
   attempts?: { at: number; correct: boolean; choice?: string[] }[];
 }
 

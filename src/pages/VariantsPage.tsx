@@ -70,7 +70,7 @@ export default function VariantsPage({ go }: { go: (r: string) => void }) {
       </div>
       {!list.length && !practiceList.length && <p className="muted">{tab === '待做' ? '没有待做的变式题 🎉' : '还没做过。'}</p>}
       <ol className="vlist">
-        {practiceList.map(exercise => <SourcePractice key={exercise.pid} exercise={exercise} onDone={() => setJust(previous => new Set([...previous, exercise.pid]))} />)}
+        {practiceList.map((exercise, i) => <SourcePractice key={tab + ':' + exercise.pid} exercise={exercise} number={i+1} history={tab === '做过' || (just.has(exercise.pid) && !isDue(exercise))} onDone={() => setJust(previous => new Set([...previous, exercise.pid]))} />)}
         {list.map(({ m, v }, i) => (
           <VariantItem key={v.pid} m={m} v={v} n={i + 1} go={go} onDone={() => setJust((s) => new Set(s).add(v.pid!))} />
         ))}
