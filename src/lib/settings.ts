@@ -4,7 +4,7 @@ import { db } from './db';
 export type Role = 'tutor' | 'tutorVision' | 'vision' | 'reasoning' | 'writing' | 'fast';
 export const ROLES: { id: Role; label: string; hint: string }[] = [
   { id: 'vision', label: '识别（vision）', hint: '题目、手写解答、作文的转写，需视觉模型' },
-  { id:'tutor',label:'深度讲解 / 追问',hint:'文字与公式' },
+  { id:'tutor',label:'讲解 / 追问',hint:'文字与公式' },
   { id:'tutorVision',label:'看图讲解',hint:'请使用支持图片的模型' },
   { id: 'reasoning', label: '推理（reasoning）', hint: '诊断、解题、变式题、答案校验' },
   { id: 'writing', label: '写作（writing）', hint: '作文批改、Notes、周报' },
@@ -92,10 +92,10 @@ export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
     label: 'DeepSeek',
     baseURL: 'https://api.deepseek.com',
     console: 'https://platform.deepseek.com/',
-    note: '已按 DeepSeek 文档（2026-12）预填：常规四个角色用 deepseek-flash，文字辅导用 Pro、看图辅导用 Flash（均高强度）（支持图片，最便宜）。它默认会深度思考，所以识别、写作、快速三个角色关闭思考；推理角色用低强度思考。解题效果不够时，可把推理改成 deepseek-v4-pro（不支持图片）或把 reasoning_effort 改成 high。DeepSeek 允许浏览器直连，不需要中转；重复的提示词前缀会自动缓存，命中部分便宜很多。',
+    note: 'DeepSeek 默认用 Flash 做文字与图片辅导，关闭思考以减少等待。高级设置可按角色调整，文字 Pro 不支持图片。',
     noThinking: '{"thinking":{"type":"disabled"}}',
     reasoningExtra: '{"thinking":{"type":"enabled"},"reasoning_effort":"low"}',
-    defaultModels: { tutor:'deepseek-v4-pro', tutorVision:'deepseek-flash', vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' },
+    defaultModels: { tutor:'deepseek-flash', tutorVision:'deepseek-flash', vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' },
   },
   ark: {
     label: '火山方舟（豆包）',
@@ -114,6 +114,8 @@ export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
   custom: { label: '自定义（OpenAI 兼容）', baseURL: '', console: '', note: '', noThinking: '' },
 };
 
+const LEGACY_TUTOR_THINKING = '{"thinking":{"type":"enabled"},"reasoning_effort":"high"}';
+
 export const NO_THINKING_ROLES: Role[] = ['vision', 'writing', 'fast'];
 
 /** 切换平台时更新附加参数：只替换空值或其他平台的预设值，不覆盖手动改过的 */
@@ -124,9 +126,10 @@ export function extraBodyForPlatform(cur: Record<Role, string>, platform: Platfo
     const v = (cur[r] || '').trim();
     if (!v || presets.has(v)) next[r] = PLATFORM_PRESETS[platform].noThinking;
   }
-  const high='{"thinking":{"type":"enabled"},"reasoning_effort":"high"}';
-  for(const role of ['tutor','tutorVision'] as const)
-    if(!cur[role] || cur[role]===high) next[role]=platform==='deepseek'?high:'';
+  for (const role of ['tutor', 'tutorVision'] as const) {
+    const value = (cur[role] || '').trim();
+    if (!value || presets.has(value)) next[role] = PLATFORM_PRESETS[platform].noThinking;
+  }
   const rv = (cur.reasoning || '').trim();
   if (!rv || presets.has(rv)) next.reasoning = PLATFORM_PRESETS[platform].reasoningExtra || '';
   return next;
@@ -184,6 +187,15 @@ export async function loadSettings(): Promise<Settings> {
   for(const role of ['tutor','tutorVision'] as const){
     if(stored.models?.[role]===undefined) cache.models[role]=modelsForPlatform(cache.models,cache.platform)[role];
     if(stored.extraBody?.[role]===undefined) cache.extraBody[role]=extraBodyForPlatform(cache.extraBody,cache.platform)[role];
+  }
+  // Upgrade only the previous bundled defaults, keeping custom model/provider settings.
+  for (const role of ['tutor', 'tutorVision'] as const) {
+    const legacyModel = role === 'tutor' ? 'deepseek-v4-pro' : 'deepseek-flash';
+    if (cache.platform === 'deepseek' && !cache.roleProviders[role]?.enabled &&
+        stored.models?.[role] === legacyModel && stored.extraBody?.[role] === LEGACY_TUTOR_THINKING) {
+      cache.models[role] = 'deepseek-flash';
+      cache.extraBody[role] = PLATFORM_PRESETS.deepseek.noThinking;
+    }
   }
   if (!row) {
     cache.extraBody = extraBodyForPlatform(cache.extraBody, cache.platform);
