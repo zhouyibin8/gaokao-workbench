@@ -1,4 +1,5 @@
-import { detachMistakeImage, detachNoteImage, IMAGE_DETACHMENTS_KEY, mistakeImageRoles, noteUsesImage, type Detachment } from './imageLinks';
+import { acknowledgePhotoSync, getPhotoSyncState, PHOTO_SYNC_KEY } from './photoSyncState';
+import { detachEssayImage, detachMistakeImage, detachNoteImage, IMAGE_DETACHMENTS_KEY, mistakeImageRoles, noteUsesImage, type Detachment } from './imageLinks';
 import { origLink } from './noteTidy';
 import { NOTE_VARIANTS_KEY, type NoteVariant } from './noteVariants';
 import { CAPTURE_TOMBSTONES } from './originals';
@@ -32,6 +33,9 @@ export interface DataSync {
   lastAt?: number;
   lastHash?: string;
   lastBytes?: number;
+  remoteSha?: string;
+  remoteRepo?: string;
+  remoteSavedAt?: number;
   lastError?: string;
 }
 export interface Snapshot {
@@ -63,7 +67,7 @@ export async function setDataSync(p: Partial<DataSync>) {
 
 /** 这些 kv 不同步：密钥、同步自身的状态、本机备份时间 */
 const parentLocal=(key:string)=>/^(attention|paper|parentRequest):/.test(key);
-const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, 'reportSync', 'addDraft', '__probe', 'parentDrafts', 'parentState']);
+const SKIP_KV = new Set([TB_SOURCE_KEY, DATA_SYNC_KEY, LAST_BACKUP_KEY, PHOTO_SYNC_KEY, 'reportSync', 'addDraft', '__probe', 'parentDrafts', 'parentState']);
 
 async function absentImages(done:string[],records:unknown[]) {
   const present=new Set(await db.images.toCollection().primaryKeys());
@@ -123,22 +127,31 @@ export function unpackSnapshot(bytes: Uint8Array): Snapshot {
 let busy = false;
 /** 上传（有变化才传）。force：手动点「立即同步」，忽略 10 分钟间隔 */
 export async function syncData(opts: { force?: boolean; urgent?: boolean; fetchImpl?: typeof fetch } = {}): Promise<'uploaded' | 'unchanged' | 'skipped' | 'error'> {
-  const st = await getDataSync();
-  if (!st.enabled || busy || isParentDevice() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'skipped';
-  if (!(await getTbSource()).token) return 'skipped';
-  const gap = opts.urgent ? 2 * 60 * 1000 : MIN_GAP; // 切到后台：至少隔 2 分钟，免得来回切换就提交一次
-  if (!opts.force && st.lastAt && Date.now() - st.lastAt < gap) return 'skipped';
+  if (busy || isParentDevice() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'skipped';
   busy = true;
   try {
+    const [st, source, photos] = await Promise.all([getDataSync(), getTbSource(), getPhotoSyncState()]);
+    if (!st.enabled || !source.token) return 'skipped';
+    const pending = photos.revision > photos.uploaded;
+    const gap = opts.urgent ? 2 * 60 * 1000 : MIN_GAP;
+    if (!pending && !opts.force && st.lastAt && Date.now() - st.lastAt < gap) return 'skipped';
     const snap = await buildSnapshot();
-    // 这台从来没同步过、本机又一道题都没有（比如家长的设备刚填了 token、还没标记）：不传，免得空数据盖掉仓库里妹妹的数据
-    if (!st.lastHash && !snap.mistakes.length && !snap.notes.length && !snap.vocab.length) return 'skipped';
+    if (!st.lastHash && !snap.mistakes.length && !snap.notes.length && !snap.vocab.length && !pending) return 'skipped';
     const hash = await snapshotHash(snap);
-    if (!opts.force && hash === st.lastHash) return 'unchanged';
+    if (!pending && !opts.force && hash === st.lastHash) return 'unchanged';
     const bytes = packSnapshot(snap);
     const d = new Date(snap.savedAt);
-    await putRepoFile(SYNC_PATH, bytes, `sync ${d.toISOString().slice(0, 16)}Z · ${snap.mistakes.length} 题 · ${snap.vocab.length} 词`, opts.fetchImpl);
-    await setDataSync({ lastAt: Date.now(), lastHash: hash, lastBytes: bytes.length, lastError: undefined });
+    const remoteSha = await putRepoFile(SYNC_PATH, bytes, `sync ${d.toISOString().slice(0, 16)}Z · ${snap.mistakes.length} 题 · ${snap.vocab.length} 词`,
+      opts.fetchImpl, source.repo, async existing => {
+        if (!existing || (st.remoteRepo === source.repo && st.remoteSha === existing)) return;
+        const remote = await fetchSnapshot(opts.fetchImpl, source.repo);
+        if (await snapshotHash(remote) === hash) return false;
+        if ((st.remoteRepo === source.repo && !st.remoteSha && remote.savedAt === st.remoteSavedAt) ||
+            (!st.remoteRepo && st.lastHash && await snapshotHash(remote) === st.lastHash)) return;
+        throw Error('仓库已有其他设备更新。本机删除记录已保留，请核对两台设备的进度再同步。');
+      });
+    await setDataSync({ lastAt: Date.now(), lastHash: hash, lastBytes: bytes.length, lastError: undefined, remoteSha, remoteRepo: source.repo, remoteSavedAt: snap.savedAt });
+    await acknowledgePhotoSync(photos.revision);
     return 'uploaded';
   } catch (e) {
     await setDataSync({ lastError: e instanceof Error ? e.message : String(e) });
@@ -149,8 +162,9 @@ export async function syncData(opts: { force?: boolean; urgent?: boolean; fetchI
 }
 
 /** 从私有仓库取回最新的同步文件 */
-export async function fetchSnapshot(fetchImpl: typeof fetch = fetch): Promise<Snapshot> {
+export async function fetchSnapshot(fetchImpl: typeof fetch = fetch, expectedRepo?: string): Promise<Snapshot> {
   const src = await getTbSource();
+  if (expectedRepo && src.repo !== expectedRepo) throw Error('仓库配置已更改');
   if (!src.token) throw new Error('还没有填 GitHub token（在「课本」页填）');
   const url = `https://api.github.com/repos/${src.repo}/contents/${SYNC_PATH}`;
   const r = await fetchImpl(url, { headers: { Authorization: `Bearer ${src.token}`, Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-store' });
@@ -174,13 +188,13 @@ export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapsh
   const pending = [(await db.kv.get(IMAGE_DETACHMENTS_KEY))?.value, snapshot.kv.find(row => row.key === IMAGE_DETACHMENTS_KEY)?.value];
   const unlinked = new Map<string, Detachment>();
   for (const batch of pending) if (Array.isArray(batch)) for (const row of batch) {
-    if (row && (row.kind === 'note' || row.kind === 'mistake') && typeof row.id === 'string' && typeof row.record === 'string')
-      unlinked.set(JSON.stringify([row.kind, row.record, row.id]), row);
+    if (row && (row.kind === 'note' || row.kind === 'mistake' || (row.kind === 'essay' && Number.isInteger(row.draftVersion))) && typeof row.id === 'string' && typeof row.record === 'string')
+      unlinked.set(JSON.stringify([row.kind, row.record, row.id, row.draftVersion]), row);
   }
   if (!ids.size && !unlinked.size) return snapshot;
   const byRecord = new Map<string, string[]>();
   for (const row of unlinked.values()) {
-    const key = row.kind + ':' + row.record;
+    const key = row.kind + ':' + row.record + (row.kind === 'essay' ? ':' + row.draftVersion : '');
     byRecord.set(key, [...(byRecord.get(key) || []), row.id]);
   }
   const mistakes = snapshot.mistakes.map(original => {
@@ -211,7 +225,14 @@ export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapsh
       markdown: removed.reduce((body, id) => body.replace(origLink(id), ''), note.markdown),
     };
   });
-  return { ...snapshot, mistakes, notes, kv: [
+  const essays = snapshot.essays.map(original => {
+    let essay = original;
+    for (const draft of original.drafts) for (const id of byRecord.get('essay:' + original.id + ':' + draft.version) || []) {
+      if (draft.images.includes(id)) essay = detachEssayImage(essay, draft.version, id);
+    }
+    return essay;
+  });
+  return { ...snapshot, mistakes, notes, essays, kv: [
     ...snapshot.kv.filter(row => row.key !== CAPTURE_TOMBSTONES && row.key !== IMAGE_DETACHMENTS_KEY).map(row => row.key !== NOTE_VARIANTS_KEY ? row : {
       ...row,
       value: (row.value as NoteVariant[]).map(v => ({ ...v, work: v.work?.filter(id => !ids.has(id)) })),
@@ -249,6 +270,7 @@ export async function restoreSnapshot(s: Snapshot): Promise<{ mistakes: number; 
   // 旧的同步文件里错题还带着笔记：搬进 Notes
   await (await import('./kb')).migrateMistakeNotes();
   // 恢复后内容和仓库一致，记下指纹，免得马上又传一遍
-  await setDataSync({ lastHash: await snapshotHash(await buildSnapshot()), lastAt: Date.now() });
+  await setDataSync({ lastHash: await snapshotHash(await buildSnapshot()), lastAt: Date.now(), remoteSha: undefined,
+    remoteRepo: (await getTbSource()).repo, remoteSavedAt: s.savedAt });
   return { mistakes: s.mistakes.length, vocab: s.vocab.length, essays: s.essays.length };
 }

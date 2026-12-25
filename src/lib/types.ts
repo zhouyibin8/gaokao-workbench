@@ -394,6 +394,7 @@ export interface EssayGrade {
   at: number;
 }
 export interface EssayDraft {
+  keepOriginalCapture?: boolean;
   version: number;
   images: string[];
   title: string;

@@ -59,3 +59,44 @@ describe('自动同步到私有仓库', () => {
     expect(((await db.kv.get('tbSource'))!.value as { token: string }).token).toBe('github_pat_secret');
   });
 });
+
+it('coalesces photo changes, leaves changes during upload queued, and refuses a newer remote snapshot', async () => {
+  const { getPhotoSyncState, queuePhotoSync, PHOTO_SYNC_KEY } = await import('../src/lib/photoSyncState');
+  await setDataSync({ lastAt: Date.now() });
+  await queuePhotoSync();
+  await queuePhotoSync();
+  let sha: string | undefined;
+  let uploaded: Uint8Array | undefined;
+  let puts = 0;
+  let addDuringWrite = true;
+  const f = (async (_: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') {
+      puts++;
+      if (addDuringWrite) {
+        addDuringWrite = false;
+        expect(await syncData({ force: true, fetchImpl: f })).toBe('skipped');
+        await queuePhotoSync();
+      }
+      uploaded = Uint8Array.from(atob(JSON.parse(String(init.body)).content), c => c.charCodeAt(0));
+      sha = 'revision-' + puts;
+      return Response.json({ content: { sha } });
+    }
+    if (!sha) return new Response('', { status: 404 });
+    if (new Headers(init?.headers).get('accept')?.includes('.raw')) return new Response(uploaded as BodyInit);
+    return Response.json({ sha });
+  }) as typeof fetch;
+  expect(await syncData({ fetchImpl: f })).toBe('uploaded');
+  expect((await getPhotoSyncState())).toMatchObject({ revision: 3, uploaded: 2 });
+  expect(unpackSnapshot(uploaded!).kv.some(row => row.key === PHOTO_SYNC_KEY)).toBe(false);
+  expect(await syncData({ fetchImpl: f })).toBe('uploaded');
+  expect(await getPhotoSyncState()).toMatchObject({ revision: 3, uploaded: 3 });
+  const other = await buildSnapshot(Date.now() + 1000);
+  other.mistakes[0].stem.markdown = '另一设备已更新';
+  uploaded = packSnapshot(other);
+  sha = 'other-device';
+  await queuePhotoSync();
+  expect(await syncData({ force: true, fetchImpl: f })).toBe('error');
+  expect(puts).toBe(2);
+  expect((await getDataSync()).lastError).toContain('其他设备更新');
+  expect(await getPhotoSyncState()).toMatchObject({ revision: 4, uploaded: 3 });
+});

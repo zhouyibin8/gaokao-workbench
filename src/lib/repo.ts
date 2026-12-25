@@ -51,7 +51,7 @@ export async function listRepoDir(dir: string, f: F = fetch): Promise<Map<string
 }
 
 /** 好几个文件一次提交。分支被别处（iPad / 邮件任务）刚移动过就重来一次 */
-export async function putRepoFiles(files: { path: string; bytes: Uint8Array }[], message: string, f: F = fetch): Promise<void> {
+export async function putRepoFiles(files: { path: string; bytes: Uint8Array }[], message: string, f: F = fetch, beforeWrite?: () => Promise<void>): Promise<void> {
   if (!files.length) return;
   const { repo, headers } = await ctx();
   const api = (p: string, init?: RequestInit) => f(`https://api.github.com/repos/${repo}${p ? '/' + p : ''}`, { ...init, headers: { ...headers, 'Content-Type': 'application/json' }, cache: 'no-store' });
@@ -60,6 +60,7 @@ export async function putRepoFiles(files: { path: string; bytes: Uint8Array }[],
   const branch = ((await info.json()) as { default_branch?: string }).default_branch || 'main';
   const blobs: { path: string; mode: '100644'; type: 'blob'; sha: string }[] = [];
   for (const x of files) {
+    await beforeWrite?.();
     const b = await api('git/blobs', { method: 'POST', body: JSON.stringify({ content: b64bytes(x.bytes), encoding: 'base64' }) });
     if (!b.ok) fail(b, '上传');
     blobs.push({ path: x.path, mode: '100644', type: 'blob', sha: ((await b.json()) as { sha: string }).sha });
@@ -76,6 +77,7 @@ export async function putRepoFiles(files: { path: string; bytes: Uint8Array }[],
     const commit = await api('git/commits', { method: 'POST', body: JSON.stringify({ message, tree: ((await tree.json()) as { sha: string }).sha, parents: [head] }) });
     if (!commit.ok) fail(commit, '上传');
     const sha = ((await commit.json()) as { sha: string }).sha;
+    await beforeWrite?.();
     const mv = await api(`git/refs/heads/${branch}`, { method: 'PATCH', body: JSON.stringify({ sha, force: false }) });
     if (mv.ok) return;
     if (mv.status !== 422 && mv.status !== 409) fail(mv, '上传');

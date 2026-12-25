@@ -1,8 +1,15 @@
 import { noteImageIds } from './noteImages';
-import type { Mistake, Note } from './types';
+import type { Essay, Mistake, Note } from './types';
 
 export const IMAGE_DETACHMENTS_KEY = 'image-detachments';
-export type Detachment = { id: string; record: string; kind: 'mistake' | 'note' };
+export type Detachment = { id: string; record: string } & (
+  { kind: 'mistake' | 'note'; draftVersion?: never } | { kind: 'essay'; draftVersion: number }
+);
+
+export function detachEssayImage(essay: Essay, version: number, id: string): Essay {
+  return { ...essay, drafts: essay.drafts.map(draft => draft.version === version
+    ? { ...draft, images: draft.images.filter(value => value !== id) } : draft) };
+}
 
 export function mistakeImageRoles(m: Mistake) {
   const { photos, originals, stem, figures, mine, key } = m.images;
