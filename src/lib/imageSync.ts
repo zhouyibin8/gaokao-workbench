@@ -80,7 +80,7 @@ async function syncBatch(f: typeof fetch): Promise<number> {
   const done = new Set(st.done);
   const want = [...new Set([
     ...imagesToSync(await db.mistakes.toArray(), await db.notes.toArray()),
-    ...(await getNoteVariants()).flatMap(v => v.work || []),
+    ...(await getNoteVariants()).flatMap(v => [...(v.work || []), ...(v.submission?.work ? [v.submission.work] : [])]),
   ])].filter(id => !done.has(id));
   if (!want.length) {
     if (st.left) await setImageSync({ left: 0 });
