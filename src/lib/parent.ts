@@ -1,3 +1,4 @@
+import { IMAGE_DETACHMENTS_KEY } from './imageLinks';
 import { getNoteVariants, NOTE_VARIANTS_KEY, type PracticeSource } from './noteVariants';
 import {answerOrigin} from '../lib/entryAnswers';
 /**
@@ -129,7 +130,7 @@ async function loadMirror(f:typeof fetch) {
   const r = await restoreSnapshot(snap);
   resetRemoteImages();
   const cleared=await db.transaction('rw',db.images,db.kv,async()=>{
-    const refs=JSON.stringify([{...snap,removedImages:undefined,kv:snap.kv.filter(r=>r.key!=='imageSync' && r.key!=='capture-tombstones')},await getDrafts(),await db.kv.get('addDraft')]);
+    const refs=JSON.stringify([{...snap,removedImages:undefined,kv:snap.kv.filter(r=>r.key!=='imageSync' && r.key!=='capture-tombstones' && r.key!==IMAGE_DETACHMENTS_KEY)},await getDrafts(),await db.kv.get('addDraft')]);
     const stale=(await db.images.where('mistakeId').equals('_remote').primaryKeys()).filter(id=>!refs.includes(id));
     await db.images.bulkDelete(stale);
     return stale.length;

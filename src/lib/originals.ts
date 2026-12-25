@@ -1,3 +1,4 @@
+import { detachMistakeImage, detachNoteImage, IMAGE_DETACHMENTS_KEY, mistakeImageRoles, noteUsesImage, type Detachment } from './imageLinks';
 import { getNoteVariants, NOTE_VARIANTS_KEY } from './noteVariants';
 import type { Mistake } from './types';
 import { db } from './db';
@@ -23,7 +24,7 @@ const tables = () => [
 ];
 async function references() {
   const records = await Promise.all(tables().slice(1).map(table =>
-    table === db.kv ? db.kv.filter(row => row.key !== 'imageSync' && row.key !== CAPTURE_TOMBSTONES).toArray() : table.toArray(),
+    table === db.kv ? db.kv.filter(row => row.key !== 'imageSync' && row.key !== CAPTURE_TOMBSTONES && row.key !== IMAGE_DETACHMENTS_KEY).toArray() : table.toArray(),
   ));
   return records.flat().map(row => JSON.stringify(row));
 }
@@ -212,4 +213,86 @@ export async function workImagesWithOtherReferences(links: Awaited<ReturnType<ty
     for (const record of records) occurrences += record.split(JSON.stringify(link.id)).length - 1;
     return occurrences !== 1;
   }).map(link => link.id);
+}
+
+export type ImageUse = {
+  title: string;
+  label: string;
+  href?: string;
+  detachment?: Detachment;
+};
+
+export async function inspectImageUsage(id: string): Promise<ImageUse[]> {
+  const [mistakes, notes, works, combinations] = await Promise.all([
+    db.mistakes.toArray(), db.notes.toArray(), variantWorkImages(), getNoteVariants(),
+  ]);
+  const uses: ImageUse[] = [];
+  for (const m of mistakes) {
+    const title = (m.deletedAt ? '回收站 · ' : '') + m.subject + ' · ' + (m.stem.markdown.slice(0, 55) || '未转写的错题');
+    const href = m.deletedAt ? '#/trash' : '#/m/' + m.id;
+    const roles = mistakeImageRoles(m).filter(row => row.id === id);
+    const remaining = roles.length ? detachMistakeImage(m, id) : m;
+    if (roles.length) uses.push({
+      title, href, label: [...new Set(roles.map(row => row.label))].join('、'),
+      detachment: { id, record: m.id, kind: 'mistake' },
+    });
+    if (JSON.stringify(remaining).includes(JSON.stringify(id)) &&
+        !m.variants.some(v => v.work?.includes(id) || v.figures?.includes(id))) uses.push({ title, href, label: '其他作答或学习记录 · 请从对应记录处理' });
+    for (const v of m.variants.filter(v => v.figures?.includes(id)))
+      uses.push({ title: v.stem.slice(0, 50), label: '家长下发的变式配图', href: '#/variants' });
+  }
+  for (const note of notes.filter(n => noteUsesImage(n, id))) uses.push({
+    title: note.title, label: 'Notes 图片或原截图', href: '#/note/' + note.id,
+    detachment: { id, record: note.id, kind: 'note' },
+  });
+  for (const row of works.filter(v => v.id === id))
+    uses.push({ title: row.title.slice(0, 50), label: row.ready ? '已交卷的变式作答照片' : '变式作答未完成', href: '#/variants' });
+  for (const v of combinations.filter(v => v.figures?.includes(id)))
+    uses.push({ title: v.stem.slice(0, 50), label: '家长下发的变式配图', href: '#/variants' });
+  const [other, draft] = await Promise.all([
+    Promise.all(tables().slice(4).map(table => table.toArray())),
+    db.kv.filter(row => row.key !== 'imageSync' && row.key !== CAPTURE_TOMBSTONES &&
+      row.key !== IMAGE_DETACHMENTS_KEY && row.key !== NOTE_VARIANTS_KEY).toArray(),
+  ]);
+  if (other.flat().some(row => JSON.stringify(row).includes(JSON.stringify(id))) ||
+      draft.some(row => JSON.stringify(row).includes(JSON.stringify(id))))
+    uses.push({ title: '其他本机记录', label: '仍用于草稿、待同步内容或其他学习记录，请从对应功能处理' });
+  return uses;
+}
+
+export async function detachAndRemoveImage(id: string, chosen: Detachment[], expected?: ImageUse[]) {
+  if (isParentDevice()) throw Error('请在学生设备管理图片');
+  return db.transaction('rw', tables(), async () => {
+    const image = await db.images.get(id);
+    if (!image) throw Error('图片已不存在，请刷新');
+    if (image.mistakeId === '_parent' || image.mistakeId === '_remote') throw Error('这是家长下发或远端缓存的图片，请从来源记录处理');
+    const backup = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
+    if (!backup || backup < image.createdAt) throw Error('请先导出备份');
+    const uses = await inspectImageUsage(id);
+    if (expected && JSON.stringify(expected) !== JSON.stringify(uses)) throw Error('引用已变化，请重新核对');
+    if (!chosen.length && uses.length) throw Error('图片已有引用，请重新核对');
+    for (const selection of chosen) {
+      if (!uses.some(use => JSON.stringify(use.detachment) === JSON.stringify(selection))) throw Error('引用已变化，请重新核对');
+      if (selection.kind === 'mistake') {
+        const m = (await db.mistakes.get(selection.record))!;
+        const next = detachMistakeImage(m, id);
+        await db.mistakes.put({ ...next, updatedAt: Date.now() });
+      } else {
+        const note = (await db.notes.get(selection.record))!;
+        await db.notes.put({ ...detachNoteImage(note, id), updatedAt: Date.now() });
+      }
+    }
+    if (chosen.length) {
+      const old = (await db.kv.get(IMAGE_DETACHMENTS_KEY))?.value as Detachment[] | undefined;
+      const all = new Map([...(old || []), ...chosen].map(entry => [JSON.stringify(entry), entry]));
+      await db.kv.put({ key: IMAGE_DETACHMENTS_KEY, value: [...all.values()] });
+    }
+    if ((await references()).some(record => record.includes(id))) {
+      if (!chosen.length) throw Error('仍有未核实引用，图片未删除');
+      return false;
+    }
+    await db.images.delete(id);
+    await recordDeletedImages([id]);
+    return true;
+  });
 }

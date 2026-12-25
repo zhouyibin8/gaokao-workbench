@@ -1,3 +1,4 @@
+import { detachMistakeImage, detachNoteImage, IMAGE_DETACHMENTS_KEY, mistakeImageRoles, noteUsesImage, type Detachment } from './imageLinks';
 import { origLink } from './noteTidy';
 import { NOTE_VARIANTS_KEY, type NoteVariant } from './noteVariants';
 import { CAPTURE_TOMBSTONES } from './originals';
@@ -85,7 +86,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
     db.inbox.toArray(),
   ]);
   const done=(kv.find(r=>r.key==='imageSync')?.value as {done?:string[]})?.done||[];
-  const removedImages=done.length&&!isParentDevice()?await absentImages(done,[mistakes,vocab,essayPrompts,essays,exams,notes,reports,inbox,kv.filter(r=>r.key!=='imageSync' && r.key!==CAPTURE_TOMBSTONES)]):[];
+  const removedImages=done.length&&!isParentDevice()?await absentImages(done,[mistakes,vocab,essayPrompts,essays,exams,notes,reports,inbox,kv.filter(r=>r.key!=='imageSync' && r.key!==CAPTURE_TOMBSTONES && r.key!==IMAGE_DETACHMENTS_KEY)]):[];
   return {
     ...(removedImages.length?{removedImages}:{}),
     format: FORMAT,
@@ -170,11 +171,26 @@ export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapsh
     ...(Array.isArray(stored) ? stored : []),
     ...(Array.isArray(incoming) ? incoming : []),
   ].filter((id): id is string => typeof id === 'string' && !!id));
-  if (!ids.size) return snapshot;
-  const mistakes = snapshot.mistakes.map(m => {
+  const pending = [(await db.kv.get(IMAGE_DETACHMENTS_KEY))?.value, snapshot.kv.find(row => row.key === IMAGE_DETACHMENTS_KEY)?.value];
+  const unlinked = new Map<string, Detachment>();
+  for (const batch of pending) if (Array.isArray(batch)) for (const row of batch) {
+    if (row && (row.kind === 'note' || row.kind === 'mistake') && typeof row.id === 'string' && typeof row.record === 'string')
+      unlinked.set(JSON.stringify([row.kind, row.record, row.id]), row);
+  }
+  if (!ids.size && !unlinked.size) return snapshot;
+  const byRecord = new Map<string, string[]>();
+  for (const row of unlinked.values()) {
+    const key = row.kind + ':' + row.record;
+    byRecord.set(key, [...(byRecord.get(key) || []), row.id]);
+  }
+  const mistakes = snapshot.mistakes.map(original => {
+    let m = original;
+    for (const id of byRecord.get('mistake:' + m.id) || []) {
+      if (mistakeImageRoles(m).some(row => row.id === id)) m = detachMistakeImage(m, id);
+    }
     const { photos, originals, stem } = m.images;
     const kept = photos.flatMap((id, index) => ids.has(id) ? [] : [index]);
-    return { ...m, images: {
+    return { ...m, variants: m.variants.map(v => ({ ...v, work: v.work?.filter(id => !ids.has(id)) })), images: {
       ...m.images, photos: kept.map(index => photos[index]),
       originals: originals?.length === photos.length
         ? kept.map(index => ids.has(originals[index]) ? photos[index] : originals[index])
@@ -182,7 +198,11 @@ export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapsh
       stem: stem && !ids.has(stem) ? stem : undefined,
     } };
   });
-  const notes = snapshot.notes.map(note => {
+  const notes = snapshot.notes.map(original => {
+    let note = original;
+    for (const id of byRecord.get('note:' + note.id) || []) {
+      if (noteUsesImage(note, id)) note = detachNoteImage(note, id);
+    }
     const removed = note.images?.filter(id => ids.has(id) && note.markdown.includes(origLink(id)));
     if (!removed?.length) return note;
     return {
@@ -192,11 +212,12 @@ export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapsh
     };
   });
   return { ...snapshot, mistakes, notes, kv: [
-    ...snapshot.kv.filter(row => row.key !== CAPTURE_TOMBSTONES).map(row => row.key !== NOTE_VARIANTS_KEY ? row : {
+    ...snapshot.kv.filter(row => row.key !== CAPTURE_TOMBSTONES && row.key !== IMAGE_DETACHMENTS_KEY).map(row => row.key !== NOTE_VARIANTS_KEY ? row : {
       ...row,
       value: (row.value as NoteVariant[]).map(v => ({ ...v, work: v.work?.filter(id => !ids.has(id)) })),
     }),
     { key: CAPTURE_TOMBSTONES, value: [...ids] },
+    { key: IMAGE_DETACHMENTS_KEY, value: [...unlinked.values()] },
   ] };
 }
 

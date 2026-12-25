@@ -314,3 +314,36 @@ it('removes only a finished variant attachment after backup and rolls back share
   expect(await db.images.get('variant-own')).toBeUndefined();
   expect(await db.images.get('variant-shared')).toBeDefined();
 });
+
+it('detaches only selected records and restores an explicit backup without stale local removal markers', async () => {
+  const { detachAndRemoveImage, inspectImageUsage } = await import('../src/lib/originals');
+  const { buildSnapshot, protectRemovedCaptures } = await import('../src/lib/sync');
+  const { IMAGE_DETACHMENTS_KEY } = await import('../src/lib/imageLinks');
+  const m = sample();
+  m.images.figures = ['photo-shared-test', 'photo-next-test'];
+  m.stem.markdown = '题面 [图1] [图2]';
+  await db.mistakes.put(m);
+  const note = await ensureMistakeNote(m);
+  await db.notes.update(note.id, { markdown: '说明\n![图](img:photo-shared-test)', images: ['photo-shared-test'],
+    imageText: { 'photo-shared-test': '保留文字' } });
+  for (const id of m.images.figures)
+    await db.images.put({ id, mistakeId: m.id, blob: new Blob([id]), createdAt: 1 });
+  const stale = await buildSnapshot();
+  const { blob } = await exportBackup();
+  const uses = await inspectImageUsage('photo-shared-test');
+  const q = uses.find(use => use.detachment?.kind === 'mistake')!.detachment!;
+  const n = uses.find(use => use.detachment?.kind === 'note')!.detachment!;
+  expect(await detachAndRemoveImage(q.id, [q], uses)).toBe(false);
+  expect(await db.images.get(q.id)).toBeDefined();
+  const guarded = await protectRemovedCaptures(stale);
+  expect(guarded.mistakes[0].stem.markdown).toContain('（配图已移除） [图1]');
+  expect(guarded.notes[0].images).toEqual([q.id]);
+  await expect(detachAndRemoveImage(n.id, [n], uses)).rejects.toThrow('引用已变化');
+  expect(await detachAndRemoveImage(n.id, [n])).toBe(true);
+  expect((await db.notes.get(note.id))?.markdown).toContain('保留文字');
+  expect(await db.images.get(n.id)).toBeUndefined();
+  await importBackup(blob);
+  expect(await db.images.get(q.id)).toBeDefined();
+  expect(await db.kv.get(IMAGE_DETACHMENTS_KEY)).toBeUndefined();
+  expect((await db.mistakes.get(m.id))?.images.figures).toEqual([q.id, 'photo-next-test']);
+});

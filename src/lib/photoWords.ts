@@ -24,7 +24,10 @@ export async function loadPhotoDraft(): Promise<PhotoDraft | null> {
   return ((await db.kv.get(PHOTO_KEY))?.value as PhotoDraft | undefined) || null;
 }
 export async function savePhotoDraft(d: PhotoDraft | null) {
-  if (d) await db.kv.put({ key: PHOTO_KEY, value: d });
+  if (d) await db.kv.put({ key: PHOTO_KEY, value: {
+    text: d.text, source: d.source, at: d.at,
+    picks: d.picks.map(({ word, sentence }) => ({ word, sentence })),
+  } });
   else await db.kv.delete(PHOTO_KEY);
 }
 

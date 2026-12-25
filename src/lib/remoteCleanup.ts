@@ -1,3 +1,4 @@
+import { IMAGE_DETACHMENTS_KEY } from './imageLinks';
 import { db } from './db';
 import { isParentDevice } from './device';
 import { getTbSource } from './textbook';
@@ -50,7 +51,7 @@ export async function previewRemote(f: typeof fetch = fetch): Promise<Plan> {
   const done = (s.kv.find((x) => x.key === 'imageSync')?.value as { done?: string[] })?.done || [];
   const removed = new Set(s.removedImages || []);
   const refs = JSON.stringify([
-    { ...s, removedImages: undefined, kv: s.kv.filter((x) => x.key !== 'imageSync' && x.key !== 'capture-tombstones') },
+    { ...s, removedImages: undefined, kv: s.kv.filter((x) => x.key !== 'imageSync' && x.key !== 'capture-tombstones' && x.key !== IMAGE_DETACHMENTS_KEY) },
     await db.kv.get('parentDrafts'),
     await db.kv.get('addDraft'),
   ]);

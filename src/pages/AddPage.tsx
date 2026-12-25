@@ -1,3 +1,4 @@
+import MistakePhotos from '../ui/MistakePhotos';
 import FindNoteNodes from '../ui/FindNoteNodes';
 import { prepareVariantEntry } from '../lib/variantTodo';
 import EntryNoteDraft from '../ui/EntryNoteDraft';
@@ -549,6 +550,7 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
           保留原截图
         </label>}
         {!editId && pages > 0 && !keepOriginal && <p className="muted small">资料完整时，保存后清理多余原截图。必要图、作答证据及识别不全的照片会保留。</p>}
+        {editId && <MistakePhotos mistake={m} />}
         {pages === 0 && (
           <div className="empty-photo">
             <FilePick label="📷 拍照 / 选图" onFiles={(f) => pickPhotos(f)} multiple primary />
