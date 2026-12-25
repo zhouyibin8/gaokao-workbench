@@ -1,3 +1,4 @@
+import { Badge } from '../components';
 import { useLive } from '../lib/mistakes';
 import { useRef, useState } from 'react';
 import { updateNoteVariant, type NoteVariant } from '../lib/noteVariants';
@@ -74,7 +75,12 @@ export default function SourcePractice({ exercise, number, history, onDone }: {
   }
 
   return <li className="vitem card">
-    <div className="small muted">{number}.</div>
+    {revealed ? <div className="row wrap small" style={{ justifyContent: 'space-between' }}>
+      <span className="muted">{number}. {exercise.subject}</span>
+      {history && exercise.doneAt && <Badge tone={exercise.doneCorrect === false ? 'bad' : 'ok'}>
+        {exercise.doneCorrect === undefined ? '已交卷' : exercise.doneCorrect ? '✓ 做对' : '✗ 做错'} · {new Date(exercise.doneAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}
+      </Badge>}
+    </div> : <div className="small muted">{number}.</div>}
     {revealed && <div className="row wrap small">
       {exercise.sources.map(source => <a key={source.kind + source.id} href={'#/' + (source.kind === 'note' ? 'note' : 'm') + '/' + source.id}>
         {source.kind === 'note' ? 'Notes' : '错题'} · {source.title}
@@ -103,9 +109,12 @@ export default function SourcePractice({ exercise, number, history, onDone }: {
         if (confirm('确定交空卷？会记录为待巩固，交卷后可看解析。')) void submit(true);
       }}>不会，交空卷</button>
     </div>}
-    {revealed && <>
-      {savedWork && <img src={savedWork} alt="我的作答" className="work-photo" />}
+    {revealed && <div className="vans">
+      {savedWork && <div><img src={savedWork} alt="我的作答" className="work-photo" />
+        {history && workId && <a className="small" href={'#/images?image=' + encodeURIComponent(workId)}>管理作答照片</a>}</div>}
+      {choice.length > 0 && <p>我的选择：{choice.join('、')}</p>}
       <p><b>答案</b> <FigMd text={exercise.answer} inline /></p>
+      <p><b>解析</b></p>
       <FigMd text={exercise.solution} figures={exercise.figures} />
       {history ? <p role="status">{exercise.doneCorrect ? '已记录做对' : '已记录待巩固'}</p> : <div className="row wrap">
         <button disabled={saving} onClick={() => grade(true)}>做对了</button>
@@ -119,7 +128,7 @@ export default function SourcePractice({ exercise, number, history, onDone }: {
         figures={exercise.figures} scopeOptions={exercise.options || []} turns={exercise.tutoring}
         onTurn={turn => updateNoteVariant(exercise.pid, current => ({ ...current, tutoring: [...(current.tutoring || []), turn] }))}
         getWork={async () => workId ? (await db.images.get(workId))?.blob || null : null} />
-    </>}
+    </div>}
     {error && <p role="alert">{error}</p>}
   </li>;
 }

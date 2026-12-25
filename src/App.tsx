@@ -16,6 +16,7 @@ const DictationPage = lazy(() => import('./pages/DictationPage'));
 const MistakePage = lazy(() => import('./pages/MistakePage'));
 const ReviewPage = lazy(() => import('./pages/ReviewPage'));
 const ListPage = lazy(() => import('./pages/ListPage'));
+const ImageManagementPage = lazy(() => import('./pages/ImageManagementPage'));
 const DataPage = lazy(() => import('./pages/DataPage'));
 const VocabPage = lazy(() => import('./pages/VocabPage'));
 const VocabReviewPage = lazy(() => import('./pages/VocabReviewPage'));
@@ -159,6 +160,9 @@ export default function App() {
   if (head === 'm' && arg) {
     el = <MistakePage key={arg} id={arg} go={go} />;
     navId = 'list';
+  } else if (head.split('?')[0] === 'images') {
+    el = <ImageManagementPage />;
+    navId = 'home';
   } else if (head === 'variant-entry' && arg) {
     el = <AddPage key={arg} variantId={arg} go={go} />;
     navId = 'variants';

@@ -295,3 +295,22 @@ it('keeps removed capture references out of a newer mirror built by a stale devi
   expect(safe.mistakes[0].images).toEqual({ photos: [], originals: [], figures: ['diagram'], mine: 'work', stem: undefined });
   expect(await db.images.count()).toBe(2);
 });
+
+it('removes only a finished variant attachment after backup and rolls back shared references', async () => {
+  const { removeVariantWorkImage } = await import('../src/lib/originals');
+  const { LAST_BACKUP_KEY } = await import('../src/lib/backup');
+  const m = sample();
+  m.variants = [{ pid: 'practice', stem: '练习', answer: 'A', solution: '解析', changed: '',
+    verified: true, createdAt: 1, doneAt: 2, doneCorrect: false, source: '家长', work: ['variant-own', 'variant-shared'] }];
+  await db.mistakes.put(m);
+  for (const id of m.variants[0].work!) await db.images.put({ id, mistakeId: m.id, blob: new Blob([id]), createdAt: 1 });
+  await expect(removeVariantWorkImage('variant-own')).rejects.toThrow('备份');
+  await db.kv.put({ key: LAST_BACKUP_KEY, value: 2 });
+  await db.kv.put({ key: 'shared-reference', value: ['variant-shared'] });
+  await expect(removeVariantWorkImage('variant-shared')).rejects.toThrow('其他记录');
+  expect((await db.mistakes.get(m.id))?.variants[0].work).toEqual(['variant-own', 'variant-shared']);
+  await removeVariantWorkImage('variant-own');
+  expect((await db.mistakes.get(m.id))?.variants[0]).toMatchObject({ doneAt: 2, doneCorrect: false, work: ['variant-shared'] });
+  expect(await db.images.get('variant-own')).toBeUndefined();
+  expect(await db.images.get('variant-shared')).toBeDefined();
+});

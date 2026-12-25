@@ -1,3 +1,4 @@
+import { getNoteVariants, NOTE_VARIANTS_KEY } from './noteVariants';
 import type { Mistake } from './types';
 import { db } from './db';
 import { isParentDevice } from './device';
@@ -20,21 +21,22 @@ const tables = () => [
   db.vocab,
   db.dict,
 ];
+async function references() {
+  const records = await Promise.all(tables().slice(1).map(table =>
+    table === db.kv ? db.kv.filter(row => row.key !== 'imageSync' && row.key !== CAPTURE_TOMBSTONES).toArray() : table.toArray(),
+  ));
+  return records.flat().map(row => JSON.stringify(row));
+}
+async function recordDeletedImages(ids: string[]) {
+  if (!ids.length) return;
+  const existing = (await db.kv.get(CAPTURE_TOMBSTONES))?.value as string[] | undefined;
+  await db.kv.put({ key: CAPTURE_TOMBSTONES, value: [...new Set([...(existing || []), ...ids])] });
+}
 async function scan() {
   const out: Candidate[] = [];
   const ms = await db.mistakes.toArray(),
     ns = await db.notes.toArray();
-  const refs = [
-    ...ms,
-    ...ns,
-    ...(
-      await Promise.all(
-        tables()
-          .slice(3)
-          .map((t) => t===db.kv ? db.kv.filter(r=>r.key!=='imageSync').toArray() : t.toArray()),
-      )
-    ).flat(),
-  ].map((r) => JSON.stringify(r));
+  const refs = await references();
   async function add(id: string, owner: string, label: string, kind: Candidate['kind'], expected: number) {
     const image = await db.images.get(id);
     if (!image || !id || image.mistakeId !== owner) return;
@@ -46,7 +48,15 @@ async function scan() {
     if (count === expected) out.push({ id, owner, label, kind, bytes: image.blob.size, at: image.createdAt });
   }
   for (const m of ms) {
-    if (m.deletedAt || !completeEntryImages(m) || !m.images.stem || !(await db.images.get(m.images.stem))) continue;
+    if (m.deletedAt || !completeEntryImages(m)) continue;
+    // Older sheet entries retained their question crop as a photo even after full transcription.
+    // Only offer unambiguous choice-question captures without a saved-original preference.
+    if (historicalSheetPhoto(m)) {
+      const kept = [...m.images.figures, m.images.mine, m.images.key].filter((id): id is string => !!id);
+      if ((await db.images.bulkGet(kept)).every(Boolean))
+        await add(m.images.photos[0], m.id, m.subject + ' · ' + m.stem.markdown.slice(0, 40), 'question', 1);
+    }
+    if (!m.images.stem || !(await db.images.get(m.images.stem))) continue;
     for (const [i, id] of (m.images.originals || []).entries()) {
       const saved = m.images.photos[i];
       if (saved && saved !== id && (await db.images.get(saved)))
@@ -80,8 +90,9 @@ export async function release(chosen: Candidate[], freshId?: string, expectedMar
           if (!completeEntryImages(m) || (await db.images.bulkGet(needed)).some(image => !image))
             throw Error('识别或图像资料不完整，已保留原图');
         }
-        const originals = m.images.originals!.map((v, i) => (v === id ? m.images.photos[i] : v));
-        await db.mistakes.update(owner, { images: { ...m.images, originals }, updatedAt: Date.now() });
+        const photos = historicalSheetPhoto(m) && m.images.photos[0] === id ? [] : m.images.photos;
+        const originals = m.images.originals?.map((v, i) => (v === id ? m.images.photos[i] : v));
+        await db.mistakes.update(owner, { images: { ...m.images, photos, originals }, updatedAt: Date.now() });
       } else {
         const n = (await db.notes.get(owner))!;
         if (expectedMarkdown !== undefined && expectedMarkdown !== n.markdown) throw Error('笔记已变化，请重新打开');
@@ -92,6 +103,7 @@ export async function release(chosen: Candidate[], freshId?: string, expectedMar
         });
       }
       await db.images.delete(id);
+      await recordDeletedImages([id]);
     }
   });
 }
@@ -141,9 +153,7 @@ export async function removeUnusedEntryCaptures(owner: string, ids: string[]) {
   if (!ids.length || isParentDevice()) return;
   await db.transaction('rw', tables(), async () => {
     if (!await db.mistakes.get(owner)) return;
-    const records = (await Promise.all(tables().slice(1).map(table =>
-      table === db.kv ? db.kv.filter(row => row.key !== 'imageSync' && row.key !== CAPTURE_TOMBSTONES).toArray() : table.toArray(),
-    ))).flat().map(row => JSON.stringify(row));
+    const records = await references();
     const removed: string[] = [];
     for (const id of new Set(ids)) {
       if (records.some(record => record.includes(id))) continue;
@@ -152,9 +162,54 @@ export async function removeUnusedEntryCaptures(owner: string, ids: string[]) {
         removed.push(id);
       }
     }
-    if (removed.length) {
-      const existing = (await db.kv.get(CAPTURE_TOMBSTONES))?.value as string[] | undefined;
-      await db.kv.put({ key: CAPTURE_TOMBSTONES, value: [...new Set([...(existing || []), ...removed])] });
-    }
+    await recordDeletedImages(removed);
   });
+}
+
+function historicalSheetPhoto(m: Mistake) {
+  return m.id.startsWith('sheet-') && m.source.note?.startsWith('整页批改 第 ') &&
+    !m.keepOriginalCapture && !m.images.originals?.length && !m.images.stem &&
+    m.images.photos.length === 1 && m.images.photos[0].startsWith(m.id + '-') &&
+    (m.stem.options?.length || 0) >= 2 && !!m.myChoice?.length;
+}
+
+export async function variantWorkImages() {
+  const mistakes = await db.mistakes.toArray();
+  const legacy = mistakes.flatMap(m => m.deletedAt ? [] : m.variants.flatMap(v => !v.pid ? [] : (v.work || []).map(id =>
+    ({ id, pid: v.pid!, owner: m.id, title: v.stem, ready: !!v.doneAt }))));
+  const combined = (await getNoteVariants()).flatMap(v =>
+    [...(v.work || []), ...(v.submission?.work ? [v.submission.work] : [])].map(id =>
+      ({ id, pid: v.pid, owner: 'source-practice-' + v.pid, title: v.stem, ready: !!v.doneAt && id !== v.submission?.work })));
+  return [...legacy, ...combined];
+}
+
+export async function removeVariantWorkImage(id: string) {
+  if (isParentDevice()) throw Error('请在学生设备管理图片');
+  await db.transaction('rw', tables(), async () => {
+    const links = (await variantWorkImages()).filter(row => row.id === id);
+    const link = links[0];
+    const image = await db.images.get(id);
+    if (!link?.ready || links.length !== 1 || !image || image.mistakeId !== link.owner) throw Error('原作答未完成、所有权不明或另有引用');
+    if (Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0) < image.createdAt) throw Error('请先备份');
+    const m = await db.mistakes.get(link.owner);
+    if (m) await db.mistakes.update(m.id, {
+      variants: m.variants.map(v => v.pid === link.pid ? { ...v, work: v.work?.filter(key => key !== id) } : v),
+      updatedAt: Date.now(),
+    });
+    else await db.kv.put({ key: NOTE_VARIANTS_KEY, value: (await getNoteVariants()).map(v =>
+      v.pid === link.pid ? { ...v, work: v.work?.filter(key => key !== id) } : v) });
+    if ((await references()).some(record => record.includes(id))) throw Error('这张图仍用于其他记录，未删除');
+    await db.images.delete(id);
+    await recordDeletedImages([id]);
+  });
+}
+
+/** Compare exact references before offering a destructive action. Rechecked in the write transaction. */
+export async function workImagesWithOtherReferences(links: Awaited<ReturnType<typeof variantWorkImages>>) {
+  const records = await references();
+  return links.filter(link => {
+    let occurrences = 0;
+    for (const record of records) occurrences += record.split(JSON.stringify(link.id)).length - 1;
+    return occurrences !== 1;
+  }).map(link => link.id);
 }
