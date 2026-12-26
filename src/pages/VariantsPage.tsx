@@ -1,3 +1,4 @@
+import VariantWork from '../ui/VariantWork';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import SourcePractice from '../ui/SourcePractice';
 import { getNoteVariants, isNewVariant, isDueVariantReview } from '../lib/noteVariants';
@@ -128,7 +129,8 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
   const board = useRef<ScratchBoardHandle>(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  const submitted = !!v.work?.length || !!v.myChoice?.length || !!v.doneAt;
+  const [autoText, setAutoText] = useState(false);
+  const submitted = !!v.work?.length || !!v.workText || !!v.myChoice?.length || !!v.doneAt;
   const isChoice = !!v.options?.length;
   const keyLetters = isChoice && /^[A-H]+$/.test(v.answer.replace(/[\s,，、]/g, '')) ? v.answer.replace(/[\s,，、]/g, '').split('') : null;
   const mine = v.myChoice || picked;
@@ -139,13 +141,13 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
       : (Object.fromEntries(picked.map((l) => [LETTERS.indexOf(l), 'sel'])) as Record<number, 'sel'>);
 
   /** AI 对照答案看过程 */
-  const check = async (blobs?: Blob[]) => {
+  const check = async () => {
     setBusy('AI 正在对照答案看你的过程…');
     setErr('');
     try {
-      const bs = blobs || (await db.images.bulkGet(v.work || [])).flatMap((r) => (r ? [r.blob] : []));
-      if (!bs.length) throw new Error('作答图片不见了');
-      const r = await checkRedo(m, await stackBlobs(bs), v);
+      const bs = v.workText?.trim() ? [] : (await db.images.bulkGet(v.work || [])).flatMap(r => r ? [r.blob] : []);
+      if (!bs.length && !v.workText?.trim()) throw new Error('作答图片不见了');
+      const r = await checkRedo(m, v.workText?.trim() || await stackBlobs(bs), v);
       await patchVariant(m.id, v.pid!, { aiCheck: r });
     } catch (e) {
       setErr(`AI 判卷没成功：${explainError(e)}。自己对照答案判断，或者稍后点「再让 AI 看一次」。`);
@@ -160,12 +162,19 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
       if (b) blobs.push(b);
     }
     if (isChoice ? !picked.length : !blobs.length) return;
-    onDone();
-    await submitVariantWork(m.id, v.pid!, blobs, isChoice ? picked : undefined);
-    photos.forEach((p) => URL.revokeObjectURL(p.url));
-    setPhotos([]);
-    setBoardOn(false);
-    if (blobs.length) await check(blobs);
+    setBusy('正在保存作答…');
+    setErr('');
+    try {
+      await db.transaction('rw', db.mistakes, db.images, () =>
+        submitVariantWork(m.id, v.pid!, blobs, isChoice ? picked : undefined));
+      onDone();
+      photos.forEach(p => URL.revokeObjectURL(p.url));
+      setPhotos([]);
+      setBoardOn(false);
+      if (blobs.length && !isChoice) setAutoText(true);
+    } catch (error) {
+      setErr('作答未保存：' + explainError(error));
+    } finally { setBusy(''); }
   };
   const file = async (how: '原题' | '新题' | '都要') => {
     setBusy('记下来…');
@@ -259,16 +268,26 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
           )}
           {boardOn && <ScratchBoard ref={board} onInk={setInk} />}
           <div>
-            <button className="primary" disabled={!canSubmit} onClick={submit}>
+            <button className="primary" disabled={!canSubmit || !!busy} onClick={submit}>
               交卷
             </button>
+            {err && <p role="alert">{err}</p>}
           </div>
         </div>
       )}
 
       {submitted && (
         <div className="vans">
-          {v.work?.length ? (
+          {!isChoice && <VariantWork ids={v.work || []} text={v.workText} auto={autoText} saveText={async (text, before) => {
+            let saved = false;
+            await patchMistake(m.id, current => ({ ...current, variants: current.variants.map(row => {
+              if (row.pid !== v.pid || (row.work || []).join() !== (v.work || []).join() || row.workText !== before) return row;
+              saved = true;
+              return { ...row, workText: text };
+            }) }));
+            if (!saved) throw Error('作答已变化');
+          }} />}
+          {isChoice && v.work?.length ? (
             <div className="row wrap">
               {v.work.map((id) => (
                 <div key={id}><WorkImg id={id} />{v.doneAt && <a className="small" href={'#/images?image=' + encodeURIComponent(id)}>管理作答照片</a>}</div>
@@ -292,7 +311,7 @@ function VariantItem({ m, v, n, go, onDone }: { m: Mistake; v: Variant; n: numbe
               </p>
             ) : null}
             {err && <p className="small">{err}</p>}
-            {!busy && v.work?.length ? (
+            {!busy && (v.work?.length || v.workText?.trim()) ? (
               <button className="ghost small" onClick={() => check()}>
                 {v.aiCheck ? '再让 AI 看一次' : '让 AI 看过程'}
               </button>

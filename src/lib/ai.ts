@@ -201,6 +201,15 @@ export async function transcribeHandwriting(b: Blob, signal?: AbortSignal): Prom
   return tidyMarkdown((await callJSON({ role: 'vision', purpose: '录题·手写解答', system: PH.SYSTEM, user: [p, { type: 'text', text: PH.USER }], signal }, vText)).value);
 }
 
+export async function transcribeVariantWork(pages: Blob[], signal?: AbortSignal): Promise<string> {
+  const images = await Promise.all(pages.map(img));
+  return tidyMarkdown((await callJSON({
+    role: 'vision', purpose: '变式·转写作答', system: PH.SYSTEM,
+    user: [...images, { type: 'text', text: PH.USER + ' 按上传顺序转写全部页面，保留原步骤和公式。不要补答案或纠错；无法辨认处标 [?]。' }],
+    maxTokens: 3500, timeoutMs: 80000, attempts: 1, signal,
+  }, vText)).value);
+}
+
 /** 答案页上通常有很多题，附上题干开头帮模型找到是哪一道 */
 export async function transcribeAnswer(b: Blob, stemHint: string, signal?: AbortSignal) {
   const p = await img(b);
@@ -433,12 +442,15 @@ export async function makeVariant(
 }
 
 /** 复习「AI 判卷」：重做过程照片 + 标准答案 → 是否全对 */
-export async function checkRedo(m: Mistake, work: Blob, variant?: Variant, signal?: AbortSignal, focus?: string) {
+export async function checkRedo(m: Mistake, work: Blob | string, variant?: Variant, signal?: AbortSignal, focus?: string) {
   const q = variant ? variant.stem + (variant.options?.length ? '\n' + variant.options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join('\n') : '') : stemText(m);
   const key = variant ? `${variant.answer}\n${variant.solution}` : answerKeyText(m);
+  const context = `【题目】\n${q}\n【标准答案】\n${key}${focus ? `\n【这次只要求】${focus}` : ''}`;
   return (
     await callJSON(
-      { role: 'vision', purpose: '复习·AI 判卷', system: PR.system(m.subject), user: [await img(work), { type: 'text', text: `【题目】\n${q}\n【标准答案】\n${key}${focus ? `\n【这次只要求】${focus}` : ''}` }], timeoutMs: 120000, signal },
+      { role: typeof work === 'string' ? 'reasoning' : 'vision', purpose: '复习·AI 判卷', system: PR.system(m.subject),
+        user: typeof work === 'string' ? context + '\n【学生实际作答转写】\n' + work : [await img(work), { type: 'text', text: context }],
+        timeoutMs: 120000, signal },
       vReviewCheck,
     )
   ).value;

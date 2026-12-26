@@ -12,8 +12,8 @@ export interface NoteVariant extends Variant {
   requestId?: string;
   subject: NoteSubject;
   nextReviewAt?: number;
-  submission?: { choice: string[]; work?: string };
-  attempts?: { at: number; correct: boolean; choice?: string[] }[];
+  submission?: { choice: string[]; work?: string; moreWork?: string[]; workText?: string };
+  attempts?: { at: number; correct: boolean; choice?: string[]; workText?: string }[];
 }
 
 export async function getNoteVariants(): Promise<NoteVariant[]> {
@@ -33,4 +33,8 @@ export function isNewVariant(variant: Pick<Variant, 'doneAt'>): boolean {
 
 export function isDueVariantReview(variant: Pick<NoteVariant, 'doneAt' | 'nextReviewAt'>, now = Date.now()): boolean {
   return !!variant.doneAt && !!variant.nextReviewAt && variant.nextReviewAt <= now;
+}
+
+export function submissionImages(submission?: NoteVariant['submission']): string[] {
+  return submission ? [...(submission.work ? [submission.work] : []), ...(submission.moreWork || [])] : [];
 }

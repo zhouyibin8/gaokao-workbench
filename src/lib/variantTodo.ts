@@ -17,7 +17,7 @@ export async function markVariantDone(mistakeId: string, pid: string, correct: b
     const m = await db.mistakes.get(mistakeId);
     if (!m) return;
     const variants = m.variants.map((v) =>
-      v.pid === pid ? (correct === null ? { ...v, doneAt: undefined, doneCorrect: undefined, work: undefined, myChoice: undefined, aiCheck: undefined, filed: undefined } : { ...v, doneAt: now, doneCorrect: correct }) : v,
+      v.pid === pid ? (correct === null ? { ...v, doneAt: undefined, doneCorrect: undefined, work: undefined, workText: undefined, myChoice: undefined, aiCheck: undefined, filed: undefined } : { ...v, doneAt: now, doneCorrect: correct }) : v,
     );
     const due = requeue && correct === false && m.status !== '待复盘' ? { srs: { ...m.srs, nextReviewAt: Math.min(m.srs.nextReviewAt, now) } } : {};
     await db.mistakes.put({ ...m, ...due, variants, updatedAt: now });
@@ -37,7 +37,7 @@ export async function patchVariant(mistakeId: string, pid: string, patch: Partia
 export async function submitVariantWork(mistakeId: string, pid: string, blobs: Blob[], myChoice?: string[]): Promise<string[]> {
   const work: string[] = [];
   for (const b of blobs) work.push(await putImage(mistakeId, b));
-  await patchVariant(mistakeId, pid, { work, myChoice: myChoice?.length ? myChoice : undefined });
+  await patchVariant(mistakeId, pid, { work, workText: undefined, myChoice: myChoice?.length ? myChoice : undefined });
   return work;
 }
 
@@ -73,7 +73,7 @@ export async function spawnFromVariant(mistakeId: string, pid: string): Promise<
     source: { kind: m.source.kind, date: today(), note: `变式题（原题：${mistakeTitle(m).slice(0, 40)}）` },
     stem: { markdown: v.stem, options: v.options?.length ? v.options : undefined },
     images: { photos: [], figures: await copy(v.figures), mine: work[0] },
-    myChoice: v.myChoice,
+    myChoice: v.myChoice, myAnswerText: v.workText,
     answerKey: { choice: letters, markdown: [`答案：${v.answer}`, v.solution].filter(Boolean).join('\n\n'), status: '已录入' },
     nodeIds: m.nodeIds,
     questionTypeId: m.questionTypeId,
@@ -111,7 +111,7 @@ export async function prepareVariantEntry(pid: string): Promise<Mistake | null> 
       ...n, id, outcome: '做错', source: { ...n.source, note: '家长变式 · ' + pid },
       stem: { markdown: variant.stem, options: variant.options },
       images: { photos: [], figures: await Promise.all((variant.figures || []).map(copy)), mine: variant.work?.[0] ? await copy(variant.work[0]) : undefined },
-      myChoice: variant.myChoice,
+      myChoice: variant.myChoice, myAnswerText: variant.workText,
       answerKey: { status: '已录入', choice: letterAnswer(variant.answer, variant.options?.length || 0) || undefined,
         markdown: ['答案：' + variant.answer, variant.solution, ...new Set(turns)].filter(Boolean).join('\n\n'),
         confirmed: false },
