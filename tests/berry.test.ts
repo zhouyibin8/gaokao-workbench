@@ -366,3 +366,12 @@ it('detaches only the selected essay draft photo and keeps grading and shared dr
   expect(restored.drafts[0]).toMatchObject({ images: [], transcript: draft.transcript, grade: draft.grade });
   expect(restored.drafts[1].images).toEqual([first.id]);
 });
+
+it('exports student-marked confusion in both assignment formats without inferring unmarked scopes', () => {
+  const m = { ...sample(), understanding: { '选项 A': '懂', '选项 B': '不懂', '选项 D': '不确定' } } as const;
+  for (const request of [assignment([m], [], 1, ''), assignment([m], [], 1, '', [], true)]) {
+    expect(request.questions[0].material).toContain('选项 A（懂）、选项 B（不懂）、选项 D（不确定）');
+    expect(request.questions[0].material).not.toContain('选项 C（');
+    expect(request.prompt).toContain('未标记的部分掌握情况未知');
+  }
+});

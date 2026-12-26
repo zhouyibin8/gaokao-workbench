@@ -1,3 +1,4 @@
+import { isParentDevice } from '../lib/device';
 import { getPhotoSyncState } from '../lib/photoSyncState';
 import Storage from "../ui/Storage";
 /** 用量统计 + 备份导出/导入 + 考前模式 */
@@ -10,7 +11,7 @@ import { useLive } from '../lib/mistakes';
 import { getImageSync, syncImages } from '../lib/imageSync';
 import { reloadSettings, useSettings } from '../lib/settings';
 import { pullAllForward } from '../lib/srs';
-import { fetchSnapshot, getDataSync, restoreSnapshot, setDataSync, syncData } from '../lib/sync';
+import { compareSyncVersions, type SyncComparison, fetchSnapshot, getDataSync, restoreSnapshot, setDataSync, syncData } from '../lib/sync';
 import { getTbSource } from '../lib/textbook';
 
 function ago(t?: number) {
@@ -20,13 +21,42 @@ function ago(t?: number) {
 }
 
 /** 自动同步文字数据到私有仓库 + 从仓库恢复 */
-function AutoSyncCard() {
+function AutoSyncCard({ backup }: { backup: () => Promise<boolean> }) {
   const st = useLive(() => getDataSync(), []);
   const src = useLive(() => getTbSource(), []);
   const img = useLive(() => getImageSync(), []);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [comparison, setComparison] = useState<SyncComparison>();
+  const [backedUp, setBackedUp] = useState(false);
   if (!st || !src) return null;
+  const compare = async () => {
+    setComparison(undefined);
+    setBackedUp(false);
+    setBusy(true);
+    setMsg('');
+    try { setComparison(await compareSyncVersions()); }
+    catch (error) { setMsg(error instanceof Error ? error.message : '无法读取云端版本'); }
+    finally { setBusy(false); }
+  };
+  const useLocal = async () => {
+    if (!comparison || !backedUp || !confirm('确认 ZIP 已保存，本机是你要保留的完整版本？继续会替换云端当前同步快照。云端独有的改动会从当前快照移出，仍可在 Git 历史找到。本机资料不会改变。')) return;
+    setBusy(true);
+    try {
+      const result = await syncData({ recovery: comparison });
+      setMsg(result === 'uploaded' ? '已用本机版本同步。家长端拉取后会更新。'
+        : result === 'skipped' ? '未同步。请确认已联网、同步已开启，且没有其他标签页正在同步。'
+          : (await getDataSync()).lastError || '同步失败，本机资料仍在。');
+      if (result === 'uploaded') {
+        try { await syncImages(); }
+        catch { setMsg('本机版本已同步。部分图片还没传完，可点「立即传图片」重试。'); }
+      }
+      if (result === 'uploaded' || result === 'error') {
+        setComparison(undefined);
+        setBackedUp(false);
+      }
+    } finally { setBusy(false); }
+  };
   const now = async () => {
     setBusy(true);
     setMsg('');
@@ -82,6 +112,21 @@ function AutoSyncCard() {
           )}
         </p>
       )}
+      {!isParentDevice() && <div className="card">
+        <button disabled={busy || !src.token} onClick={compare}>核对本机与云端版本</button>
+        {comparison && <>
+          <p>本机：{comparison.local.mistakes} 道错题 · {comparison.local.vocab} 个单词 · {comparison.local.notes} 篇 Notes。最近可见修改 {comparison.local.at ? new Date(comparison.local.at).toLocaleString('zh-CN') : '—'}。</p>
+          <p>云端：{comparison.remote.mistakes} 道错题 · {comparison.remote.vocab} 个单词 · {comparison.remote.notes} 篇 Notes。快照时间 {new Date(comparison.remote.at).toLocaleString('zh-CN')} · 版本 {comparison.sha.slice(0, 8)}。</p>
+          <p className="small muted">数量无法判断哪边包含全部改动。只有确认本机内容完整、并保存了 ZIP 后，才继续用本机版本同步。</p>
+          <div className="row wrap">
+            <button disabled={busy} onClick={async () => {
+              setBusy(true);
+              try { setBackedUp(await backup()); } finally { setBusy(false); }
+            }}>先导出本机 ZIP</button>
+            <button className="primary" disabled={busy || !backedUp} onClick={useLocal}>使用本机版本继续同步</button>
+          </div>
+        </>}
+      </div>}
       <div className="row wrap">
         <button disabled={busy || !src.token} onClick={now}>
           立即同步
@@ -265,7 +310,7 @@ export default function DataPage() {
         {msg && <p className="small">{msg}</p>}
       </Card>
 
-      <AutoSyncCard />
+      <AutoSyncCard backup={doExport} />
 
       <Card title="考前模式">
         <p className="muted small">一键把所有题拉回今天复习。</p>

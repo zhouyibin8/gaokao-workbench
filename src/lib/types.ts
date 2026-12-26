@@ -181,7 +181,7 @@ export interface Review {
 
 export interface Mistake {
   corrected?: boolean;
-  understanding?: Record<string, '懂' | '不懂'>;
+  understanding?: Record<string, '懂' | '不懂' | '不确定'>;
   tutoring?: {question:string; text:string; at:number}[];
   studyGroup?: string;
   id: string;

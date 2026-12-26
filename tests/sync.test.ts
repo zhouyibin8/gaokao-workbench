@@ -97,6 +97,66 @@ it('coalesces photo changes, leaves changes during upload queued, and refuses a 
   await queuePhotoSync();
   expect(await syncData({ force: true, fetchImpl: f })).toBe('error');
   expect(puts).toBe(2);
-  expect((await getDataSync()).lastError).toContain('其他设备更新');
+  expect((await getDataSync()).lastError).toContain('与本机记录不一致');
   expect(await getPhotoSyncState()).toMatchObject({ revision: 4, uploaded: 3 });
+});
+
+it('uses a backup and the reviewed SHA for recovery, preserving all local data when that SHA changes', async () => {
+  const { compareSyncVersions } = await import('../src/lib/sync');
+  const { LAST_BACKUP_KEY } = await import('../src/lib/backup');
+  const { queuePhotoSync, getPhotoSyncState } = await import('../src/lib/photoSyncState');
+  const remote = await buildSnapshot(55);
+  remote.mistakes = [];
+  const bytes = packSnapshot(remote);
+  let current = 'a'.repeat(40);
+  let writes = 0;
+  const f = (async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') {
+      writes++;
+      const body = JSON.parse(String(init.body));
+      expect(body.sha).toBe(current);
+      expect(unpackSnapshot(Uint8Array.from(atob(body.content), c => c.charCodeAt(0))).mistakes).toHaveLength(1);
+      return Response.json({ content: { sha: 'c'.repeat(40) } });
+    }
+    if (url.endsWith('/git/blobs/' + current)) return new Response(bytes as BodyInit);
+    return Response.json({ sha: current });
+  }) as typeof fetch;
+  await queuePhotoSync();
+  const first = await compareSyncVersions(f);
+  expect(first.local.mistakes).toBe(1);
+  expect(first.remote.mistakes).toBe(0);
+  expect(await syncData({ recovery: first, fetchImpl: f })).toBe('error');
+  await db.kv.put({ key: LAST_BACKUP_KEY, value: Date.now() });
+  current = 'b'.repeat(40);
+  expect(await syncData({ recovery: first, fetchImpl: f })).toBe('error');
+  expect(writes).toBe(0);
+  expect(await db.mistakes.count()).toBe(1);
+  expect((await getPhotoSyncState()).uploaded).toBe(0);
+  const second = await compareSyncVersions(f);
+  await db.kv.put({ key: LAST_BACKUP_KEY, value: Date.now() });
+  expect(await syncData({ recovery: second, fetchImpl: f })).toBe('uploaded');
+  expect(writes).toBe(1);
+  expect((await getPhotoSyncState()).uploaded).toBe(1);
+});
+
+it('recovers a write receipt lost before the same device made another edit', async () => {
+  let sha: string | undefined;
+  let remote: Uint8Array | undefined;
+  let puts = 0;
+  const f = (async (_: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') {
+      remote = Uint8Array.from(atob(JSON.parse(String(init.body)).content), c => c.charCodeAt(0));
+      sha = 'blob-' + ++puts;
+      if (puts === 1) throw Error('连接断开');
+      return Response.json({ content: { sha } });
+    }
+    if (!sha) return new Response('', { status: 404 });
+    if (new Headers(init?.headers).get('accept')?.includes('.raw')) return new Response(remote as BodyInit);
+    return Response.json({ sha });
+  }) as typeof fetch;
+  expect(await syncData({ force: true, fetchImpl: f })).toBe('error');
+  await db.mistakes.put({ ...mistake, id: 'after-disconnect' } as never);
+  expect(await syncData({ force: true, fetchImpl: f })).toBe('uploaded');
+  expect(unpackSnapshot(remote!).mistakes).toHaveLength(2);
+  expect((await getDataSync()).attempted).toBeUndefined();
 });

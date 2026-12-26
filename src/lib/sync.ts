@@ -36,6 +36,8 @@ export interface DataSync {
   remoteSha?: string;
   remoteRepo?: string;
   remoteSavedAt?: number;
+  remoteContentHash?: string;
+  attempted?: { repo: string; hash: string };
   lastError?: string;
 }
 export interface Snapshot {
@@ -124,33 +126,87 @@ export function unpackSnapshot(bytes: Uint8Array): Snapshot {
   return s;
 }
 
+export const SYNC_CONFLICT = '云端同步版本与本机记录不一致。请先备份，再核对本机与云端。';
+export interface SyncComparison {
+  repo: string;
+  sha: string;
+  checkedAt: number;
+  localHash: string;
+  local: { mistakes: number; vocab: number; notes: number; at: number };
+  remote: { mistakes: number; vocab: number; notes: number; at: number };
+}
+
+function summarize(s: Snapshot, at: number) {
+  return { mistakes: s.mistakes.filter(m => !m.deletedAt).length, vocab: s.vocab.length, notes: s.notes.length, at };
+}
+
+export async function compareSyncVersions(f: typeof fetch = fetch): Promise<SyncComparison> {
+  if (isParentDevice()) throw Error('请在学生端核对同步');
+  const { repo, token } = await getTbSource();
+  if (!token) throw Error('还没有配置同步');
+  const base = 'https://api.github.com/repos/' + repo;
+  const headers = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' };
+  const result = await f(base + '/contents/' + SYNC_PATH, { headers, cache: 'no-store' });
+  if (!result.ok) throw Error('读取云端版本失败（' + result.status + '）');
+  const { sha } = await result.json() as { sha?: string };
+  if (!sha || !/^[a-f0-9]{40}$/i.test(sha)) throw Error('无法核实云端版本');
+  const blob = await f(base + '/git/blobs/' + sha, { headers: { ...headers, Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+  if (!blob.ok) throw Error('读取此云端版本失败（' + blob.status + '）');
+  const remote = unpackSnapshot(new Uint8Array(await blob.arrayBuffer()));
+  const local = await buildSnapshot();
+  return { repo, sha, checkedAt: Date.now(), localHash: await snapshotHash(local),
+    local: summarize(local, Math.max(0, ...[...local.mistakes, ...local.notes, ...local.essays].map(row => row.updatedAt), ...local.vocab.map(row => row.addedAt))),
+    remote: summarize(remote, remote.savedAt) };
+}
+
 let busy = false;
-/** 上传（有变化才传）。force：手动点「立即同步」，忽略 10 分钟间隔 */
-export async function syncData(opts: { force?: boolean; urgent?: boolean; fetchImpl?: typeof fetch } = {}): Promise<'uploaded' | 'unchanged' | 'skipped' | 'error'> {
+type SyncOptions = { force?: boolean; urgent?: boolean; fetchImpl?: typeof fetch; recovery?: SyncComparison };
+type SyncOutcome = 'uploaded' | 'unchanged' | 'skipped' | 'error';
+export async function syncData(opts: SyncOptions = {}): Promise<SyncOutcome> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (!locks) return runSync(opts);
+  return locks.request('gaokao-workbench:sync-data', { ifAvailable: true }, lock => lock ? runSync(opts) : 'skipped');
+}
+
+async function runSync(opts: SyncOptions): Promise<SyncOutcome> {
   if (busy || isParentDevice() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'skipped';
   busy = true;
   try {
     const [st, source, photos] = await Promise.all([getDataSync(), getTbSource(), getPhotoSyncState()]);
     if (!st.enabled || !source.token) return 'skipped';
+    const recovery = opts.recovery;
     const pending = photos.revision > photos.uploaded;
     const gap = opts.urgent ? 2 * 60 * 1000 : MIN_GAP;
-    if (!pending && !opts.force && st.lastAt && Date.now() - st.lastAt < gap) return 'skipped';
+    if (!recovery && !pending && !opts.force && st.lastAt && Date.now() - st.lastAt < gap) return 'skipped';
     const snap = await buildSnapshot();
     if (!st.lastHash && !snap.mistakes.length && !snap.notes.length && !snap.vocab.length && !pending) return 'skipped';
     const hash = await snapshotHash(snap);
-    if (!pending && !opts.force && hash === st.lastHash) return 'unchanged';
+    if (!recovery && !pending && !opts.force && hash === st.lastHash) return 'unchanged';
+    if (recovery && (source.repo !== recovery.repo || hash !== recovery.localHash))
+      throw Error('本机内容或仓库设置已变化，请重新核对并备份。');
+    if (recovery && Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0) < recovery.checkedAt)
+      throw Error('请先导出本次核对后的本机备份。');
     const bytes = packSnapshot(snap);
     const d = new Date(snap.savedAt);
     const remoteSha = await putRepoFile(SYNC_PATH, bytes, `sync ${d.toISOString().slice(0, 16)}Z · ${snap.mistakes.length} 题 · ${snap.vocab.length} 词`,
       opts.fetchImpl, source.repo, async existing => {
-        if (!existing || (st.remoteRepo === source.repo && st.remoteSha === existing)) return;
-        const remote = await fetchSnapshot(opts.fetchImpl, source.repo);
-        if (await snapshotHash(remote) === hash) return false;
-        if ((st.remoteRepo === source.repo && !st.remoteSha && remote.savedAt === st.remoteSavedAt) ||
-            (!st.remoteRepo && st.lastHash && await snapshotHash(remote) === st.lastHash)) return;
-        throw Error('仓库已有其他设备更新。本机删除记录已保留，请核对两台设备的进度再同步。');
+        if (recovery) {
+          if (existing !== recovery.sha) throw Error('云端版本再次变化，未上传。请重新核对。');
+          if (await snapshotHash(await buildSnapshot()) !== hash)
+            throw Error('本机内容已变化，未上传。请重新核对并备份。');
+        } else if (existing && !(st.remoteRepo === source.repo && st.remoteSha === existing)) {
+          const remote = await fetchSnapshot(opts.fetchImpl, source.repo);
+          const remoteHash = await snapshotHash(remote);
+          if (remoteHash === hash) return false;
+          const previousAttempt = st.attempted?.repo === source.repo && st.attempted.hash === remoteHash;
+          if (!previousAttempt &&
+              !(st.remoteRepo === source.repo && !st.remoteSha && remoteHash === (st.remoteContentHash || st.lastHash)) &&
+              !(!st.remoteRepo && st.lastHash && remoteHash === st.lastHash)) throw Error(SYNC_CONFLICT);
+        }
+        // A successful PUT can outlive its response (e.g. the tab closes).
+        await setDataSync({ attempted: { repo: source.repo, hash } });
       });
-    await setDataSync({ lastAt: Date.now(), lastHash: hash, lastBytes: bytes.length, lastError: undefined, remoteSha, remoteRepo: source.repo, remoteSavedAt: snap.savedAt });
+    await setDataSync({ lastAt: Date.now(), lastHash: hash, lastBytes: bytes.length, lastError: undefined, remoteSha, remoteRepo: source.repo, remoteSavedAt: snap.savedAt, remoteContentHash: hash, attempted: undefined });
     await acknowledgePhotoSync(photos.revision);
     return 'uploaded';
   } catch (e) {
@@ -243,6 +299,7 @@ export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapsh
 }
 
 export async function restoreSnapshot(s: Snapshot): Promise<{ mistakes: number; vocab: number; essays: number }> {
+  const remoteContentHash = await snapshotHash(s);
   s = await protectRemovedCaptures(s);
   const curSettings = (await db.kv.get('settings'))?.value as Settings | undefined;
   await db.transaction('rw', [db.mistakes, db.vocab, db.essayPrompts, db.essays, db.exams, db.notes, db.reports, db.inbox, db.kv], async () => {
@@ -271,6 +328,6 @@ export async function restoreSnapshot(s: Snapshot): Promise<{ mistakes: number; 
   await (await import('./kb')).migrateMistakeNotes();
   // 恢复后内容和仓库一致，记下指纹，免得马上又传一遍
   await setDataSync({ lastHash: await snapshotHash(await buildSnapshot()), lastAt: Date.now(), remoteSha: undefined,
-    remoteRepo: (await getTbSource()).repo, remoteSavedAt: s.savedAt });
+    remoteRepo: (await getTbSource()).repo, remoteSavedAt: s.savedAt, remoteContentHash, attempted: undefined });
   return { mistakes: s.mistakes.length, vocab: s.vocab.length, essays: s.essays.length };
 }
