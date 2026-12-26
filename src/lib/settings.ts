@@ -39,6 +39,7 @@ export interface Settings {
   srsIntervals: number[];
   /** 两种复习方式各自的间隔（天） */
   trackIntervals: { 解题: number[]; 背诵: number[] };
+  customTrackIntervals?: Partial<Record<'解题' | '背诵', boolean>>;
   dailyReviewCap: number;
   /** 复习时先回忆「核心一句话」（知识检验） */
   knowledgeCheck: boolean;
@@ -66,8 +67,19 @@ export function isLight(subject: string, s: Pick<Settings, 'fullLoop'>): boolean
 export function inDailyReview(m: { subject: string; inReview?: boolean; deletedAt?: number }, s: Pick<Settings, 'fullLoop'>): boolean {
   return !m.deletedAt && (!isLight(m.subject, s) || !!m.inReview);
 }
+const PREVIOUS_TRACK_INTERVALS = { 解题: [3, 8, 21, 45, 90], 背诵: [1, 2, 4, 7, 15, 30, 60] };
+export const DEFAULT_TRACK_INTERVALS = { 解题: [5, 12, 30, 60, 90], 背诵: [3, 5, 10, 20, 30, 45, 60] };
+export function resolveTrackIntervals(stored?: Partial<Settings['trackIntervals']>, custom?: Settings['customTrackIntervals']): Settings['trackIntervals'] {
+  const resolve = (track: '解题' | '背诵') => {
+    const value = stored?.[track];
+    return value?.length && (custom?.[track] || value.join() !== PREVIOUS_TRACK_INTERVALS[track].join())
+      ? value : DEFAULT_TRACK_INTERVALS[track];
+  };
+  return { 解题: resolve('解题'), 背诵: resolve('背诵') };
+}
+
 export function intervalsFor(s: Pick<Settings, 'trackIntervals'>, track: '解题' | '背诵'): number[] {
-  return s.trackIntervals?.[track]?.length ? s.trackIntervals[track] : track === '背诵' ? [1, 2, 4, 7, 15, 30, 60] : [3, 8, 21, 45, 90];
+  return s.trackIntervals?.[track]?.length ? s.trackIntervals[track] : DEFAULT_TRACK_INTERVALS[track];
 }
 
 /**
@@ -161,7 +173,7 @@ export const DEFAULT_SETTINGS: Settings = {
   price: {},
   monthlySoftLimitCNY: 50,
   srsIntervals: [1, 3, 7, 15, 30],
-  trackIntervals: { 解题: [3, 8, 21, 45, 90], 背诵: [1, 2, 4, 7, 15, 30, 60] },
+  trackIntervals: DEFAULT_TRACK_INTERVALS,
   dailyReviewCap: 20,
   knowledgeCheck: true,
   fullLoop: { 语文: false, 英语: false },
@@ -183,6 +195,7 @@ export async function loadSettings(): Promise<Settings> {
     models: { ...DEFAULT_SETTINGS.models, ...(stored.models || {}) },
     extraBody: { ...DEFAULT_SETTINGS.extraBody, ...(stored.extraBody || {}) },
     roleProviders: { ...(stored.roleProviders || {}) },
+    trackIntervals: resolveTrackIntervals(stored.trackIntervals, stored.customTrackIntervals),
   };
   for(const role of ['tutor','tutorVision'] as const){
     if(stored.models?.[role]===undefined) cache.models[role]=modelsForPlatform(cache.models,cache.platform)[role];

@@ -1,3 +1,4 @@
+import { mistakeDue } from '../lib/reviewPreferences';
 import { submissionImages } from '../lib/noteVariants';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import { PrintWordPicker } from '../ui/VocabPrint';
@@ -34,7 +35,7 @@ import {
   sendDrafts,
   type VariantDraft,
 } from '../lib/parent';
-import { loadSettings } from '../lib/settings';
+import { DEFAULT_SETTINGS, loadSettings, type Settings } from '../lib/settings';
 import { compressImage } from '../lib/image';
 import { dayStart } from '../lib/srs';
 import { getTbSource, setTbSource } from '../lib/textbook';
@@ -334,6 +335,8 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
   const [noV, setNoV] = useState(false);
+  const [dueOnly, setDueOnly] = useState(false);
+  const reviewSettings = useLive(async () => ({ fullLoop: ((await db.kv.get('settings'))?.value as Partial<Settings> | undefined)?.fullLoop || DEFAULT_SETTINGS.fullLoop }), []);
   const [open, setOpen] = useState<string | null>(null);
   const [notePick, setNotePick] = useState<string[]>([]);
   const [shared, setShared] = useState<string[]>([]);
@@ -372,7 +375,8 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
       .filter((m) => !k || [m.stem.markdown, m.core?.text, noteOf.get(mistakeNoteId(m.id))?.markdown, placeOf(m.subject, m.nodeIds[0]).title,placeOf(m.subject,m.nodeIds[0]).detail].join(' ').toLowerCase().includes(k))
       .sort((a, b) => (b.source.date || '').localeCompare(a.source.date || '') || b.createdAt - a.createdAt);
   }, [stars,marks,onlyFollowing,ms, sub, status, q, noV, drafts, noteOf]);
-  const list = allMatchingMistakes.filter(m => inBrowseDates(m.createdAt, dates));
+  const dueIds = new Set(ms.filter(m => mistakeDue(m, reviewSettings || DEFAULT_SETTINGS, dates.start)).map(m => m.id));
+  const list = allMatchingMistakes.filter(m => dueOnly ? dueIds.has(m.id) : inBrowseDates(m.createdAt, dates));
   const [chapters,setChapters]=useState(false);
   const sections=new Map<string,Mistake[]>();
   for(const m of list){
@@ -401,7 +405,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
         for (let k = 0; k < perQ; k++) {
           if (ac.signal.aborted) break;
           setBusy(`第 ${i + 1}/${picked.length} 题${perQ > 1 ? ` 第 ${k + 1} 道` : ''}：出题、独立校验中…`);
-          const v = await makeVariant(m, { signal: ac.signal, note: shared.includes(mistakeNoteId(m.id)) ? noteOf.get(mistakeNoteId(m.id))?.markdown : undefined, ask, avoid }).catch((e) => {
+          const v = await makeVariant(m, { signal: ac.signal, note: shared.includes(mistakeNoteId(m.id)) ? noteOf.get(mistakeNoteId(m.id))?.markdown : undefined, ask: [ask, dueIds.has(m.id) ? '错题复习已到期，换情境或条件检验迁移' : ''].filter(Boolean).join('\n'), avoid }).catch((e) => {
             if (!ac.signal.aborted) fail.push(`${mistakeTitle(m).slice(0, 16)}（${explainError(e)}）`);
             return null;
           });
@@ -445,8 +449,9 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
       </div>
       <input type="search" aria-label="搜错题" placeholder="搜题目、一句话、笔记、专题" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%' }} />
       <div className="row wrap small" style={{ margin: '8px 0' }}>
-        <BrowseDates range={dates} />
-        <span>{dates.today && !list.length ? '今天没有符合条件的错题，可切换到全部。' : list.length + ' 道 · 日期从新到旧'}</span>
+        <label className="check"><input type="checkbox" checked={dueOnly} onChange={e => setDueOnly(e.target.checked)} />到期错题</label>
+        {dueOnly ? <span>含逾期，不限录入日期</span> : <BrowseDates range={dates} />}
+        <span>{!dueOnly && dates.today && !list.length ? '今天没有符合条件的错题，可切换到全部。' : list.length + ' 道 · 日期从新到旧'}</span>
         <button className="ghost" onClick={() => setSel(new Set([...sel, ...list.map((m) => m.id)]))}>
           全选这些
         </button>
@@ -501,7 +506,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
                     <FigMd text={mistakeTitle(m)} inline />
                   </span>
                   <span className="pmeta">
-                    {m.source.kind} {m.source.date} · {m.status}
+                    {m.source.kind} {m.source.date} · {m.status}{dueIds.has(m.id) ? ' · 到期' : ''}
                     {n?.markdown.trim() ? ' · 📝 有笔记' : ''}
                     {m.variants.length ? ` · 已有变式 ${m.variants.length}` : ''}
                     {dn ? ` · 草稿 ${dn}` : ''}
@@ -567,7 +572,7 @@ function MistakeList({ ms, ns, drafts, sel, setSel, go, onMade }: { ms: Mistake[
           </label>
           <input aria-label="出题要求" placeholder="要求（可不填）：难一点 / 换成大题 / 考易错点…" value={ask} onChange={(e) => setAsk(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
           <button className="primary" onClick={async()=>{try{
-            const p=await pack(assignment(picked,ns.filter(n=>shared.includes(n.id)),combine ? 1 : perQ,[limits,ask,...picked.filter(m=>perItem[m.id]).map(m=>m.id+' '+perItem[m.id])].join('\n'),chosenNotes,chosenNotes.length || picked.length > 1 ? combine : undefined));
+            const p=await pack(assignment(picked,ns.filter(n=>shared.includes(n.id)),combine ? 1 : perQ,[limits,ask,...picked.filter(m=>perItem[m.id]).map(m=>m.id+' '+perItem[m.id])].join('\n'),chosenNotes,chosenNotes.length || picked.length > 1 ? combine : undefined,dueIds));
             if(!confirm('核对选题与资料\n'+p.questions.map(q=>q.material.slice(0,160)).join('\n')))return;
             if(confirm('确定：写入私有仓库请求队列。取消：仅下载本地请求包。')){
               await queueRequest(p);

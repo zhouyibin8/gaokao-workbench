@@ -410,14 +410,39 @@ it('starts optional consolidation or light archive without inventing mastery, re
     stem: { markdown: '合成题' }, track: i < 12 ? '解题' as const : '背诵' as const }));
   const saved = batch.map(m => withoutReflection(m, DEFAULT_SETTINGS, now));
   expect(saved.every(m => m.status === '巩固中' && !m.reflection && !m.core && !m.corrected)).toBe(true);
-  expect(saved[0].srs.nextReviewAt).toBe(dayStart(now, 3));
-  expect(saved[33].srs.nextReviewAt).toBe(dayStart(now, 1));
+  expect(saved[0].srs.nextReviewAt).toBe(dayStart(now, 5));
+  expect(saved[33].srs.nextReviewAt).toBe(dayStart(now, 3));
   const english = newMistake('英语');
   expect(withoutReflection(english, DEFAULT_SETTINGS, now)).toMatchObject({ status: '巩固中', srs: { nextReviewAt: Number.MAX_SAFE_INTEGER } });
-  expect(withoutReflection({ ...english, inReview: true }, DEFAULT_SETTINGS, now).srs.nextReviewAt).toBe(dayStart(now, 1));
+  expect(withoutReflection({ ...english, inReview: true }, DEFAULT_SETTINGS, now).srs.nextReviewAt).toBe(dayStart(now, 3));
   const snap = await (await import('../src/lib/sync')).buildSnapshot();
   snap.mistakes = saved;
   const unpacked = (await import('../src/lib/sync')).unpackSnapshot((await import('../src/lib/sync')).packSnapshot(snap));
   expect(unpacked.mistakes).toEqual(saved);
   expect(assignment([saved[0]], [], 1, '').questions[0].material).not.toContain('**核心一句话**');
+});
+
+it('uses weekend reminders without shifting actual due dates or excluding overdue assignments', async () => {
+  const { mistakeDue, showMistakeReminder } = await import('../src/lib/reviewPreferences');
+  const { DEFAULT_SETTINGS, resolveTrackIntervals } = await import('../src/lib/settings');
+  const { dayStart } = await import('../src/lib/srs');
+  const monday = new Date(2026, 11, 28, 12).getTime();
+  const saturday = new Date(2026, 11, 26, 12).getTime();
+  expect(showMistakeReminder('周末', monday)).toBe(false);
+  expect(showMistakeReminder('周末', saturday)).toBe(true);
+  expect(showMistakeReminder('每天', monday)).toBe(true);
+  expect(showMistakeReminder('关闭', saturday)).toBe(false);
+  expect(resolveTrackIntervals({ 解题: [3, 8, 21, 45, 90], 背诵: [2, 8] })).toEqual({ 解题: [5, 12, 30, 60, 90], 背诵: [2, 8] });
+  expect(resolveTrackIntervals({ 解题: [3, 8, 21, 45, 90] }, { 解题: true }).解题).toEqual([3, 8, 21, 45, 90]);
+  const due = { ...sample(), status: '巩固中' as const, createdAt: dayStart(monday, -20),
+    srs: { step: 1, consecutiveCorrect: 1, nextReviewAt: dayStart(monday, -1) } };
+  const future = { ...due, id: 'future', srs: { ...due.srs, nextReviewAt: dayStart(monday, 1) } };
+  expect(mistakeDue(due, DEFAULT_SETTINGS, monday)).toBe(true);
+  expect(mistakeDue(future, DEFAULT_SETTINGS, monday)).toBe(false);
+  expect(mistakeDue({ ...due, subject: '英语' }, DEFAULT_SETTINGS, monday)).toBe(false);
+  const note = { id: 'note', title: '迁移条件', subject: '数学', markdown: '检验模型', updatedAt: 1 } as const;
+  const request = assignment([due, future], [], 1, '', [note as never], true, new Set([due.id]));
+  expect(request.questions[0].material).toContain('此错题已到期');
+  expect(request.questions[1].material).not.toContain('此错题已到期');
+  expect(request.questions[2].material).toContain('检验模型');
 });

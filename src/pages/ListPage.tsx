@@ -1,3 +1,5 @@
+import { mistakeDue, mistakeReminder, showMistakeReminder, MISTAKE_REMINDER_KEY, MISTAKE_REMINDER_IGNORED, MISTAKE_REMINDER_MODES, type MistakeReminder } from '../lib/reviewPreferences';
+import { useSettings } from '../lib/settings';
 import { skipReflections } from '../lib/reflection';
 import { getNoteVariants, isDueVariantReview } from '../lib/noteVariants';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
@@ -114,7 +116,12 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
   const dates = useBrowseDates('student-mistakes');
   const variants = useLive(getNoteVariants, []);
   const dueVariants = (variants || []).filter(v => isDueVariantReview(v)).length;
-  const [ignoredReviewDay, setIgnoredReviewDay] = useState(() => localStorage.getItem('variant-review:ignored-day'));
+  const [ignoredReviewDay, setIgnoredReviewDay] = useState(() => localStorage.getItem(MISTAKE_REMINDER_IGNORED));
+  const [reminderMode, setReminderMode] = useState(mistakeReminder);
+  const settings = useSettings();
+  const dueMistakes = settings ? (all || []).filter(m => mistakeDue(m, settings, Date.now())).length : 0;
+  const remind = !!(dueMistakes || dueVariants) && ignoredReviewDay !== String(dates.start) && showMistakeReminder(reminderMode, dates.start);
+
 
   const list = useMemo(() => subjectRows.filter(m => matches(m, f, noteText?.get(m.id)))
     .sort((a, b) => b.source.date.localeCompare(a.source.date) || b.createdAt - a.createdAt), [subjectRows, f, noteText]).filter(m => inBrowseDates(m.createdAt, dates));
@@ -122,15 +129,25 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
   const selectedPending = all.filter(m => pick?.has(m.id) && m.status === '待复盘' && !m.microOf && !m.tbCloze);
   return (
     <div className="page">
-      {!!dueVariants && ignoredReviewDay !== String(dates.start) && <div className="row wrap small">
-        <span>有 {dueVariants} 道旧变式到期</span>
-        <button onClick={() => go('variants/review')}>查看复习题</button>
-        <button className="ghost" onClick={() => {
-          const today = String(dates.start);
-          localStorage.setItem('variant-review:ignored-day', today);
-          setIgnoredReviewDay(today);
-        }}>今天忽略</button>
-      </div>}
+      <details open={remind}>
+        <summary>复习（可选）</summary>
+        <div className="row wrap small">
+          <button onClick={() => go('review')}>查看到期错题（{dueMistakes}）</button>
+          <button onClick={() => go('variants/review')}>查看旧变式（{dueVariants}）</button>
+          <label>提醒 <select value={reminderMode} onChange={event => {
+            const mode = event.target.value as MistakeReminder;
+            localStorage.setItem(MISTAKE_REMINDER_KEY, mode);
+            setReminderMode(mode);
+          }}>
+            {MISTAKE_REMINDER_MODES.map(mode => <option key={mode}>{mode}</option>)}
+          </select></label>
+          {remind && <button className="ghost" onClick={() => {
+            const today = String(dates.start);
+            localStorage.setItem(MISTAKE_REMINDER_IGNORED, today);
+            setIgnoredReviewDay(today);
+          }}>今天忽略</button>}
+        </div>
+      </details>
       <BrowseDates range={dates} />
       {dates.today && !list.length && <p className="muted">今天没有符合条件的错题，可切换到全部。</p>}
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>

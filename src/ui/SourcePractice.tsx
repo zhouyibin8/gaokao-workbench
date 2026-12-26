@@ -41,7 +41,7 @@ export default function SourcePractice({ exercise, number, history, onDone }: {
     const at = Date.now();
     return {
       ...current, submission: undefined, work, workText,
-      doneAt: at, doneCorrect: correct, nextReviewAt: dayStart(at, correct ? 7 : 1), myChoice: selected,
+      doneAt: at, doneCorrect: correct, nextReviewAt: dayStart(at, correct ? 14 : 3), myChoice: selected,
       attempts: [...(current.attempts || []), { at, correct, choice: selected.length ? selected : undefined, workText }],
     };
   }
