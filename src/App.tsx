@@ -40,6 +40,7 @@ const NotesPrint = lazy(() => import('./pages/NotesPage').then((m) => ({ default
 const PrintPage = lazy(() => import('./pages/PrintPage'));
 const ParentPage = lazy(() => import('./pages/ParentPage'));
 const VariantsPage = lazy(() => import('./pages/VariantsPage'));
+const VariantReviewPage = lazy(() => import('./pages/VariantsPage').then(m => ({ default: m.VariantReviewPage })));
 const CurriculumPage = lazy(() => import('./phase0/CurriculumPage'));
 const DeployPage = lazy(() => import('./phase0/DeployPage'));
 const ConnPage = lazy(() => import('./phase0/ConnPage'));
@@ -171,6 +172,9 @@ export default function App() {
   } else if (head.split('?')[0] === 'images') {
     el = <ImageManagementPage />;
     navId = 'home';
+  } else if (head === 'variants' && arg === 'review') {
+    el = <VariantReviewPage go={go} />;
+    navId = 'list';
   } else if (head === 'variant-entry' && arg) {
     el = <AddPage key={arg} variantId={arg} go={go} />;
     navId = 'variants';
