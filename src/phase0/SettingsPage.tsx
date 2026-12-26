@@ -161,7 +161,8 @@ export default function SettingsPage() {
               defaultValue={(draft.trackIntervals?.[t] || []).join(',')}
               onChange={(e) => {
                 const xs = e.target.value.split(/[,，\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
-                if (xs.length) set({ trackIntervals: { ...draft.trackIntervals, [t]: xs } });
+                if (xs.length) set({ trackIntervals: { ...draft.trackIntervals, [t]: xs },
+                  customTrackIntervals: { ...draft.customTrackIntervals, [t]: true } });
               }}
             />
           </div>

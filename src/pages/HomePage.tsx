@@ -1,3 +1,4 @@
+import { mistakeReminder, showMistakeReminder, MISTAKE_REMINDER_IGNORED } from '../lib/reviewPreferences';
 import { skipReflection } from '../lib/reflection';
 import { mistakeTitle } from '../lib/kb';
 import { getNoteVariants, isNewVariant } from '../lib/noteVariants';
@@ -183,7 +184,7 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
   const subj = (xs: typeof all) => bySubject(xs).map(([sub, n]) => `${sub} ${n}`).join(' · ');
 
   const reminders: Reminder[] = [];
-  if (queue.length)
+  if (queue.length && showMistakeReminder(mistakeReminder(), now) && localStorage.getItem(MISTAKE_REMINDER_IGNORED) !== String(dayStart(now)))
     reminders.push({
       key: 'review',
       text: (
@@ -285,7 +286,10 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
                   {r.action}
                 </button>
                 {r.skipId && <button onClick={() => void skipReflection(r.skipId!)}>跳过这题复盘</button>}
-                <button className="ghost" onClick={() => dismiss(r.key)} title="今天不再提醒这一条">
+                <button className="ghost" onClick={() => {
+                  if (r.key === 'review') localStorage.setItem(MISTAKE_REMINDER_IGNORED, String(dayStart(now)));
+                  dismiss(r.key);
+                }} title="今天不再提醒这一条">
                   {r.ignore || '忽略'}
                 </button>
               </span>
