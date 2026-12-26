@@ -50,7 +50,7 @@ export default function NoteScratch({ id }: { id: string }) {
       setOpen(!open);
       setInk(false);
       setStatus('');
-    }}>{open ? '关闭草稿纸（不保存）' : '打开复习草稿纸'}</button>
+    }}>{open ? '关闭草稿纸（不保存）' : '打开空白草稿纸'}</button>
     {open && <>
       <ScratchBoard ref={board} pencilFirst onInk={setInk} />
       <button type="button" className="primary small" disabled={!ink || busy} onClick={save}>保存草稿到笔记</button>

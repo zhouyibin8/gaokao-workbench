@@ -1145,3 +1145,5 @@ body.drafting { -webkit-user-select: none; user-select: none; -webkit-touch-call
 }
 .follow-up-input { margin-block: 8px; }
 .follow-up-panel { min-width: 0; overflow-wrap: anywhere; }
+
+.note-ink-controls { margin-bottom: .5rem; }

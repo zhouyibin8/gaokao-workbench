@@ -2,17 +2,58 @@ import { useEffect, useRef, useState } from 'react';
 import { compressImage } from '../lib/image';
 import { suggestSecondaryConclusion, transcribeHandwriting } from '../lib/ai';
 import { explainError } from '../lib/llm';
-import { putImage, useImageURL } from '../lib/mistakes';
+import { getImageBlob, putImage, useImageURL } from '../lib/mistakes';
 import { blankConclusion, readConclusion, writeConclusion, type Conclusion } from '../lib/secondaryConclusion';
 import { NoteView } from './MistakeNote';
 import RichToolbar from './RichToolbar';
+import { insertImageTranscript } from '../lib/noteImages';
 
-function SectionImage({ id, label, remove }: { id: string; label: string; remove: () => void }) {
+export function SectionImage({ id, label, remove, onRecognized, kind = 'proof' }: {
+  id: string; label: string; remove?: () => void; kind?: 'proof' | 'note'; onRecognized?: (text: string) => void;
+}) {
   const url = useImageURL(id);
-  return <span>
+  const [reading, setReading] = useState(false);
+  const [text, setText] = useState<string>();
+  const [error, setError] = useState('');
+  const request = useRef<AbortController>();
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function recognize() {
+    const controller = new AbortController();
+    request.current = controller;
+    setReading(true);
+    setError('');
+    try {
+      const blob = await getImageBlob(id);
+      if (controller.signal.aborted) return;
+      if (!blob) throw Error('图片暂不可用，请稍后重试。');
+      const result = await transcribeHandwriting(blob, controller.signal, kind);
+      if (controller.signal.aborted) return;
+      if (result.trim()) setText(result);
+      else setError('这张图没有可转写的文字或公式。');
+    } catch (e) {
+      if (!controller.signal.aborted) setError(explainError(e));
+    } finally {
+      if (!controller.signal.aborted) setReading(false);
+    }
+  }
+
+  return <div>
     {url && <img src={url} alt={label} style={{ width: 80, height: 60, objectFit: 'contain' }} />}
-    <button type="button" className="small" onClick={remove}>移除这张{label}</button>
-  </span>;
+    {onRecognized && text === undefined && <button type="button" className="small" disabled={reading || !url} onClick={recognize}>
+      {reading ? '正在识别…' : error ? '重试识别' : 'AI 识别文字和公式'}
+    </button>}
+    {remove && <button type="button" className="small" onClick={remove}>移除这张{label}</button>}
+    {error && <p className="small" role="status">{error}</p>}
+    {onRecognized && text !== undefined && <div>
+      <textarea className="secondary-field" aria-label={kind === 'proof' ? '核对证明转写' : '核对图片转写'} rows={4} value={text} onChange={e => setText(e.target.value)} />
+      <button type="button" className="small" disabled={!text.trim()} onClick={() => {
+        onRecognized(text.trim());
+        setText(undefined);
+      }}>{kind === 'proof' ? '加入证明' : '加入笔记正文'}</button>
+      <button type="button" className="small ghost" onClick={() => setText(undefined)}>取消转写</button>
+    </div>}
+  </div>;
 }
 
 export default function SecondaryConclusion({ id, title, subject, markdown, onChange, defaultOpen = false, onAttachmentBusy }: {
@@ -89,10 +130,16 @@ export default function SecondaryConclusion({ id, title, subject, markdown, onCh
   };
   const imagesFor = (key: 'proof' | 'conclusion', label: string) =>
     [...new Set([...fields[key].matchAll(/!\[[^\]]*\]\(img:([\w-]+)\)/g)].map(match => match[1]))].map(imageId =>
-      <SectionImage key={imageId} label={label} id={imageId} remove={() => {
-        const current = readConclusion(latest.current)?.fields[key] ?? '';
-        change({ [key]: current.replace(new RegExp('!\\[[^\\]\\n]*\\]\\(img:' + imageId + '\\)', 'g'), '') });
-      }} />
+      <SectionImage key={imageId} label={label} id={imageId}
+        onRecognized={key === 'proof' ? text => {
+          const current = readConclusion(latest.current)?.fields.proof ?? '';
+          change({ proof: insertImageTranscript(current, imageId, text) });
+        } : undefined}
+        remove={() => {
+          const current = readConclusion(latest.current)?.fields[key] ?? '';
+          change({ [key]: current.replace(new RegExp('!\\[[^\\]\\n]*\\]\\(img:' + imageId + '\\)', 'g'), '') });
+        }} />
+
     );
 
   const suggest = async () => {

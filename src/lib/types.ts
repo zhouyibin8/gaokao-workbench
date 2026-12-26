@@ -1,3 +1,4 @@
+import type { DraftStroke } from './noteInk';
 import type { Subject } from './curriculum/outline';
 export type { Subject };
 
@@ -477,6 +478,8 @@ export interface Note {
   images?: string[];
   /** 主动保存的复习草稿图片；独立于正文、正式推导。 */
   scratchImages?: string[];
+  /** 保存在原文上的笔迹，按原文版式区分。 */
+  annotations?: Record<string, DraftStroke[]>;
   /** 挂在知识树哪个节点 / 专题下（课表节点 id 或 tp: 专题 id） */
   nodeId?: string;
   /** 错题自己的笔记（id 固定是 mn_错题id）：标题是这道题的核心一句话、知识点跟着这道题，都不用自己填 */

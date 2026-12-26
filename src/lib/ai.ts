@@ -197,14 +197,14 @@ export async function explainSheetItem(
   return { text: tidyMarkdown(v), highlight: null };
 }
 
-export async function transcribeHandwriting(b: Blob, signal?: AbortSignal, kind: 'work' | 'conclusion' = 'work'): Promise<string> {
+export async function transcribeHandwriting(b: Blob, signal?: AbortSignal, kind: 'work' | 'conclusion' | 'proof' | 'note' = 'work'): Promise<string> {
   const p = await img(b);
-  const isConclusion = kind === 'conclusion';
+  const noteSection = kind === 'work' ? '' : kind === 'proof' ? '证明或推导' : kind === 'note' ? '笔记正文' : '结论';
   return tidyMarkdown((await callJSON({
     role: 'vision',
-    purpose: isConclusion ? 'Notes·识别结论' : '录题·手写解答',
-    system: isConclusion
-      ? '忠实转写图片中印刷或手写的中文结论与公式。公式用 Markdown/LaTeX，保留单位和符号。不要求解、证明、纠正或补写。看不清用【?】。只输出 JSON 对象 {"text":"转写内容"}。'
+    purpose: noteSection ? 'Notes·识别' + noteSection : '录题·手写解答',
+    system: noteSection
+      ? '忠实转写图片中印刷或手写的' + noteSection + '。保留已有文字、公式、单位及顺序，公式用 Markdown/LaTeX。看不清用【?】，图形保留原图。不要求解、续写证明、纠正或补写。只输出 JSON 对象 {"text":"转写内容"}。'
       : PH.SYSTEM,
     user: [p, { type: 'text', text: PH.USER }],
     signal,

@@ -1,3 +1,4 @@
+import NoteInk from './NoteInk';
 import NoteScratch from './NoteScratch';
 import { isParentDevice } from '../lib/device';
 /**
@@ -109,7 +110,7 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
   const images = useNoteImgs({ markdown: md, masks: note?.masks }, { hide: false });
   const preview = (
     <NoteImgContext.Provider value={images.ctx}>
-      <NoteView markdown={md} />
+      {note && draft === null ? <NoteInk id={note.id} markdown={md}><NoteView markdown={md} /></NoteInk> : <NoteView markdown={md} />}
       {images.viewerEl}
     </NoteImgContext.Provider>
   );
