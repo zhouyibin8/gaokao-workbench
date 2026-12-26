@@ -400,3 +400,24 @@ it('turns in a transcribed written practice without requiring its photo', async 
   await db.kv.put({ key: NOTE_VARIANTS_KEY, value: [{ ...base, doneAt: 2, doneCorrect: false, workText }] });
   expect((await prepareVariantEntry('typed-variant'))?.myAnswerText).toBe(workText);
 });
+
+it('starts optional consolidation or light archive without inventing mastery, reflection, or correction', async () => {
+  const { withoutReflection } = await import('../src/lib/reflection');
+  const { DEFAULT_SETTINGS } = await import('../src/lib/settings');
+  const { dayStart } = await import('../src/lib/srs');
+  const now = new Date(2026, 11, 25, 10).getTime();
+  const batch = Array.from({ length: 34 }, (_, i) => ({ ...newMistake(i < 12 ? '化学' : '生物'),
+    stem: { markdown: '合成题' }, track: i < 12 ? '解题' as const : '背诵' as const }));
+  const saved = batch.map(m => withoutReflection(m, DEFAULT_SETTINGS, now));
+  expect(saved.every(m => m.status === '巩固中' && !m.reflection && !m.core && !m.corrected)).toBe(true);
+  expect(saved[0].srs.nextReviewAt).toBe(dayStart(now, 3));
+  expect(saved[33].srs.nextReviewAt).toBe(dayStart(now, 1));
+  const english = newMistake('英语');
+  expect(withoutReflection(english, DEFAULT_SETTINGS, now)).toMatchObject({ status: '巩固中', srs: { nextReviewAt: Number.MAX_SAFE_INTEGER } });
+  expect(withoutReflection({ ...english, inReview: true }, DEFAULT_SETTINGS, now).srs.nextReviewAt).toBe(dayStart(now, 1));
+  const snap = await (await import('../src/lib/sync')).buildSnapshot();
+  snap.mistakes = saved;
+  const unpacked = (await import('../src/lib/sync')).unpackSnapshot((await import('../src/lib/sync')).packSnapshot(snap));
+  expect(unpacked.mistakes).toEqual(saved);
+  expect(assignment([saved[0]], [], 1, '').questions[0].material).not.toContain('**核心一句话**');
+});

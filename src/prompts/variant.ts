@@ -22,13 +22,13 @@ export const VARIANT_CORE = [
 ].join('\n');
 
 export function generate(subject: string): string {
-  return `你是高考${subject}命题老师。围绕给出的「核心一句话」考的同一考点、同一方法，出 1 道新题。${BRIEF}
+  return `你是高考${subject}命题老师。围绕原题、学生作答、解析、笔记和可选核心句实际体现的考点与方法，出 1 道新题。${BRIEF}
 ${VARIANT_CORE}
 - 不能依赖原题的图；需要图时改成文字描述。
 - 给了【她的笔记】就针对笔记里的易错点设计；给了【已经出过的变式】不要重复；给了【家长要求】按要求调整（难度、题型等），但仍要条件完整、答案唯一。
 - 原题是选择题就出选择题（4 个选项，options 不带"A."），answer 只写字母。
 - answer 写最简最终答案（数值、表达式或字母），不写过程；solution 写简洁解析。
-- 公式 $LaTeX$，化学式 $\\ce{...}$。${LAYOUT}\n- ${STUDY_SCOPE}${subject === '生物' ? '\n- 知识陈述只能依据「核心一句话」和原题，不引入课本外内容。' : ''}
+- 公式 $LaTeX$，化学式 $\\ce{...}$。${LAYOUT}\n- ${STUDY_SCOPE}${subject === '生物' ? '\n- 以原题、校内教材和已有可靠内容为依据，不引入课本外知识。' : ''}
 ${JSON_ONLY}
 changed 一句话写「原题用什么情境考什么 → 新题换成什么情境、什么问法」。
 {"stem":"","options":[],"answer":"","solution":"","changed":""}`;

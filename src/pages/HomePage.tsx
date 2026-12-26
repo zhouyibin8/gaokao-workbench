@@ -1,3 +1,5 @@
+import { skipReflection } from '../lib/reflection';
+import { mistakeTitle } from '../lib/kb';
 import { getNoteVariants, isNewVariant } from '../lib/noteVariants';
 /**
  * 首页 · 今日：看板。
@@ -10,7 +12,7 @@ import { liveNotes } from '../lib/kb';
 import { db } from '../lib/db';
 import { LAST_BACKUP_KEY } from '../lib/backup';
 import { alive, useLive } from '../lib/mistakes';
-import { inDailyReview, isLight, useSettings } from '../lib/settings';
+import { inDailyReview, useSettings } from '../lib/settings';
 import { DAY, dayStart, dueQueue } from '../lib/srs';
 import { causeClusters } from '../lib/stats';
 import { gaokaoTime } from '../lib/settings';
@@ -139,6 +141,7 @@ interface Reminder {
   go: string;
   tone?: 'warn';
   ignore?: string;
+  skipId?: string;
 }
 
 export default function HomePage({ go }: { go: (r: string) => void }) {
@@ -160,11 +163,9 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
   const [dismissed, dismiss] = useDismiss();
   if (!all || !s || !vocab) return <p className="muted">加载中…</p>;
   const now = Date.now();
-  const looped = all.filter((m) => !isLight(m.subject, s));
   const { queue, overflow } = dueQueue(all.filter((m) => inDailyReview(m, s)), now, s.dailyReviewCap);
   const words = { queue: Math.min(vocab.due, s.dailyVocabCap), overflow: Math.max(0, vocab.due - s.dailyVocabCap) };
-  const pending = looped.filter((m) => m.status === '待复盘').sort((a, b) => a.createdAt - b.createdAt);
-  const coreTodo = all.filter((m) => m.core && m.core.status !== '已确认');
+  const pending = all.filter(m => m.status === '待复盘' && !m.microOf && !m.tbCloze).sort((a, b) => a.createdAt - b.createdAt);
   const weekStart = dayStart(now, -((new Date(now).getDay() + 6) % 7));
   const weekNew = all.filter((m) => m.createdAt >= weekStart).length;
   const weekReviews = all.flatMap((m) => m.reviews.filter((r) => r.at >= weekStart));
@@ -221,11 +222,12 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
       key: 'reflect',
       text: (
         <>
-          有 <b>{pending.length}</b> 道错题还没复盘，有空的时候做一下就好<span className="muted small">（{subj(pending)}）</span>
+          有 <b>{pending.length}</b> 道错题还没复盘，有空的时候做一下就好<span className="muted small">（{subj(pending)}）</span><br /><span className="small muted">下一道：{mistakeTitle(pending[0])}</span>
         </>
       ),
       action: '去复盘',
       go: `m/${pending[0].id}`,
+      skipId: pending[0].id,
     });
   if (varTodo)
     reminders.push({
@@ -248,17 +250,6 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
       ),
       action: '去整理',
       go: 'inbox',
-    });
-  if (coreTodo.length)
-    reminders.push({
-      key: 'core',
-      text: (
-        <>
-          有 <b>{coreTodo.length}</b> 条核心一句话待确认
-        </>
-      ),
-      action: '去确认',
-      go: `m/${coreTodo[0].id}`,
     });
   if (backupTime)
     reminders.push({
@@ -293,6 +284,7 @@ export default function HomePage({ go }: { go: (r: string) => void }) {
                 <button className="primary" onClick={() => go(r.go)}>
                   {r.action}
                 </button>
+                {r.skipId && <button onClick={() => void skipReflection(r.skipId!)}>跳过这题复盘</button>}
                 <button className="ghost" onClick={() => dismiss(r.key)} title="今天不再提醒这一条">
                   {r.ignore || '忽略'}
                 </button>

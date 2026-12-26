@@ -1,3 +1,4 @@
+import { skipReflection } from '../lib/reflection';
 import MistakePhotos from '../ui/MistakePhotos';
 import QuestionUnderstanding from '../ui/QuestionUnderstanding';
 import StudyExcerpt from '../ui/StudyExcerpt';
@@ -37,7 +38,7 @@ import { AltSolutionCard, ExperimentCard, FlowCardsCard, IdeaDrillToggle, McqCar
 import CoreSentenceCard, { CitationCheck, Sources, useBioNeedsCheck } from '../ui/CoreSentence';
 import { nodePath } from '../ui/NodePicker';
 import { LookupArea } from '../ui/Lookup';
-import { causesAgree, diagnosisImages, toDiagnosis, useEntryDiagnosis, withCore } from '../lib/entryJobs';
+import { causesAgree, diagnosisImages, toDiagnosis, useEntryDiagnosis } from '../lib/entryJobs';
 import { typeLabel } from '../lib/qtypes';
 
 export const STATUS_TONE: Record<Mistake['status'], 'warn' | 'info' | 'ok' | 'neutral'> = { 待复盘: 'warn', 巩固中: 'info', 待变式验证: 'info', 已掌握: 'ok' };
@@ -111,12 +112,12 @@ function CustomCause({ group, onAdd }: { group: string; onAdd: (code: string) =>
   );
 }
 
-function Reflection({ m }: { m: Mistake }) {
+function Reflection({ m, onSaved }: { m: Mistake; onSaved?: () => void }) {
   // 录题时做过 AI 诊断的，错因先替她预选好，她可以改
   const preset = !m.reflection && !!m.diagnosis?.atEntry && m.diagnosis.causeCodes.length > 0;
   const [codes, setCodes] = useState<string[]>(m.reflection?.causeCodes || (preset ? m.diagnosis!.causeCodes : []));
   const [recent, setRecent] = useState(recentCustomCauses);
-  const [summary, setSummary] = useState('');
+  const [summary, setSummary] = useState(m.reflection?.nextTime || '');
   const toggle = (c: string) => setCodes((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length >= 2 ? [cur[1], c] : [...cur, c]));
   const good = m.outcome === '好题';
   const ok = good || codes.length > 0;
@@ -168,14 +169,16 @@ function Reflection({ m }: { m: Mistake }) {
         <button
           className="primary"
           disabled={!ok}
-          onClick={() => {
+          onClick={async () => {
             rememberCustomCauses(codes);
-            patchMistake(m.id, (x) => ({
+            await patchMistake(m.id, (x) => ({
               ...x,
+              reflectionSkippedAt: undefined,
               reflection: { causeCodes: codes, nextTime: summary.trim(), at: Date.now() },
               // 录题时的诊断：等她自己判断完再算「一致 / 不一致」
               diagnosis: x.diagnosis ? { ...x.diagnosis, agreesWithStudent: causesAgree(x.diagnosis.causeCodes, codes, x.diagnosis.agreesWithStudent) } : x.diagnosis,
             }));
+            onSaved?.();
           }}
         >
           提交复盘
@@ -200,7 +203,7 @@ function DiagnosisCard({ m }: { m: Mistake }) {
     setProgress(0);
     try {
       const { out, sources } = await diagnose(m, await diagnosisImages(m), { onProgress: setProgress });
-      await patchMistake(m.id, (x) => ({ ...x, diagnosis: toDiagnosis(x, out, sources), hintLevelViewed: 0, core: withCore(x, out.core, sources, out.keyStep) }));
+      await patchMistake(m.id, (x) => ({ ...x, diagnosis: toDiagnosis(x, out, sources), hintLevelViewed: 0 }));
     } catch (e) {
       setErr(explainError(e));
     } finally {
@@ -389,6 +392,7 @@ function MicroCardView({ m, go }: { m: Mistake; go: (r: string) => void }) {
 export default function MistakePage({ id, go }: { id: string; go: (r: string) => void }) {
   const m = useLive(() => db.mistakes.get(id), [id]);
   const settings = useSettings();
+  const [editReflection, setEditReflection] = useState(false);
 
   // 在这一页划选、截图、📌 摘进 Note 时，带上这道题的出处和知识点
   useClipContext(m && !m.deletedAt ? { subject: m.subject, nodeIds: m.nodeIds, mistakeId: m.id, hint: noteSeedFrom(m).category, source: mistakeSource(m) } : null, [m?.id, m?.nodeIds?.join(), m?.deletedAt]);
@@ -421,14 +425,16 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
 
 
   const reflected = !!m.reflection;
-  const coreOk = m.core?.status === '已确认';
+  const skipped = !!m.reflectionSkippedAt;
   return (
     <div className="page">
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>
         <h1>
-          {m.subject}错题 <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>
+          {m.subject}错题 <Badge tone={STATUS_TONE[m.status]}>{light && m.srs.nextReviewAt === Number.MAX_SAFE_INTEGER && m.status !== '待复盘' ? '已归档' : m.status}</Badge>
         </h1>
         <div className="row">
+          {m.status === '待复盘' && <button className="ghost" disabled={!settings}
+            onClick={() => void skipReflection(m.id)}>跳过复盘</button>}
           <button onClick={() => go(`edit/${m.id}`)}>编辑</button>
           <button
             className="ghost danger"
@@ -528,12 +534,16 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
       <ReadingCard m={m} />
       <GramCardsCard m={m} go={go} />
 
-      {!reflected ? (
+      {skipped && !editReflection && <div className="row small">
+        <span className="muted">结构化复盘可选</span>
+        <button className="ghost" onClick={() => setEditReflection(true)}>{reflected ? '编辑复盘' : '补做复盘'}</button>
+      </div>}
+      {(editReflection || (!reflected && !skipped)) ? (
         <>
-          <Reflection m={m} />
+          <Reflection m={m} onSaved={() => setEditReflection(false)} />
           <EntryStatus m={m} />
         </>
-      ) : (
+      ) : reflected ? (
         <Card title="① 我的复盘">
           <p>
             {m.reflection!.causeCodes.map((c) => (
@@ -549,7 +559,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
             </button>
           )}
         </Card>
-      )}
+      ) : null}
 
       {m.sheetExplain && (
         <details className="card sheet-explain-saved">
@@ -557,7 +567,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
           <StudyExcerpt mistake={m}><FigMd text={m.sheetExplain} figures={m.images.figures} /></StudyExcerpt>
         </details>
       )}
-      {reflected && <DiagnosisCard m={m} />}
+      {(reflected || (skipped && m.diagnosis)) && <DiagnosisCard m={m} />}
       {reflected && track === '解题' && canSpot(m) && m.reviews.length > 0 && (
         <details className="card spot-wrap">
           <summary>🔍 错解找茬：在我当时的错解上圈出错的那一步</summary>
@@ -565,11 +575,11 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
         </details>
       )}
 
-      {reflected && (
-        <Card title="③ 核心一句话" actions={m.core?.text ? <ClipBtn make={() => coreClip(m)} label="核心一句话存进 Note" /> : undefined}>
-          <CoreSentenceCard key={`${m.core?.aiText ?? ''}|${m.core?.status ?? ''}`} m={m} />
-        </Card>
-      )}
+      <details className="card" open={m.core?.text ? true : undefined}>
+        <summary>核心一句话（选填）</summary>
+        <CoreSentenceCard key={`${m.core?.aiText ?? ''}|${m.core?.status ?? ''}`} m={m} />
+        {m.core?.text && <ClipBtn make={() => coreClip(m)} label="核心一句话存进 Note" />}
+      </details>
 
       {track === '解题' && (
         <Card title="🎯 复习聚焦（可选）">
@@ -599,7 +609,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
 
       {m.status === '待复盘' && (
         <div className="sticky-actions row wrap">
-          <button className="primary" disabled={!reflected || (!coreOk && !lightSubject)} onClick={() => finish(false)}>
+          <button className="primary" disabled={!reflected} onClick={() => finish(false)}>
             {lightSubject ? '完成复盘（归档）' : '完成复盘，开始巩固'}
           </button>
           {lightSubject && (
@@ -612,9 +622,7 @@ export default function MistakePage({ id, go }: { id: string; go: (r: string) =>
               ? '先完成复盘'
               : lightSubject
                 ? `${m.subject}是轻量模式：默认归档。默写、实词、语法填空、好句这类要背的，点「仍加入每日复习」`
-                : !coreOk
-                  ? '先确认核心一句话'
-                  : `${track}：第一次复习在 ${settings ? intervalsFor(settings, track)[0] : ''} 天后`}
+                : `${track}：第一次复习在 ${settings ? intervalsFor(settings, track)[0] : ''} 天后`}
           </span>
         </div>
       )}

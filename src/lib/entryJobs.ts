@@ -102,11 +102,6 @@ export function toDiagnosis(x: Mistake, out: DiagnosisOut, sources: WebSource[],
   };
 }
 
-export function withCore(x: Mistake, core: string, sources: WebSource[], keyStep?: string): Mistake['core'] {
-  if (x.core?.status === '已确认' || !core) return x.core;
-  return { sketch: x.core?.sketch, text: core, aiText: core, keyStep, sources: x.subject === '生物' ? sources : undefined, status: '待确认' };
-}
-
 type EntryResult = Awaited<ReturnType<typeof diagnoseAtEntry>>;
 /** 把录题诊断的结果填进错题：学生自己改过的字段（touched）不覆盖 */
 export function applyEntryDiagnosis(x: Mistake, r: EntryResult): Mistake {
@@ -121,7 +116,6 @@ export function applyEntryDiagnosis(x: Mistake, r: EntryResult): Mistake {
     myChoice: !t.has('mine') && !x.myChoice?.length && x.stem.options?.length && out.mine.length ? out.mine.filter((l) => l.charCodeAt(0) - 65 < x.stem.options!.length) : x.myChoice,
     diagnosis: toDiagnosis(x, out, sources, { atEntry: true, aiAnswer: out.answer || undefined }),
     hintLevelViewed: 0,
-    core: withCore(x, out.core, sources, out.keyStep),
   };
 }
 
