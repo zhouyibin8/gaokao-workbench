@@ -475,6 +475,8 @@ export interface Note {
   sources?: WebSource[];
   /** 插入的图片、手写、文件页（images 表 id，markdown 里写 ![](img:id)） */
   images?: string[];
+  /** 主动保存的复习草稿图片；独立于正文、正式推导。 */
+  scratchImages?: string[];
   /** 挂在知识树哪个节点 / 专题下（课表节点 id 或 tp: 专题 id） */
   nodeId?: string;
   /** 错题自己的笔记（id 固定是 mn_错题id）：标题是这道题的核心一句话、知识点跟着这道题，都不用自己填 */

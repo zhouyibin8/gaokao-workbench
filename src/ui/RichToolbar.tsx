@@ -22,12 +22,18 @@ const PDF_MAX_PAGES = 20;
  * only="images"：只有「＋ 加截图」一个按钮（Note 阅读模式用，图片接在最后）；pasteAnywhere：页面上任何地方粘贴图片都插进来。
  * 编辑框里粘贴、拖进图片也能直接插。
  */
-export default function RichToolbar({ ta, value, onChange, ownerId, only, pasteAnywhere }: { ta: RefObject<HTMLTextAreaElement>; value: string; onChange: (v: string) => void; ownerId: string; only?: 'images'; pasteAnywhere?: boolean }) {
+export default function RichToolbar({ ta, value, onChange, ownerId, only, pasteAnywhere, onAttachmentBusy }: { ta: RefObject<HTMLTextAreaElement>; value: string; onChange: (v: string) => void; ownerId: string; only?: 'images'; pasteAnywhere?: boolean; onAttachmentBusy?: (active: boolean) => void }) {
   const [queue, setQueue] = useState<Blob[]>([]);
   const [shots, setShots] = useState<Blob[]>([]);
   const [pad, setPad] = useState(false);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+
+  const attaching = !!(busy || queue.length || shots.length || pad);
+  useEffect(() => {
+    onAttachmentBusy?.(attaching);
+    return () => onAttachmentBusy?.(false);
+  }, [attaching, onAttachmentBusy]);
 
   /** 把选中的文字用 left/right 包起来；没选中时插入占位。光标放到标记后面，接着写不会写进去 */
   const wrap = (left: string, right: string, hint: string) => {

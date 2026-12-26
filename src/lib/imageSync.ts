@@ -45,7 +45,7 @@ export function imagesToSync(mistakes: Mistake[], notes: Note[]): string[] {
     // 变式题她交的作答（家长后台要看过程）
     for (const v of m.variants) for (const x of v.work || []) s.add(x);
   }
-  for (const n of notes) for (const x of [...(n.images || []), ...noteImageIds(n.markdown)]) s.add(x);
+  for (const n of notes) for (const x of [...(n.images || []), ...(n.scratchImages || []), ...noteImageIds(n.markdown)]) s.add(x);
   return [...s];
 }
 

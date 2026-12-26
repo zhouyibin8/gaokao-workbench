@@ -127,13 +127,13 @@ describe('家长后台：仓库往返', () => {
     const gh = fakeGithub();
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
     await db.mistakes.put(mk({ images: { photos: ['p1'], figures: ['f1'] }, reviews: [{ workImage: 'w1' } as never] }));
-    await db.notes.put(mnote('q1', '![](img:n1)'));
-    for (const id of ['p1', 'f1', 'n1', 'w1']) await db.images.put({ id, mistakeId: 'q1', blob: new Blob([png], { type: 'image/png' }), createdAt: 1 });
-    expect(imagesToSync(await db.mistakes.toArray(), await db.notes.toArray()).sort()).toEqual(['f1', 'n1', 'p1']);
-    expect(await syncImages(gh.f)).toBe(3);
+    await db.notes.put({ ...mnote('q1', '![](img:n1)'), scratchImages: ['scratch'] });
+    for (const id of ['p1', 'f1', 'n1', 'w1', 'scratch']) await db.images.put({ id, mistakeId: 'q1', blob: new Blob([png], { type: 'image/png' }), createdAt: 1 });
+    expect(imagesToSync(await db.mistakes.toArray(), await db.notes.toArray()).sort()).toEqual(['f1', 'n1', 'p1', 'scratch']);
+    expect(await syncImages(gh.f)).toBe(4);
     expect(gh.commits()).toBe(1);
-    expect([...gh.files.keys()].sort()).toEqual(['sync/images/f1.png', 'sync/images/n1.png', 'sync/images/p1.png']);
-    expect((await getImageSync()).done.sort()).toEqual(['f1', 'n1', 'p1']);
+    expect([...gh.files.keys()].sort()).toEqual(['sync/images/f1.png', 'sync/images/n1.png', 'sync/images/p1.png', 'sync/images/scratch.png']);
+    expect((await getImageSync()).done.sort()).toEqual(['f1', 'n1', 'p1', 'scratch']);
     expect(await syncImages(gh.f)).toBe(0);
 
     await db.images.clear();
