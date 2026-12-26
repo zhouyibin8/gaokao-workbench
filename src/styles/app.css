@@ -616,6 +616,8 @@ input.pick { width: 24px; height: 24px; min-height: 0; flex: none; }
 .note-edit { display: grid; gap: 16px; }
 .note-edit.split { grid-template-columns: 1fr 1fr; }
 @media (max-width: 900px) { .note-edit.split { grid-template-columns: 1fr; } }
+.secondary-conclusion label:has(.secondary-field) { display: block; margin-top: 0.65rem; }
+.secondary-field { display: block; width: 100%; font-size: 16px; }
 .note-src { min-height: 60vh; font-family: ui-monospace, Menlo, monospace; font-size: 14px; line-height: 1.6; }
 .note-print { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 22px; }
 .note-print table { border-collapse: collapse; width: 100%; margin: 8px 0; }

@@ -7,6 +7,7 @@
  * 列表按知识结构的专题分组（重点册、创新册讲同一块的放在一起），组里编号 1. 2. 3.
  */
 import { db } from './db';
+import { removeUnusedEntryCaptures } from './originals';
 import { displayPath, knowledgeTree, topicOf, type KNode } from './curriculum/knowledge';
 import type { Subject } from './curriculum';
 import { plainMath, stemTitle } from './clipBuilders';
@@ -163,12 +164,12 @@ export async function pruneNoteImages(id: string) {
   const used = new Set(noteImageIds(n.markdown));
   const all = await db.images.where('mistakeId').equals(id).primaryKeys();
   const unused = all.filter((k) => !used.has(k));
-  if (unused.length) await db.images.bulkDelete(unused);
   // 图删了，它的遮挡框和识别文字也删
   const keep = <T,>(r?: Record<string, T>) => (r ? Object.fromEntries(Object.entries(r).filter(([k]) => used.has(k))) : r);
   const masks = keep(n.masks);
   const imageText = keep(n.imageText);
   if (Object.keys(masks || {}).length !== Object.keys(n.masks || {}).length || Object.keys(imageText || {}).length !== Object.keys(n.imageText || {}).length) await db.notes.update(id, { masks, imageText });
+  await removeUnusedEntryCaptures(id, unused);
 }
 
 /** 列表里笔记的一行预览：去掉图片、原截图 / 出处链接、Markdown 符号，公式换成能读的样子 */
