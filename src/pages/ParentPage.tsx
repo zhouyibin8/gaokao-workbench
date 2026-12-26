@@ -1,3 +1,4 @@
+import { submissionImages } from '../lib/noteVariants';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import { PrintWordPicker } from '../ui/VocabPrint';
 import { loadVocabPrint, selectPrintWords } from '../lib/vocabPrint';
@@ -728,15 +729,19 @@ function Drafts({ drafts, ms, onPrint }: { drafts: VariantDraft[]; ms: Mistake[]
                     </details>
                     {(() => {
                       const v = theirs(d);
-                      if (!v || !(v.work?.length || v.aiCheck || v.myChoice?.length)) return null;
+                      const pending = practice.find(row => row.pid === d.id)?.submission;
+                      const workText = pending ? pending.workText : v?.workText;
+                      const work = pending ? submissionImages(pending) : v?.work || [];
+                      if (!v || !(workText || work.length || v.aiCheck || v.myChoice?.length)) return null;
                       return (
                         <details className="small" open={v.doneCorrect === false}>
                           <summary>她的作答{v.myChoice?.length ? `（选 ${v.myChoice.join('')}）` : ''}</summary>
                           <div className="pimgs">
-                            {(v.work || []).map((id, i) => (
+                            {work.map((id, i) => (
                               <RemoteImg key={id} id={id} label={`作答 ${i + 1}`} />
                             ))}
                           </div>
+                          {workText && <FigMd text={workText} />}
                           {v.aiCheck && (
                             <p>
                               🤖 {v.aiCheck.correct ? '过程没问题' : '过程有问题'}：<FigMd text={v.aiCheck.comment} inline />

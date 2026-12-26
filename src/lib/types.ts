@@ -146,6 +146,7 @@ export interface Variant {
   doneCorrect?: boolean;
   /** 她交的作答（照片 / 草稿板截图，images 表 id，挂在原题下） */
   work?: string[];
+  workText?: string;
   /** 选择题她选的 */
   myChoice?: string[];
   /** AI 对照答案看她的过程 */

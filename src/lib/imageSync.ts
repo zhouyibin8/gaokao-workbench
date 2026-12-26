@@ -1,5 +1,5 @@
 import { getPhotoSyncState } from './photoSyncState';
-import { getNoteVariants } from './noteVariants';
+import { getNoteVariants, submissionImages } from './noteVariants';
 /**
  * 图片同步（给家长后台看）：iPad 把错题、Notes 用到的图片传到私有仓库 `sync/images/图片id.jpg`，
  * 家长的设备需要显示时再按 id 下载（存在本机，下次不用再下）。
@@ -83,7 +83,7 @@ async function syncBatch(f: typeof fetch): Promise<number> {
   const done = new Set(st.done);
   const want = [...new Set([
     ...imagesToSync(await db.mistakes.toArray(), await db.notes.toArray()),
-    ...(await getNoteVariants()).flatMap(v => [...(v.work || []), ...(v.submission?.work ? [v.submission.work] : [])]),
+    ...(await getNoteVariants()).flatMap(v => [...(v.work || []), ...submissionImages(v.submission)]),
   ])].filter(id => !done.has(id));
   if (!want.length) {
     if (st.left) await setImageSync({ left: 0 });

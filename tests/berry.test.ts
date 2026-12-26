@@ -383,3 +383,20 @@ it('keeps first assignments separate from scheduled reviews regardless of source
   expect(rows.filter(v => isDueVariantReview(v, 8))).toEqual([{ doneAt: 1, nextReviewAt: 8 }]);
   expect(isDueVariantReview({ nextReviewAt: 1 }, 8)).toBe(false);
 });
+
+it('turns in a transcribed written practice without requiring its photo', async () => {
+  const { removeVariantWorkImage } = await import('../src/lib/originals');
+  const { NOTE_VARIANTS_KEY, getNoteVariants } = await import('../src/lib/noteVariants');
+  const { prepareVariantEntry } = await import('../src/lib/variantTodo');
+  const photo = 'mock-variant-ocr-photo';
+  const base = { pid: 'typed-variant', groupId: 'g', subject: '数学', sources: [], stem: '测试题', answer: '标准答案',
+    solution: '解析', source: 'ChatGPT', verified: true, createdAt: 1 };
+  const workText = '学生实际作答 $x=2$';
+  await db.kv.put({ key: NOTE_VARIANTS_KEY, value: [{ ...base, submission: { choice: [], work: photo, workText } }] });
+  await db.images.put({ id: photo, mistakeId: 'source-practice-typed-variant', blob: new Blob(['mock']), createdAt: 1 });
+  await removeVariantWorkImage(photo, true);
+  expect(await db.images.get(photo)).toBeUndefined();
+  expect((await getNoteVariants())[0].submission).toEqual({ choice: [], work: undefined, moreWork: undefined, workText });
+  await db.kv.put({ key: NOTE_VARIANTS_KEY, value: [{ ...base, doneAt: 2, doneCorrect: false, workText }] });
+  expect((await prepareVariantEntry('typed-variant'))?.myAnswerText).toBe(workText);
+});

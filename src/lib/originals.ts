@@ -1,6 +1,6 @@
 import { queuePhotoSync } from './photoSyncState';
 import { detachEssayImage, detachMistakeImage, detachNoteImage, IMAGE_DETACHMENTS_KEY, mistakeImageRoles, noteUsesImage, type Detachment } from './imageLinks';
-import { getNoteVariants, NOTE_VARIANTS_KEY } from './noteVariants';
+import { getNoteVariants, NOTE_VARIANTS_KEY, submissionImages } from './noteVariants';
 import type { Mistake } from './types';
 import { db } from './db';
 import { isParentDevice } from './device';
@@ -172,10 +172,11 @@ function historicalSheetPhoto(m: Mistake) {
 export async function variantWorkImages() {
   const mistakes = await db.mistakes.toArray();
   const legacy = mistakes.flatMap(m => m.deletedAt ? [] : m.variants.flatMap(v => !v.pid ? [] : (v.work || []).map(id =>
-    ({ id, pid: v.pid!, owner: m.id, title: v.stem, ready: !!v.doneAt }))));
+    ({ id, pid: v.pid!, owner: m.id, title: v.stem, ready: !!v.doneAt || !!v.workText?.trim() }))));
   const combined = (await getNoteVariants()).flatMap(v =>
-    [...(v.work || []), ...(v.submission?.work ? [v.submission.work] : [])].map(id =>
-      ({ id, pid: v.pid, owner: 'source-practice-' + v.pid, title: v.stem, ready: !!v.doneAt && id !== v.submission?.work })));
+    [...(v.work || []).map(id => ({ id, ready: !!v.doneAt })),
+      ...submissionImages(v.submission).map(id => ({ id, ready: !!v.submission?.workText?.trim() }))].map(row =>
+      ({ ...row, pid: v.pid, owner: 'source-practice-' + v.pid, title: v.stem })));
   return [...legacy, ...combined];
 }
 
@@ -193,7 +194,11 @@ export async function removeVariantWorkImage(id: string, confirmedSingle = false
       updatedAt: Date.now(),
     });
     else await db.kv.put({ key: NOTE_VARIANTS_KEY, value: (await getNoteVariants()).map(v =>
-      v.pid === link.pid ? { ...v, work: v.work?.filter(key => key !== id) } : v) });
+      v.pid === link.pid ? { ...v, work: v.work?.filter(key => key !== id),
+        submission: v.submission && { ...v.submission,
+          work: v.submission.work === id ? undefined : v.submission.work,
+          moreWork: v.submission.moreWork?.filter(key => key !== id) },
+      } : v) });
     if ((await references()).some(record => record.includes(id))) throw Error('这张图仍用于其他记录，未删除');
     await db.images.delete(id);
     await recordDeletedImages([id]);

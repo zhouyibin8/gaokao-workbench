@@ -252,7 +252,7 @@ export default function Tutor({
 export function VariantTutor({ mistake, variant, workBlob }: { mistake: Mistake; variant: import('../lib/types').Variant; workBlob?: Blob }) {
   const context = JSON.stringify({
     题面: variant.stem, 选项: variant.options, 答案: variant.answer,
-    已有解析: variant.solution, 我的选择: variant.myChoice, 作答检查: variant.aiCheck,
+    已有解析: variant.solution, 我的选择: variant.myChoice, 我的作答: variant.workText, 作答检查: variant.aiCheck,
   });
-  return <Tutor m={mistake} variant={variant} workBlob={workBlob} context={context} figures={[...(variant.figures || []), ...(variant.work || [])]} />;
+  return <Tutor m={mistake} variant={variant} workBlob={workBlob} context={context} figures={[...(variant.figures || []), ...(variant.workText?.trim() ? [] : variant.work || [])]} />;
 }

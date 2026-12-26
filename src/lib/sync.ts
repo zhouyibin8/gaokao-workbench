@@ -291,7 +291,10 @@ export async function protectRemovedCaptures(snapshot: Snapshot): Promise<Snapsh
   return { ...snapshot, mistakes, notes, essays, kv: [
     ...snapshot.kv.filter(row => row.key !== CAPTURE_TOMBSTONES && row.key !== IMAGE_DETACHMENTS_KEY).map(row => row.key !== NOTE_VARIANTS_KEY ? row : {
       ...row,
-      value: (row.value as NoteVariant[]).map(v => ({ ...v, work: v.work?.filter(id => !ids.has(id)) })),
+      value: (row.value as NoteVariant[]).map(v => ({ ...v, work: v.work?.filter(id => !ids.has(id)),
+        submission: v.submission && { ...v.submission, work: ids.has(v.submission.work || '') ? undefined : v.submission.work,
+          moreWork: v.submission.moreWork?.filter(id => !ids.has(id)) },
+      })),
     }),
     { key: CAPTURE_TOMBSTONES, value: [...ids] },
     { key: IMAGE_DETACHMENTS_KEY, value: [...unlinked.values()] },
