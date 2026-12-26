@@ -148,7 +148,7 @@ export async function releaseNewEntryOriginals(saved: Mistake): Promise<void> {
 export async function removeUnusedEntryCaptures(owner: string, ids: string[]) {
   if (!ids.length || isParentDevice()) return;
   await db.transaction('rw', tables(), async () => {
-    if (!await db.mistakes.get(owner) && !await db.essays.get(owner)) return;
+    if (!await db.mistakes.get(owner) && !await db.essays.get(owner) && !await db.notes.get(owner)) return;
     const records = await references();
     const removed: string[] = [];
     for (const id of new Set(ids)) {

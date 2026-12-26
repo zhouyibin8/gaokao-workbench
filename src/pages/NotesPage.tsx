@@ -1,3 +1,4 @@
+import SecondaryConclusion from '../ui/SecondaryConclusion';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import { patchMistake } from '../lib/mistakes';
 import FindNoteNodes from '../ui/FindNoteNodes';
@@ -390,6 +391,8 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
           })()}
         </div>
       )}
+      {v !== 'read' && (note.subject === '数学' || note.subject === '物理') &&
+        <SecondaryConclusion key={'secondary-' + note.id} id={note.id} subject={note.subject} title={note.title} markdown={md} onChange={onChange} />}
       {v !== 'read' && <p className="muted small no-print">
         {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，==高亮==，| 表格 |，$公式$。可以插入图片、手绘图或上传 PDF。AI 草稿改过以后标「已修改」。
       </p>}
