@@ -5,7 +5,7 @@ import type { Mistake } from './types';
 import { db } from './db';
 import { isParentDevice } from './device';
 import { origLink } from './noteTidy';
-import { exportBackup, LAST_BACKUP_KEY } from './backup';
+import { LAST_BACKUP_KEY } from './backup';
 
 export const CAPTURE_TOMBSTONES = 'capture-tombstones';
 
@@ -76,7 +76,7 @@ async function scan() {
 export function candidates() {
   return db.transaction('r', tables(), scan);
 }
-export async function release(chosen: Candidate[], freshId?: string, expectedMarkdown?: string) {
+export async function release(chosen: Candidate[], freshId?: string, expectedMarkdown?: string, confirmedSingle = false) {
   if (isParentDevice()) throw Error('请在学生设备管理图片');
   await db.transaction('rw', tables(), async () => {
     const backup = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
@@ -84,7 +84,9 @@ export async function release(chosen: Candidate[], freshId?: string, expectedMar
     for (const item of chosen) {
       const { id, owner, kind } = item;
       if (!safe.some((x) => JSON.stringify(x) === JSON.stringify(item))) throw Error('图片或引用已变化，请重新预览');
-      if (freshId ? freshId !== owner || kind !== 'question' : !backup || backup < item.at) throw Error('请先备份');
+      const safeSingle = confirmedSingle && chosen.length === 1;
+      if (freshId ? freshId !== owner || kind !== 'question' : !safeSingle && (!backup || backup < item.at))
+        throw Error('请先备份');
       if (kind === 'question') {
         const m = (await db.mistakes.get(owner))!;
         if (freshId) {
@@ -114,17 +116,8 @@ export async function release(chosen: Candidate[], freshId?: string, expectedMar
 export async function removeOriginal(owner: string, id: string, markdown: string) {
   const item = (await candidates()).find((x) => x.kind === 'note' && x.owner === owner && x.id === id);
   if (!item) throw Error('无法安全删除。请检查这张图是否还用于插图、遮挡、识别文字或其他记录，或图片归属无法核实。');
-  if (Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0) < item.at) {
-    if (!confirm('这张图尚未备份。先下载完整本地备份？')) return false;
-    const { blob, name } = await exportBackup();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-  }
-  if (!confirm('请确认已保存备份。删除这一张原截图和本篇对应链接？保留正文及其他图片，不清除 GitHub 图片或历史。')) return false;
-  await release([item], undefined, markdown);
+  if (!confirm('删除这一张原截图和本篇对应链接？正文及其他图片会保留。')) return false;
+  await release([item], undefined, markdown, true);
   return true;
 }
 
@@ -186,14 +179,14 @@ export async function variantWorkImages() {
   return [...legacy, ...combined];
 }
 
-export async function removeVariantWorkImage(id: string) {
+export async function removeVariantWorkImage(id: string, confirmedSingle = false) {
   if (isParentDevice()) throw Error('请在学生设备管理图片');
   await db.transaction('rw', tables(), async () => {
     const links = (await variantWorkImages()).filter(row => row.id === id);
     const link = links[0];
     const image = await db.images.get(id);
     if (!link?.ready || links.length !== 1 || !image || image.mistakeId !== link.owner) throw Error('原作答未完成、所有权不明或另有引用');
-    if (Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0) < image.createdAt) throw Error('请先备份');
+    if (!confirmedSingle && Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0) < image.createdAt) throw Error('请先备份');
     const m = await db.mistakes.get(link.owner);
     if (m) await db.mistakes.update(m.id, {
       variants: m.variants.map(v => v.pid === link.pid ? { ...v, work: v.work?.filter(key => key !== id) } : v),
@@ -270,14 +263,14 @@ export async function inspectImageUsage(id: string): Promise<ImageUse[]> {
   return uses;
 }
 
-export async function detachAndRemoveImage(id: string, chosen: Detachment[], expected?: ImageUse[]) {
+export async function detachAndRemoveImage(id: string, chosen: Detachment[], expected?: ImageUse[], confirmedSingle = false) {
   if (isParentDevice()) throw Error('请在学生设备管理图片');
   return db.transaction('rw', tables(), async () => {
     const image = await db.images.get(id);
     if (!image) throw Error('图片已不存在，请刷新');
     if (image.mistakeId === '_parent' || image.mistakeId === '_remote') throw Error('这是家长下发或远端缓存的图片，请从来源记录处理');
     const backup = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
-    if (!backup || backup < image.createdAt) throw Error('请先导出备份');
+    if (!confirmedSingle && (!backup || backup < image.createdAt)) throw Error('请先导出备份');
     const uses = await inspectImageUsage(id);
     if (expected && JSON.stringify(expected) !== JSON.stringify(uses)) throw Error('引用已变化，请重新核对');
     if (!chosen.length && uses.length) throw Error('图片已有引用，请重新核对');
@@ -313,13 +306,4 @@ export async function rememberDetachments(chosen: Detachment[]) {
   const all = new Map([...(old || []), ...chosen].map(entry => [JSON.stringify(entry), entry]));
   await db.kv.put({ key: IMAGE_DETACHMENTS_KEY, value: [...all.values()] });
   await queuePhotoSync();
-}
-
-export async function downloadImageBackup() {
-  const { blob, name } = await exportBackup();
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

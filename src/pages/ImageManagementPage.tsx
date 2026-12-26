@@ -5,7 +5,7 @@ import { getNoteVariants } from '../lib/noteVariants';
 import { useState } from 'react';
 import { db } from '../lib/db';
 import { isParentDevice } from '../lib/device';
-import { exportBackup, LAST_BACKUP_KEY } from '../lib/backup';
+import { exportBackup } from '../lib/backup';
 import { formatBytes } from '../lib/image';
 import { useImageURL, useLive } from '../lib/mistakes';
 import { candidates, release, removeVariantWorkImage, variantWorkImages, workImagesWithOtherReferences, inspectImageUsage, detachAndRemoveImage, type ImageUse } from '../lib/originals';
@@ -28,7 +28,7 @@ export default function ImageManagementPage() {
   const [kind, setKind] = useState<Category>('全部');
   const [cleanable, setCleanable] = useState(false);
   const [page, setPage] = useState(0);
-  const [details, setDetails] = useState<{ id: string; at: number; external: boolean; uses: ImageUse[] }>();
+  const [details, setDetails] = useState<{ id: string; external: boolean; uses: ImageUse[] }>();
   const [picked, setPicked] = useState<Detachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -85,27 +85,25 @@ export default function ImageManagementPage() {
       return false;
     }
   }
-  async function remove(id: string, createdAt: number) {
+  async function remove(id: string) {
     if (busy) return;
     setBusy(true);
     try {
-      const saved = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
-      if ((!saved || saved < createdAt) && (!confirm('先导出完整备份？') || !await backup())) return;
       const candidate = index?.safe.find(row => row.id === id);
-      if (!confirm(candidate ? '请确认备份已经保存。删除这张原截图，保留文字与其他图片？'
-        : '请确认备份已经保存。删除这张变式作答照片，保留交卷结果、答案与追问？')) return;
-      if (candidate) await release([candidate]);
-      else await removeVariantWorkImage(id);
+      if (!confirm(candidate ? '删除这张原截图，保留文字与其他图片？'
+        : '删除这张变式作答照片，保留交卷结果、答案与追问？')) return;
+      if (candidate) await release([candidate], undefined, undefined, true);
+      else await removeVariantWorkImage(id, true);
       setMessage('已删除所选图片。');
     } catch (error) { setMessage(error instanceof Error ? error.message : '图片未删除。'); }
     finally { setBusy(false); }
   }
 
-  async function inspect(id: string, at: number, owner: string) {
+  async function inspect(id: string, owner: string) {
     setBusy(true);
     setPicked([]);
     try {
-      setDetails({ id, at, external: owner === '_remote' || owner === '_parent', uses: await inspectImageUsage(id) });
+      setDetails({ id, external: owner === '_remote' || owner === '_parent', uses: await inspectImageUsage(id) });
     } catch { setMessage('暂时无法查看图片关联，请重试。'); }
     finally { setBusy(false); }
   }
@@ -113,13 +111,11 @@ export default function ImageManagementPage() {
     if (!details || details.external || busy) return;
     setBusy(true);
     try {
-      const saved = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
-      if ((!saved || saved < details.at) && (!confirm('先导出完整备份？') || !await backup())) return;
       const message = picked.length
-        ? '请确认备份已保存。将解除 ' + picked.length + ' 条所选关联。相关记录可能少一张配图、作答或原稿照片。还有其他引用时会保留图片。继续？'
-        : '请确认备份已保存。移除这张未发现本机引用的图片？私库和其他设备的文件不在本次操作范围内。';
+        ? '将解除 ' + picked.length + ' 条所选关联。相关记录可能少一张配图、作答或原稿照片。还有其他引用时会保留图片。继续？'
+        : '移除这张未发现本机引用的图片？私库和其他设备的文件不在本次操作范围内。';
       if (!confirm(message)) return;
-      const deleted = await detachAndRemoveImage(details.id, picked, details.uses);
+      const deleted = await detachAndRemoveImage(details.id, picked, details.uses, true);
       setDetails(undefined);
       setMessage(deleted ? '已从本机删除所选图片。' : '已解除所选关联，其他记录仍在使用这张图片。');
     } catch (error) { setMessage(error instanceof Error ? error.message : '图片未删除。'); }
@@ -160,7 +156,7 @@ export default function ImageManagementPage() {
       })}
       {details.external ? <p>这是远端缓存或家长上传的图。请从家长变式编辑或对应原记录处理。</p>
         : <button disabled={busy || (!!details.uses.length && !picked.length)} onClick={applyDetails}>
-          {details.uses.length ? '解除所选关联' : '备份并从本机移除'}
+          {details.uses.length ? '解除所选关联' : '从本机移除'}
         </button>}
     </section>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
@@ -174,9 +170,9 @@ export default function ImageManagementPage() {
           <Preview id={row.id} label={link?.title || '本机图片'} />
           <div>{link?.category || '其他'} · {formatBytes(row.blob.size)}</div>
           {link ? <a href={link.href}>{link.title}</a> : <p className="muted">暂无可直接打开的题目或笔记</p>}
-          <div><button disabled={busy} onClick={() => inspect(row.id, row.createdAt, row.mistakeId)}>查看使用位置</button></div>
+          <div><button disabled={busy} onClick={() => inspect(row.id, row.mistakeId)}>查看使用位置</button></div>
           {(safe || work)
-            ? <div><button disabled={busy} onClick={() => remove(row.id, row.createdAt)}>{safe ? '删除原截图' : '删除作答照片'}</button></div>
+            ? <div><button disabled={busy} onClick={() => remove(row.id)}>{safe ? '删除原截图' : '删除作答照片'}</button></div>
             : null}
         </article>];
       })}

@@ -1,6 +1,5 @@
 import { detachMistakeImage, mistakeImageRoles } from '../lib/imageLinks';
-import { downloadImageBackup, rememberDetachments } from '../lib/originals';
-import { LAST_BACKUP_KEY } from '../lib/backup';
+import { rememberDetachments } from '../lib/originals';
 import { queuePhotoSync } from '../lib/photoSyncState';
 import MistakePhotos from '../ui/MistakePhotos';
 import FindNoteNodes from '../ui/FindNoteNodes';
@@ -445,13 +444,7 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
       let final: Mistake = { ...cur, keepOriginalCapture: editId ? cur.keepOriginalCapture : keepOriginal || undefined, stem: { ...cur.stem, markdown: cur.stem.markdown.trim() } };
       const selected = editId ? [...removed].filter(id => mistakeImageRoles(final).some(row => row.id === id)) : [];
       if (selected.length) {
-        const backup = Number((await db.kv.get(LAST_BACKUP_KEY))?.value || 0);
-        const pictures = await db.images.bulkGet(selected);
-        if (!backup || pictures.some(image => image && image.createdAt > backup)) {
-          if (!confirm('先导出完整备份，再移除已选图片？')) return;
-          await downloadImageBackup();
-        }
-        if (!confirm('请确认备份已保存。保存时仅移除本题选中的 ' + selected.length + ' 张图片。题面或答案可能缺图，其他记录仍引用的图片会保留。继续？')) return;
+        if (!confirm('保存时仅移除本题选中的 ' + selected.length + ' 张图片。题面或答案可能缺图，其他记录仍在使用的图片会保留。继续？')) return;
         for (const id of selected) final = detachMistakeImage(final, id);
       }
       detachDraft(cur.id);
