@@ -1,3 +1,4 @@
+import { tidyNoteTranscript } from './mathtext';
 import { conclusionSuggestion } from './secondaryConclusion';
 import {answerOrigin} from '../lib/entryAnswers';
 /**
@@ -200,11 +201,11 @@ export async function explainSheetItem(
 export async function transcribeHandwriting(b: Blob, signal?: AbortSignal, kind: 'work' | 'conclusion' | 'proof' | 'note' = 'work'): Promise<string> {
   const p = await img(b);
   const noteSection = kind === 'work' ? '' : kind === 'proof' ? '证明或推导' : kind === 'note' ? '笔记正文' : '结论';
-  return tidyMarkdown((await callJSON({
+  return (noteSection ? tidyNoteTranscript : tidyMarkdown)((await callJSON({
     role: 'vision',
     purpose: noteSection ? 'Notes·识别' + noteSection : '录题·手写解答',
     system: noteSection
-      ? '忠实转写图片中印刷或手写的' + noteSection + '。保留已有文字、公式、单位及顺序，公式用 Markdown/LaTeX。看不清用【?】，图形保留原图。不要求解、续写证明、纠正或补写。只输出 JSON 对象 {"text":"转写内容"}。'
+      ? '忠实转写图片中印刷或手写的' + noteSection + '。保留已有文字、公式、单位及顺序，按原文分段或分条，段落间留空行。行内公式用 $...$，独立公式用 $$...$$ 单独成段。看不清用【?】，图形保留原图。不要求解、续写证明、纠正或补写。只输出 JSON 对象 {"text":"转写内容"}。'
       : PH.SYSTEM,
     user: [p, { type: 'text', text: PH.USER }],
     signal,
