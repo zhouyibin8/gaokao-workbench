@@ -731,7 +731,7 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
         )}
       </Card>
 
-      <QuestionUnderstanding options={m.stem.options} value={m.understanding}
+      <QuestionUnderstanding compact options={m.stem.options} value={m.understanding}
         onChange={understanding => update(x => ({ ...x, understanding }))} />
       <Card title="③ 我的解答（可选）">
         {m.stem.options && (

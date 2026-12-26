@@ -2,17 +2,17 @@ import { useState } from 'react';
 import { candidates, release, type Candidate } from '../lib/originals';
 import { formatBytes } from '../lib/image';
 import { isParentDevice } from '../lib/device';
-export default function Storage({ backup }: { backup: () => Promise<boolean> }) {
+export default function Storage({ backup, include, scope }: { backup: () => Promise<boolean>; include?: (row: Candidate) => boolean; scope?: string }) {
   const [rows, set] = useState<Candidate[]>();
   const [pick, select] = useState<string[]>([]);
   const [questionsOnly, setQuestionsOnly] = useState(true);
   const [saved, ready] = useState(false);
   if (isParentDevice()) return null;
-  const visible = rows?.filter(r => !questionsOnly || r.kind === 'question') || [];
+  const visible = rows?.filter(r => (!questionsOnly || r.kind === 'question') && (!include || include(r))) || [];
   const selected = visible.filter(r => pick.includes(r.id));
   return (
     <details>
-      <summary>管理本机原图 · 不清除 GitHub 文件和历史</summary>
+      <summary>管理本机原图{scope && ' · ' + scope} · 不清除 GitHub 文件和历史</summary>
       <button
         onClick={async () => {
           set(await candidates());

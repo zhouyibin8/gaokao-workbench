@@ -15,7 +15,9 @@ export default function EntryNoteDraft({ mistake, pending, onAppend, onRemove, d
   disabled: boolean;
 }) {
   const [question, setQuestion] = useState('');
-  const [scopes, setScopes] = useState<string[]>([]);
+  const [scopeOverride, setScopes] = useState<string[]>();
+  const scopes = scopeOverride || Object.entries(mistake.understanding || {})
+    .filter(([, value]) => value === '不懂' || value === '不确定').map(([key]) => key);
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

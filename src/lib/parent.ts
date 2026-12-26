@@ -278,6 +278,8 @@ export function mistakeBlock(m: Mistake, note: Note | undefined, o: BlockOpts): 
   if (ol) out.push('', ol);
   out.push('', `**标准答案**（${answerOrigin(m.answerKey)}）：${answerText(m)}`);
   if (m.myChoice?.length || m.myAnswerText) out.push(`**她当时的答案**：${[m.myChoice?.join(''), m.myAnswerText].filter(Boolean).join(' ')}`);
+  const marked = Object.entries(m.understanding || {});
+  if (marked.length) out.push('**学生明确标记**：' + marked.map(([scope, label]) => scope + '（' + label + '）').join('、'));
   if (m.reflection?.causeCodes.length) out.push(`**错因**：${m.reflection.causeCodes.map(causeName).join('、')}`);
   if (m.reflection?.nextTime) out.push(`**她的总结**：${m.reflection.nextTime}`);
   if (m.core?.text) out.push(`**核心一句话**${m.core.status === '待确认' ? '（还没确认）' : ''}：${m.core.text}`);

@@ -1,3 +1,4 @@
+import BrowseDates, { inBrowseDates, useBrowseDates } from '../ui/BrowseDates';
 import type { Detachment } from '../lib/imageLinks';
 import { noteImageIds } from '../lib/noteImages';
 import { getNoteVariants } from '../lib/noteVariants';
@@ -23,6 +24,7 @@ function Preview({ id, label }: { id: string; label: string }) {
 }
 
 export default function ImageManagementPage() {
+  const dates = useBrowseDates('images');
   const [kind, setKind] = useState<Category>('全部');
   const [cleanable, setCleanable] = useState(false);
   const [page, setPage] = useState(0);
@@ -32,8 +34,9 @@ export default function ImageManagementPage() {
   const [message, setMessage] = useState('');
   const requested = new URLSearchParams(location.hash.split('?')[1] || '').get('image');
   const index = useLive(async () => {
-    const [keys, mistakes, notes, works, safe, combinations, essays, prompts] = await Promise.all([
-      db.images.toCollection().primaryKeys(), db.mistakes.toArray(), db.notes.toArray(), variantWorkImages(), candidates(), getNoteVariants(), db.essays.toArray(), db.essayPrompts.toArray(),
+    const savedDates = new Map<string, number>();
+    const [_, mistakes, notes, works, safe, combinations, essays, prompts] = await Promise.all([
+      db.images.each(row => { savedDates.set(row.id, row.mistakeId === '_remote' ? 0 : row.createdAt); }), db.mistakes.toArray(), db.notes.toArray(), variantWorkImages(), candidates(), getNoteVariants(), db.essays.toArray(), db.essayPrompts.toArray(),
     ]);
     const links = new Map<string, Link>();
     const map = (ids: (string | undefined)[], link: Link) => ids.forEach(id => { if (id && !links.has(id)) links.set(id, link); });
@@ -53,10 +56,13 @@ export default function ImageManagementPage() {
     for (const work of works) map([work.id], { category: '变式作答', title: work.title.slice(0, 48), href: '#/variants' });
     const referenced = new Set(await workImagesWithOtherReferences(works));
     const allowed = new Map(works.filter(row => row.ready && !referenced.has(row.id)).map(row => [row.id, row.owner]));
-    return { keys, links, safe, allowed };
+    return { savedDates, links, safe, allowed };
   }, []);
-  const matching = (index?.keys || []).filter(id =>
-    (kind === '全部' || (index?.links.get(id)?.category || '其他') === kind) &&
+  const onDate = (id: string) => inBrowseDates(index?.savedDates.get(id) || 0, dates);
+  const inCategory = (id: string) => kind === '全部' || (index?.links.get(id)?.category || '其他') === kind;
+  const matching = [...(index?.savedDates.keys() || [])].filter(id =>
+    onDate(id) &&
+    inCategory(id) &&
     (!cleanable || index?.allowed.has(id) || index?.safe.some(row => row.id === id)));
   const requestedIndex = requested ? matching.indexOf(requested) : -1;
   if (requestedIndex > 0) matching.unshift(matching.splice(requestedIndex, 1)[0]);
@@ -122,17 +128,22 @@ export default function ImageManagementPage() {
 
   if (isParentDevice()) return <p className="muted">请在学生设备打开图片管理。</p>;
   return <div className="page">
-    <h1>图片管理 <span className="small muted">{index?.keys.length ?? '…'} 张本机图片</span></h1>
+    <h1>图片管理 <span className="small muted">{index?.savedDates.size ?? '…'} 张本机图片</span></h1>
     <div className="row wrap">
-      <label>类型 <select value={kind} onChange={e => { setKind(e.target.value as Category); setPage(0); }}>
+      <BrowseDates range={{ ...dates, change(value) { dates.change(value); setPage(0); setDetails(undefined); } }} />
+      <label>类型 <select value={kind} onChange={e => { setKind(e.target.value as Category); setPage(0); setDetails(undefined); }}>
         {categories.map(category => <option key={category}>{category}</option>)}
       </select></label>
-      <label><input type="checkbox" checked={cleanable} onChange={e => { setCleanable(e.target.checked); setPage(0); }} /> 只看可清理</label>
+      <label><input type="checkbox" checked={cleanable} onChange={e => { setCleanable(e.target.checked); setPage(0); setDetails(undefined); }} /> 只看可清理</label>
     </div>
-    <Storage backup={backup} />
+    {requested && dates.today && index?.savedDates.has(requested) && !onDate(requested) &&
+      <p className="small muted">这张图片不在今天的范围。切换「全部」后可查看。</p>}
+    <Storage key={JSON.stringify([dates.today, dates.start, kind])} backup={backup}
+      scope={(dates.today ? '今天' : '全部日期') + (kind === '全部' ? '' : ' · ' + kind)}
+      include={row => onDate(row.id) && inCategory(row.id)} />
     <p className="small muted">点缩略图查看大图。逐张查看使用位置，确认要解除的关联。私库文件另行预览清理。</p>
     {message && <p role="status">{message}</p>}
-    {details && <section className="card" aria-label="图片使用位置">
+    {details && matching.includes(details.id) && <section className="card" aria-label="图片使用位置">
       <div className="row wrap"><h2>图片使用位置</h2><button onClick={() => setDetails(undefined)}>关闭</button></div>
       <Preview id={details.id} label="当前图片" />
       {!details.uses.length && <p>未发现本机关联。无法核实其他设备或私库里的引用。</p>}
@@ -170,7 +181,7 @@ export default function ImageManagementPage() {
         </article>];
       })}
     </div>
-    {index && !matching.length && <p className="muted">没有符合条件的本机图片。</p>}
+    {index && !matching.length && <p className="muted">没有符合条件的本机图片。{dates.today ? '可切换到「全部」。' : ''}</p>}
     {matching.length > pageSize && <div className="row wrap">
       <button disabled={current === 0} onClick={() => setPage(current - 1)}>上一页</button>
       <span>第 {current + 1} / {Math.ceil(matching.length / pageSize)} 页</span>

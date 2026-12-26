@@ -34,6 +34,7 @@ export function assignment(ms: Mistake[], ns: Note[], perQ: number, ask: string,
       STUDY_SCOPE, transfer,
       version === 1 ? variantRules(perQ, ask, true) :
         '遵循 groups 与家长要求，优先自然融合，不为凑数强拼。无合理组合可跳过。配图须可独立理解，独立验算。家长要求：' + ask,
+      '优先针对学生明确标为“不懂”或“不确定”的选项／小问设计迁移练习。未标记的部分掌握情况未知。',
       '每日上限优先，每题题量仅是建议，允许少出或跳过。',
       version === 1 ? FORMAT_SPEC :
         '按 groups 出题，每组最多 quantity 道。组合成员须在同一道题中共同考查，不能拆成几道互不相关的题。输出 {"format":"gaokao-variants","version":2,"requestId":"原编号","items":[{"groupId":"g1","sources":[{"kind":"note","id":"原编号"}],"stem":"题干","options":[],"answer":"答案","solution":"独立验算后的解析","changed":"各来源如何共同考查"}]}。复制组 ID 和完整 sources，顺序同请求。仅按独立 Note 正文出题，不虚构错因、原题或掌握证据。',
