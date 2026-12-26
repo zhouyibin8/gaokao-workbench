@@ -1,7 +1,9 @@
+import NoteInk from '../ui/NoteInk';
 import NoteScratch from '../ui/NoteScratch';
 import StructuredNoteView from '../ui/StructuredNoteView';
 import { readConclusion, writeConclusion, blankConclusion } from '../lib/secondaryConclusion';
-import SecondaryConclusion from '../ui/SecondaryConclusion';
+import SecondaryConclusion, { SectionImage } from '../ui/SecondaryConclusion';
+import { insertImageTranscript } from '../lib/noteImages';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import { patchMistake } from '../lib/mistakes';
 import FindNoteNodes from '../ui/FindNoteNodes';
@@ -51,6 +53,18 @@ const defaultView = (n: Note) => (n.status !== 'AI 草稿' && (plainText(n.markd
 const SUBJECTS: NoteSubject[] = ['数学', '物理', '化学', '生物', '英语', '语文'];
 const CAT_LABEL: Record<string, string> = { 节: '按节' };
 const NOTES_PRINT = 'notesPrint';
+
+function NoteImageRecognition({ markdown, onChange }: { markdown: string; onChange: (value: string) => void }) {
+  const ids = noteImages(markdown);
+  if (!ids.length) return null;
+  return <details className="no-print">
+    <summary>识别笔记图片</summary>
+    <div className="row wrap">{[...new Set(ids)].map(id =>
+      <SectionImage key={id} id={id} label="笔记图片" kind="note"
+        onRecognized={text => onChange(insertImageTranscript(markdown, id, text))} />
+    )}</div>
+  </details>;
+}
 
 function NewNote({ initialSubject, seed, onCreated, onCancel }: { initialSubject: NoteSubject; seed?: NoteSeed | null; onCreated: (id: string) => void; onCancel: () => void }) {
   const [subject, setSubject] = useState(initialSubject);
@@ -169,6 +183,7 @@ function NewNote({ initialSubject, seed, onCreated, onCancel }: { initialSubject
             <RichToolbar ta={editor} value={markdown} onChange={changeMarkdown} ownerId={id} onAttachmentBusy={setAttachmentBusy} />
             <textarea ref={editor} autoFocus aria-label="笔记正文" placeholder="直接写笔记…" className="secondary-field" rows={8}
               value={markdown} onChange={e => changeMarkdown(e.target.value)} />
+            <NoteImageRecognition markdown={markdown} onChange={changeMarkdown} />
           </>}
         <details onToggle={e => setShowMistakes(e.currentTarget.open)}>
           <summary>关联错题（选填）{selected.length ? ' · ' + selected.length + ' 道' : ''}</summary>
@@ -452,6 +467,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
           {msg && <p className="small ok-text">{msg}</p>}
         </div>
       )}
+      {!structured && !isParentDevice() && <NoteImageRecognition markdown={md} onChange={onChange} />}
       {v === 'read' && !isParentDevice() && <NoteScratch key={'scratch-' + note.id} id={note.id} />}
       {v !== 'read' && structured && <details className="no-print"><summary>编辑 Markdown 原文</summary>
         <RichToolbar ta={ta} value={md} onChange={onChange} ownerId={note.id} />
@@ -467,7 +483,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         {v !== 'edit' && (
           <article className={`note-print ${v === 'read' ? 'note-read' : ''}`}>
             <NoteImgContext.Provider value={imgs.ctx}>
-              <StructuredNoteView markdown={md} />
+              {v === 'read' ? <NoteInk id={note.id} markdown={md}><StructuredNoteView markdown={md} /></NoteInk> : <StructuredNoteView markdown={md} />}
             </NoteImgContext.Provider>
           </article>
         )}
@@ -942,7 +958,7 @@ export function NoteReviewPage({ go }: { go: (r: string) => void }) {
             )}
             <article className="note-print note-read">
               <NoteImgContext.Provider value={imgs.ctx}>
-                <StructuredNoteView markdown={note.markdown} />
+                <NoteInk id={note.id} markdown={note.markdown}><StructuredNoteView markdown={note.markdown} /></NoteInk>
               </NoteImgContext.Provider>
             </article>
             <div className="row wrap nr-rate">

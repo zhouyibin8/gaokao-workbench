@@ -311,7 +311,7 @@ export default function App() {
         <PhotoSyncStatus />
         <Suspense fallback={<p className="muted">加载中…</p>}>{el}</Suspense>
       </main>
-      <DraftPaper route={route} />
+      {head !== 'note' && head !== 'note-review' && <DraftPaper route={route} />}
       <ClipHost go={go} />
     </div>
   );

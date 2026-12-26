@@ -5,17 +5,18 @@
  * - 笔迹按 Pencil 压力变粗细、起笔收笔带笔锋（lib/ink.ts）。
  * - 「完成」后页面又能滚动、能点，草稿留在原题上跟着页面走；换页面或点「清掉」才没。只在这一屏，不保存。
  */
-import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { fillPen, nearStroke, strokeMarker, type InkPt } from '../lib/ink';
 
-interface DStroke {
-  tool: 'pen' | 'hl';
-  color: string;
-  size: number;
-  /** 页面坐标（含滚动），第三个数是压力 */
-  pts: InkPt[];
-  pressure: boolean;
+import type { DraftStroke as DStroke } from '../lib/noteInk';
+
+interface Scope {
+  anchor: RefObject<HTMLElement>;
+  saved?: DStroke[];
+  otherLayout: boolean;
+  onSave: (strokes: DStroke[], deleteAll?: boolean) => Promise<void>;
 }
+const noStrokes: DStroke[] = [];
 
 const COLORS = [
   { c: '#1f2328', name: '黑' },
@@ -50,8 +51,13 @@ function press(fn: () => void) {
   };
 }
 
-export default function DraftPaper({ route }: { route: string }) {
+export default function DraftPaper({ route, scope }: { route: string; scope?: Scope }) {
   const [on, setOn] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const saved = scope?.saved ?? noStrokes;
   // 工具条在上面还是下面（挡住题目时换个位置），记住
   const [atBottom, setAtBottom] = useState(() => localStorage.getItem('draftBarBottom') === '1');
   const [tool, setTool] = useState<Tool>('pen');
@@ -96,8 +102,12 @@ export default function DraftPaper({ route }: { route: string }) {
     const ctx = c.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
-    // 页面坐标 → 屏幕：减去滚动
-    ctx.setTransform(dpr, 0, 0, dpr, -window.scrollX * dpr, -window.scrollY * dpr);
+    const bounds = scopeRef.current?.anchor.current?.getBoundingClientRect();
+    if (bounds) {
+      c.style.clipPath = 'inset(' + [bounds.top, W - bounds.right, H - bounds.bottom, bounds.left]
+        .map(value => Math.max(0, value) + 'px').join(' ') + ')';
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, (bounds?.left ?? -window.scrollX) * dpr, (bounds?.top ?? -window.scrollY) * dpr);
     return ctx;
   };
   const paintOne = (ctx: CanvasRenderingContext2D, s: DStroke, done: boolean) => {
@@ -143,13 +153,27 @@ export default function DraftPaper({ route }: { route: string }) {
 
   // 换页面：草稿清掉、退出
   useEffect(() => {
-    strokes.current = [];
+    strokes.current = saved;
     undoStack.current = [];
     redoStack.current = [];
     bump();
     setOn(false);
     drawBase();
-  }, [route, drawBase]);
+  }, [route, drawBase, saved]);
+
+  const finish = async () => {
+    if (!scope) return setOn(false);
+    setSaving(true);
+    setNotice('');
+    try {
+      await scope.onSave(strokes.current);
+      setOn(false);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // 页面滚动 / 转屏：草稿跟着原题走
   useEffect(() => {
@@ -190,7 +214,10 @@ export default function DraftPaper({ route }: { route: string }) {
     };
   }, [on, drawBase]);
 
-  const pt = (e: PointerEvent | RPointerEvent): InkPt => [e.clientX + window.scrollX, e.clientY + window.scrollY, e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5];
+  const pt = (e: PointerEvent | RPointerEvent): InkPt => {
+    const bounds = scope?.anchor.current?.getBoundingClientRect();
+    return [e.clientX - (bounds?.left ?? -window.scrollX), e.clientY - (bounds?.top ?? -window.scrollY), e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5];
+  };
   const isPen = (e: RPointerEvent) => e.pointerType === 'pen' || e.pointerType === 'mouse';
   const eraseAt = ([x, y]: InkPt) => {
     const left = strokes.current.filter((s) => !nearStroke(s.pts, x, y, 10 + s.size / 2));
@@ -204,6 +231,8 @@ export default function DraftPaper({ route }: { route: string }) {
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (isPen(e)) {
+      const bounds = scope?.anchor.current?.getBoundingClientRect();
+      if (saving || bounds && (e.clientX < bounds.left || e.clientX > bounds.right || e.clientY < bounds.top || e.clientY > bounds.bottom)) return;
       // 笔落下：手掌的触摸全部作废
       penDown.current = true;
       touches.current.clear();
@@ -351,9 +380,26 @@ export default function DraftPaper({ route }: { route: string }) {
           >
             ⇅
           </button>
-          <button className="primary" {...press(() => setOn(false))}>
-            完成
+          {scope && <button disabled={saving} {...press(() => {
+            setAll(saved, false);
+            undoStack.current = [];
+            redoStack.current = [];
+            setOn(false);
+          })}>取消改动</button>}
+          <button className="primary" disabled={saving} {...press(finish)}>
+            {scope ? '保存批注' : '完成'}
           </button>
+        </div>
+      ) : scope ? (
+        <div className="row wrap no-print note-ink-controls">
+          <button type="button" className="small" onClick={() => { setNotice(''); setOn(true); }}>在原文上批注</button>
+          {(count > 0 || scope.otherLayout) && <button type="button" className="small ghost" disabled={saving} onClick={async () => {
+            if (!confirm('删除这篇笔记的原文批注？')) return;
+            setSaving(true);
+            try { await scope.onSave([], true); } catch (e) { setNotice(String(e)); }
+            finally { setSaving(false); }
+          }}>删除原文批注</button>}
+          {scope.otherLayout && <span className="small muted">当前版式不同，已有批注在原版式显示。</span>}
         </div>
       ) : (
         <div className="draft-fab-wrap no-print">
@@ -367,6 +413,7 @@ export default function DraftPaper({ route }: { route: string }) {
           </button>
         </div>
       )}
+      {notice && <span className="small no-print" role="status">{notice}</span>}
     </>
   );
 }
