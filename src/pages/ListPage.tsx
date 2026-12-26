@@ -1,3 +1,4 @@
+import { getNoteVariants, isDueVariantReview } from '../lib/noteVariants';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import {combine} from '../lib/study';
 /** 错题列表与筛选（SPEC 4.7）、高频错因聚集、组卷打印、回收站入口。 */
@@ -109,11 +110,24 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
     ? [{ v: f.node, t: nodePath((subjectOfNode(f.node) || f.subject) as Subject, f.node) }, ...chapters]
     : chapters;
   const dates = useBrowseDates('student-mistakes');
+  const variants = useLive(getNoteVariants, []);
+  const dueVariants = (variants || []).filter(v => isDueVariantReview(v)).length;
+  const [ignoredReviewDay, setIgnoredReviewDay] = useState(() => localStorage.getItem('variant-review:ignored-day'));
+
   const list = useMemo(() => subjectRows.filter(m => matches(m, f, noteText?.get(m.id)))
     .sort((a, b) => b.source.date.localeCompare(a.source.date) || b.createdAt - a.createdAt), [subjectRows, f, noteText]).filter(m => inBrowseDates(m.createdAt, dates));
   if (!all) return <p className="muted">加载中…</p>;
   return (
     <div className="page">
+      {!!dueVariants && ignoredReviewDay !== String(dates.start) && <div className="row wrap small">
+        <span>有 {dueVariants} 道旧变式到期</span>
+        <button onClick={() => go('variants/review')}>查看复习题</button>
+        <button className="ghost" onClick={() => {
+          const today = String(dates.start);
+          localStorage.setItem('variant-review:ignored-day', today);
+          setIgnoredReviewDay(today);
+        }}>今天忽略</button>
+      </div>}
       <BrowseDates range={dates} />
       {dates.today && !list.length && <p className="muted">今天没有符合条件的错题，可切换到全部。</p>}
       <div className="row wrap" style={{ justifyContent: 'space-between' }}>

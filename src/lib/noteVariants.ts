@@ -26,3 +26,11 @@ export async function updateNoteVariant(id: string, update: (current: NoteVarian
     await db.kv.put({ key: NOTE_VARIANTS_KEY, value: rows.map(row => row.pid === id ? update(row) : row) });
   });
 }
+
+export function isNewVariant(variant: Pick<Variant, 'doneAt'>): boolean {
+  return !variant.doneAt;
+}
+
+export function isDueVariantReview(variant: Pick<NoteVariant, 'doneAt' | 'nextReviewAt'>, now = Date.now()): boolean {
+  return !!variant.doneAt && !!variant.nextReviewAt && variant.nextReviewAt <= now;
+}

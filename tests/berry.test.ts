@@ -375,3 +375,11 @@ it('exports student-marked confusion in both assignment formats without inferrin
     expect(request.prompt).toContain('未标记的部分掌握情况未知');
   }
 });
+
+it('keeps first assignments separate from scheduled reviews regardless of source availability', async () => {
+  const { isDueVariantReview, isNewVariant } = await import('../src/lib/noteVariants');
+  const rows = [{}, { doneAt: 1, nextReviewAt: 8 }, { doneAt: 2, nextReviewAt: 12 }, { doneAt: 3 }];
+  expect(rows.filter(isNewVariant)).toEqual([{}]);
+  expect(rows.filter(v => isDueVariantReview(v, 8))).toEqual([{ doneAt: 1, nextReviewAt: 8 }]);
+  expect(isDueVariantReview({ nextReviewAt: 1 }, 8)).toBe(false);
+});
