@@ -242,7 +242,7 @@ export async function inspectImageUsage(id: string): Promise<ImageUse[]> {
       uses.push({ title: v.stem.slice(0, 50), label: '家长下发的变式配图', href: '#/variants' });
   }
   for (const note of notes.filter(n => noteUsesImage(n, id))) uses.push({
-    title: note.title, label: 'Notes 图片或原截图', href: '#/note/' + note.id,
+    title: note.title, label: note.scratchImages?.includes(id) ? 'Notes 复习草稿' : 'Notes 图片或原截图', href: '#/note/' + note.id,
     detachment: { id, record: note.id, kind: 'note' },
   });
   for (const essay of essays) for (const draft of essay.drafts.filter(d => d.images.includes(id))) uses.push({

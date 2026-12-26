@@ -48,7 +48,7 @@ export default function ImageManagementPage() {
       for (const v of m.variants) map(v.figures || [], { category: '变式配图', title: v.stem.slice(0, 48), href: '#/variants' });
     }
     for (const v of combinations) map(v.figures || [], { category: '变式配图', title: v.stem.slice(0, 48), href: '#/variants' });
-    for (const n of notes) map([...(n.images || []), ...noteImageIds(n.markdown)], { category: 'Notes', title: n.title, href: '#/note/' + n.id });
+    for (const n of notes) map([...(n.images || []), ...(n.scratchImages || []), ...noteImageIds(n.markdown)], { category: 'Notes', title: n.title, href: '#/note/' + n.id });
     for (const essay of essays) for (const draft of essay.drafts)
       map(draft.images, { category: '作文', title: (draft.title || '作文') + ' · 第 ' + draft.version + ' 稿', href: '#/essay/' + essay.id + '?draft=' + draft.version });
     for (const prompt of prompts)

@@ -115,7 +115,7 @@ export function listedNotes(entries: KbEntry[], notes: Note[], archive: boolean)
     ({ note, virtual, m }) =>
       !virtual &&
       hidden.has(note.id) === archive &&
-      (archive || !m || !!note.images?.length || !!note.markdown.replace(/^#+\s*(待整理摘录|笔记)\s*$/gm, '').trim()),
+      (archive || !m || !!note.images?.length || !!note.scratchImages?.length || !!note.markdown.replace(/^#+\s*(待整理摘录|笔记)\s*$/gm, '').trim()),
   );
 }
 

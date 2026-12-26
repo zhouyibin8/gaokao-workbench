@@ -161,7 +161,7 @@ export function kbGroups(entries: KbEntry[], subject: string): KbGroup[] {
 export async function pruneNoteImages(id: string) {
   const n = await db.notes.get(id);
   if (!n) return;
-  const used = new Set(noteImageIds(n.markdown));
+  const used = new Set([...noteImageIds(n.markdown), ...(n.scratchImages || [])]);
   const all = await db.images.where('mistakeId').equals(id).primaryKeys();
   const unused = all.filter((k) => !used.has(k));
   // 图删了，它的遮挡框和识别文字也删

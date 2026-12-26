@@ -1,3 +1,6 @@
+import NoteScratch from '../ui/NoteScratch';
+import StructuredNoteView from '../ui/StructuredNoteView';
+import { readConclusion, writeConclusion, blankConclusion } from '../lib/secondaryConclusion';
 import SecondaryConclusion from '../ui/SecondaryConclusion';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import { patchMistake } from '../lib/mistakes';
@@ -19,14 +22,14 @@ import { INBOX_CAT, inboxCount, mergeTidy } from '../lib/clip';
 import NodePicker, { nodePath } from '../ui/NodePicker';
 import { db } from '../lib/db';
 import { explainError } from '../lib/llm';
-import { essayMaterial, mistakeMaterial, nodeName, NOTE_SEED, relatedMistakes, sameTopicMistakes, vocabMaterial, type NoteSeed } from '../lib/notes';
+import { essayMaterial, mistakeMaterial, NOTE_SEED, relatedMistakes, vocabMaterial, type NoteSeed } from '../lib/notes';
 import { ensureMistakeNote, kbEntries, kbGroups, liveNotes, mistakeNoteId, mistakeTitle, placeOf, previewText, pruneNoteImages, type KbEntry } from '../lib/kb';
 import { FigMd } from '../ui/QuestionView';
 import CauseClusters from '../ui/CauseClusters';
 import { parseCitations } from '../lib/citation';
 import { uid, useLive } from '../lib/mistakes';
 import { NOTE_CATEGORIES } from '../prompts/notes';
-import type { Mistake, Note, NoteSubject, WebSource } from '../lib/types';
+import type { Note, NoteSubject, WebSource } from '../lib/types';
 import { Sources } from '../ui/CoreSentence';
 import { NoteView, noteImageIds } from '../ui/MistakeNote';
 import { OrderQuiz } from '../ui/OrderQuiz';
@@ -47,37 +50,47 @@ const defaultView = (n: Note) => (n.status !== 'AI 草稿' && (plainText(n.markd
 
 const SUBJECTS: NoteSubject[] = ['数学', '物理', '化学', '生物', '英语', '语文'];
 const CAT_LABEL: Record<string, string> = { 节: '按节' };
-const PLACEHOLDER: Record<NoteSubject, string> = {
-  数学: '主题，如：导数中的隐零点 / 圆锥曲线定点问题',
-  物理: '主题，如：板块模型 / 带电粒子在磁场中的运动',
-  化学: '主题，如：化学平衡移动 / 工业流程中的除杂',
-  生物: '这一节的名称，如：细胞器之间的分工合作',
-  英语: '主题，如：环境保护 / 定语从句 / 邀请信',
-  语文: '主题，如：文言虚词「之」/ 送别诗',
-};
 const NOTES_PRINT = 'notesPrint';
 
-function NewNote({ subject, seed, onCreated, onCancel }: { subject: NoteSubject; seed?: NoteSeed | null; onCreated: (id: string) => void; onCancel: () => void }) {
-  const cats = NOTE_CATEGORIES[subject];
-  const [category, setCategory] = useState(seed && cats.includes(seed.category) ? seed.category : cats[0]);
+function NewNote({ initialSubject, seed, onCreated, onCancel }: { initialSubject: NoteSubject; seed?: NoteSeed | null; onCreated: (id: string) => void; onCancel: () => void }) {
+  const [subject, setSubject] = useState(initialSubject);
+  const [category, setCategory] = useState(seed?.category || '');
   const [topic, setTopic] = useState(seed?.topic || '');
-  // 自己新建的 Note 要挂到知识点上（错题 Note 跟着错题，不用选）
-  const [nodeId, setNodeId] = useState<string | undefined>(seed?.nodeId);
-  const [picking, setPicking] = useState(false);
+  const [nodeIds, setNodeIds] = useState<string[]>(seed?.nodeId ? [seed.nodeId] : []);
+  const [selected, setSelected] = useState<string[]>(seed?.mistakeIds ?? []);
+  const [markdown, setMarkdown] = useState('');
+  const [template, setTemplate] = useState(false);
+  const [showMistakes, setShowMistakes] = useState(false);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [mistakeQuery, setMistakeQuery] = useState('');
+  const [id] = useState(uid);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const saved = useRef(false);
+  const active = useRef(true);
+  const saving = useRef(false);
   const mistakes = useLive(() => db.mistakes.where('subject').equals(subject).toArray(), [subject]);
-  // 从错题来的：这道题排第一，再加同一专题的错题，最后是按主题词找到的
-  const related = useMemo(() => {
-    if (!mistakes) return [];
-    const pinned = seed ? [...mistakes.filter((m) => seed.mistakeIds.includes(m.id)), ...sameTopicMistakes(mistakes, seed.mistakeIds)] : [];
-    const seen = new Set(pinned.map((m) => m.id));
-    return [...pinned, ...relatedMistakes(mistakes, subject, topic).filter((m) => !seen.has(m.id))].slice(0, Math.max(12, pinned.length));
-  }, [mistakes, subject, topic, seed]);
-  const [off, setOff] = useState<Set<string>>(new Set());
+  const available = (mistakes ?? []).filter(m => !m.deletedAt);
+  const chosen = available.filter(m => selected.includes(m.id));
+  const related = showMistakes ? [
+    ...chosen,
+    ...relatedMistakes(available.filter(m => !selected.includes(m.id)), subject, mistakeQuery.trim() || topic),
+  ] : [];
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const abort = useRef<AbortController | null>(null);
-  useEffect(() => () => abort.current?.abort(), []);
-  const chosen = related.filter((m) => !off.has(m.id));
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      abort.current?.abort();
+      if (!saved.current && !saving.current) void db.images.where('mistakeId').equals(id).delete();
+    };
+  }, [id]);
+  const changeMarkdown = (value: string) => {
+    if (active.current) setMarkdown(value);
+    else if (!saved.current && !saving.current) void db.images.where('mistakeId').equals(id).delete();
+  };
+  const draftCategory = category || NOTE_CATEGORIES[subject][0];
 
   const material = async () => {
     const parts: string[] = [];
@@ -88,108 +101,109 @@ function NewNote({ subject, seed, onCreated, onCancel }: { subject: NoteSubject;
       parts.push('【相关错题】\n' + mistakeMaterial(chosen, mine));
     }
     if (subject === '英语') {
-      if (category === '话题词汇') parts.push('【单词本】\n' + vocabMaterial(await db.vocab.toArray(), topic));
-      if (category === '语法专题' || category === '高频错误') parts.push('【作文里的语法错误】\n' + essayMaterial(await db.essays.toArray(), '英语', ['病句', '错别字', '用词']));
-      if (category === '写作素材') parts.push('【作文亮点和升格建议】\n' + essayMaterial(await db.essays.toArray(), '英语', ['亮点', '表达提升']));
+      if (draftCategory === '话题词汇') parts.push('【单词本】\n' + vocabMaterial(await db.vocab.toArray(), topic));
+      if (draftCategory === '语法专题' || draftCategory === '高频错误') parts.push('【作文里的语法错误】\n' + essayMaterial(await db.essays.toArray(), '英语', ['病句', '错别字', '用词']));
+      if (draftCategory === '写作素材') parts.push('【作文亮点和升格建议】\n' + essayMaterial(await db.essays.toArray(), '英语', ['亮点', '表达提升']));
     }
-    if (subject === '语文' && (category === '作文素材' || category === '默写易错字')) parts.push('【作文批注】\n' + essayMaterial(await db.essays.toArray(), '语文', category === '默写易错字' ? ['错别字'] : ['亮点', '表达提升']));
+    if (subject === '语文' && (draftCategory === '作文素材' || draftCategory === '默写易错字')) parts.push('【作文批注】\n' + essayMaterial(await db.essays.toArray(), '语文', draftCategory === '默写易错字' ? ['错别字'] : ['亮点', '表达提升']));
     return parts.join('\n\n');
   };
-  const create = async (useAI: boolean) => {
-    const title = topic.trim() || (subject === '生物' ? '未命名小节' : category);
+  const create = async (useAI = false) => {
+    if (saving.current || attachmentBusy) return;
+    saving.current = true;
+    const title = topic.trim() || (template ? '二级结论' : '未命名笔记');
     setErr('');
-    let markdown = `# ${title}\n\n`;
+    setBusy(useAI ? 'AI 起草中…' : '保存中…');
+    let body = template && !readConclusion(markdown) ? writeConclusion(markdown, blankConclusion) : markdown;
     let sources: WebSource[] | undefined;
-    if (useAI) {
-      abort.current = new AbortController();
-      setBusy(subject === '生物' ? '查课本、整理中…' : '整理中…');
-      try {
-        const r = await draftNote(subject, category, title, await material(), { signal: abort.current.signal, onProgress: (n) => setBusy(`AI 起草中…已写 ${n} 字`) });
-        markdown = r.markdown;
-        sources = r.sources.length ? r.sources : undefined;
-      } catch (e) {
-        setErr(explainError(e));
-        setBusy('');
-        return;
+    try {
+      if (useAI) {
+        const controller = new AbortController();
+        abort.current = controller;
+        const result = await draftNote(subject, draftCategory, title, await material(), { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        body = [body.trimEnd(), result.markdown].filter(Boolean).join('\n\n');
+        sources = result.sources.length ? result.sources : undefined;
       }
+      const now = Date.now();
+      await db.notes.add({
+        id, subject, category: useAI ? draftCategory : category || '自由笔记', title, markdown: body,
+        images: noteImageIds(body), status: useAI ? 'AI 草稿' : '已修改', aiMarkdown: useAI ? body : undefined,
+        fromMistakes: selected, nodeId: nodeIds[0], extraNodeIds: nodeIds.slice(1), createdAt: now, updatedAt: now, sources,
+      });
+      saved.current = true;
+      sessionStorage.setItem('notesSubject', subject);
+      if (active.current) onCreated(id);
+    } catch (e) {
+      if (active.current) setErr(explainError(e));
+    } finally {
+      saving.current = false;
+      if (active.current) setBusy('');
+      else if (!saved.current) void db.images.where('mistakeId').equals(id).delete();
     }
-    const now = Date.now();
-    const note: Note = { id: uid(), subject, category, title, markdown, status: useAI ? 'AI 草稿' : '已修改', aiMarkdown: useAI ? markdown : undefined, fromMistakes: chosen.map((m) => m.id), nodeId, createdAt: now, updatedAt: now, sources };
-    await db.notes.put(note);
-    setBusy('');
-    onCreated(note.id);
   };
 
-  return (
-    <Card title={`新建${subject} Note`}>
-      <div className="row wrap">
-        {cats.length > 1 && (
-          <div className="seg wrap">
-            {cats.map((c) => (
-              <button key={c} className={category === c ? 'on' : ''} onClick={() => setCategory(c)}>
-                {CAT_LABEL[c] || c}
-              </button>
-            ))}
-          </div>
-        )}
-        <input
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-          placeholder={PLACEHOLDER[subject]}
-          style={{ flex: 1, minWidth: 260 }}
-          aria-label="主题"
-        />
-      </div>
-      <div className="row wrap new-node">
-        <span className="small">
-          🌳 挂到：{nodeId ? <b>{nodePath(subject, nodeId)}</b> : <span className="warn-text">先选这篇讲的是哪个知识点（在 Notes 里按知识点排）</span>}
-        </span>
-        <button className="small" onClick={() => setPicking(!picking)}>
-          {picking ? '收起' : nodeId ? '改' : '选知识点'}
-        </button>
-      </div>
-      {picking && (
-        <NodePicker
-          subject={subject}
-          value={nodeId ? [nodeId] : []}
-          onChange={(ids) => {
-            setNodeId(ids.filter((x) => x !== nodeId).at(-1) ?? ids.at(-1));
-            setPicking(false);
-          }}
-        />
-      )}
-      <p className="small muted">
-        {subject === '生物' ? '会先查本机课本包（没导入就联网搜人教版课本），要点都带出处。' : '素材来自你的错题、单词本和作文批注，AI 只整理这些，不编。'}
-        {related.length ? ` 找到 ${related.length} 道相关错题，不相关的取消勾选：` : topic.trim() ? ' 没找到相关错题。' : ''}
-      </p>
-      {related.length > 0 && (
-        <ul className="plain note-mistakes">
-          {related.map((m: Mistake) => (
-            <li key={m.id}>
-              <label className="check">
-                <input type="checkbox" checked={!off.has(m.id)} onChange={(e) => setOff((s) => { const n = new Set(s); if (e.target.checked) n.delete(m.id); else n.add(m.id); return n; })} />
-                <span className="small">
-                  {(m.core?.text || m.stem.markdown).replace(/\s+/g, ' ').slice(0, 60)} <span className="muted">{nodeName(m).split(' › ').slice(-1)[0]}</span>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
+  return <div className="page">
+    <Card title="新建笔记">
+      <fieldset disabled={!!busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <div className="row wrap">
+          <select aria-label="笔记学科" value={subject} onChange={e => {
+            setSubject(e.target.value as NoteSubject);
+            setNodeIds([]);
+            setSelected([]);
+            setCategory('');
+            setMistakeQuery('');
+            setTemplate(false);
+          }}>
+            {SUBJECTS.map(s => <option key={s}>{s}</option>)}
+          </select>
+          <input aria-label="笔记标题" placeholder="标题（选填）" value={topic} onChange={e => setTopic(e.target.value)} />
+          {(subject === '数学' || subject === '物理') && <div className="seg">
+            <button aria-pressed={!template} className={!template ? 'on' : ''} onClick={() => setTemplate(false)}>普通笔记</button>
+            <button aria-pressed={template} className={template ? 'on' : ''} onClick={() => setTemplate(true)}>二级结论</button>
+          </div>}
+        </div>
+        {template && (subject === '数学' || subject === '物理') ?
+          <SecondaryConclusion id={id} subject={subject} title={topic} markdown={markdown} onChange={changeMarkdown} defaultOpen onAttachmentBusy={setAttachmentBusy} /> :
+          <>
+            <RichToolbar ta={editor} value={markdown} onChange={changeMarkdown} ownerId={id} onAttachmentBusy={setAttachmentBusy} />
+            <textarea ref={editor} autoFocus aria-label="笔记正文" placeholder="直接写笔记…" className="secondary-field" rows={8}
+              value={markdown} onChange={e => changeMarkdown(e.target.value)} />
+          </>}
+        <details onToggle={e => setShowMistakes(e.currentTarget.open)}>
+          <summary>关联错题（选填）{selected.length ? ' · ' + selected.length + ' 道' : ''}</summary>
+          {showMistakes && <>
+            <input aria-label="搜索关联错题" placeholder="搜索本学科错题" value={mistakeQuery} onChange={e => setMistakeQuery(e.target.value)} />
+            {related.map(m => <label key={m.id} className="check" style={{ display: 'flex' }}>
+              <input type="checkbox" checked={selected.includes(m.id)} onChange={e => {
+                setSelected(ids => e.target.checked ? [...ids, m.id] : ids.filter(x => x !== m.id));
+              }} />
+              {(m.core?.text || m.stem.markdown).replace(/\s+/g, ' ').slice(0, 60)}
+            </label>)}
+            {!related.length && <p className="small muted">没有匹配的错题</p>}
+          </>}
+        </details>
+        <details>
+          <summary>知识点（选填）{nodeIds.length ? ' · ' + nodeIds.length + ' 项' : ''}</summary>
+          <FindNoteNodes key={subject} subject={subject} content={[topic, markdown].join('\n')} value={nodeIds} onChange={setNodeIds} />
+          <NodePicker subject={subject} value={nodeIds} onChange={setNodeIds} />
+        </details>
+        {!template && <details>
+          <summary>更多起草选项</summary>
+          <select aria-label="起草分类" value={draftCategory} onChange={e => setCategory(e.target.value)}>
+            {NOTE_CATEGORIES[subject].map(c => <option key={c} value={c}>{CAT_LABEL[c] || c}</option>)}
+          </select>
+          <button disabled={!topic.trim() || attachmentBusy} onClick={() => create(true)}>AI 起草并保存</button>
+        </details>}
+      </fieldset>
       {err && <p className="err">{err}</p>}
       <div className="row wrap">
-        <button className="primary" disabled={!!busy || !topic.trim() || !nodeId} onClick={() => create(true)}>
-          {busy || 'AI 起草'}
-        </button>
-        <button disabled={!!busy || !nodeId} onClick={() => create(false)}>
-          空白新建
-        </button>
-        <button className="ghost" onClick={() => (abort.current?.abort(), onCancel())}>
-          取消
-        </button>
+        <button className="primary" disabled={!!busy || attachmentBusy} onClick={() => create()}>{busy || '保存笔记'}</button>
+        <button className="ghost" onClick={onCancel}>取消</button>
       </div>
     </Card>
-  );
+  </div>;
+
 }
 
 export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) {
@@ -235,6 +249,7 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
   if (note === undefined) return <p className="muted">加载中…</p>;
   if (!note) return <p>这篇 Note 不存在。</p>;
   const md = text ?? note.markdown;
+  const structured = !!readConclusion(md);
   const v = view ?? 'split';
   // 遮挡框 + ==重点==：「遮住重点」都会盖住
   const nMasks = maskCount({ markdown: md, masks: note.masks }) + highlightTexts(md).length;
@@ -392,8 +407,8 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
         </div>
       )}
       {v !== 'read' && (note.subject === '数学' || note.subject === '物理') &&
-        <SecondaryConclusion key={'secondary-' + note.id} id={note.id} subject={note.subject} title={note.title} markdown={md} onChange={onChange} />}
-      {v !== 'read' && <p className="muted small no-print">
+        <SecondaryConclusion key={'secondary-' + note.id} id={note.id} subject={note.subject} title={note.title} markdown={md} onChange={onChange} defaultOpen={structured} />}
+      {v !== 'read' && !structured && <p className="muted small no-print">
         {note.subject} · {CAT_LABEL[note.category] || note.category} · Markdown：# 标题，**加粗**，==高亮==，| 表格 |，$公式$。可以插入图片、手绘图或上传 PDF。AI 草稿改过以后标「已修改」。
       </p>}
       {v === 'read' && (
@@ -437,17 +452,22 @@ export function NoteEditor({ id, go }: { id: string; go: (r: string) => void }) 
           {msg && <p className="small ok-text">{msg}</p>}
         </div>
       )}
-      {v !== 'read' && (
+      {v === 'read' && !isParentDevice() && <NoteScratch key={'scratch-' + note.id} id={note.id} />}
+      {v !== 'read' && structured && <details className="no-print"><summary>编辑 Markdown 原文</summary>
+        <RichToolbar ta={ta} value={md} onChange={onChange} ownerId={note.id} />
+        <textarea ref={ta} className="note-src" value={md} onChange={e => onChange(e.target.value)} aria-label="Markdown 原文" spellCheck={false} />
+      </details>}
+      {v !== 'read' && !structured && (
         <div className="no-print mnote-edit">
           <RichToolbar ta={ta} value={md} onChange={onChange} ownerId={note.id} />
         </div>
       )}
       <div className={`note-edit ${v === 'read' ? 'preview' : v}`}>
-        {v !== 'read' && <textarea ref={ta} className="note-src no-print" value={md} onChange={(e) => onChange(e.target.value)} aria-label="Markdown 原文" spellCheck={false} />}
+        {v !== 'read' && !structured && <textarea ref={ta} className="note-src no-print" value={md} onChange={(e) => onChange(e.target.value)} aria-label="Markdown 原文" spellCheck={false} />}
         {v !== 'edit' && (
           <article className={`note-print ${v === 'read' ? 'note-read' : ''}`}>
             <NoteImgContext.Provider value={imgs.ctx}>
-              <NoteView markdown={md} />
+              <StructuredNoteView markdown={md} />
             </NoteImgContext.Provider>
           </article>
         )}
@@ -543,11 +563,11 @@ type KbFilter = 'all' | 'mistake' | 'own' | 'pending';
  */
 export default function NotesPage({ go }: { go: (r: string) => void }) {
   // 从错题页「用这道题生成 Note」过来：预填科目、主题、分类和这道题
-  const [seed] = useState<NoteSeed | null>(() => {
+  const [seed, setSeed] = useState<NoteSeed | null>(() => {
     const s = sessionStorage.getItem(NOTE_SEED);
-    sessionStorage.removeItem(NOTE_SEED);
     return s ? (JSON.parse(s) as NoteSeed) : null;
   });
+  useEffect(() => { sessionStorage.removeItem(NOTE_SEED); }, []);
   const [subject, setSubject] = useState<NoteSubject>(() => seed?.subject || (sessionStorage.getItem('notesSubject') as NoteSubject) || '数学');
   const [creating, setCreating] = useState(!!seed);
   const [pick, setPick] = useState<Set<string>>(new Set());
@@ -561,6 +581,8 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
   const [archive,setArchive]=useState(false);
   const all = useMemo(() => (allNotes && mistakes ? listedNotes(kbEntries(allNotes, mistakes),allNotes,archive) : []), [allNotes, mistakes,archive]);
   const dates = useBrowseDates('student-notes');
+  if (creating) return <NewNote initialSubject={subject} seed={seed}
+    onCreated={id => go('note/' + id)} onCancel={() => { setCreating(false); setSeed(null); }} />;
   if (!allNotes || !mistakes) return <p className="muted">加载中…</p>;
   const now = Date.now();
   const due = dueNotes(liveNotes(allNotes, mistakes), now);
@@ -606,7 +628,7 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
           <button onClick={() => window.print()} title="按知识点打印「编号 · 章节 · 一句话」目录">
             打印目录
           </button>
-          <button className="primary" onClick={() => setCreating(true)}>
+          <button className="primary" onClick={() => { setSeed(null); setCreating(true); }}>
             ＋ 新建
           </button>
         </div>
@@ -652,7 +674,6 @@ export default function NotesPage({ go }: { go: (r: string) => void }) {
           </button>
         )}
       </div>
-      {creating && <NewNote key={subject} subject={subject} seed={seed?.subject === subject ? seed : null} onCreated={(id) => go(`note/${id}`)} onCancel={() => setCreating(false)} />}
       {hits ? (
         <>
           <p className="small muted">{hits.length ? `全部科目里找到 ${hits.length} 篇` : '没找到。截图里的字要先在 Note 里点「🔍 让图片能搜」才搜得到。'}</p>
@@ -890,6 +911,7 @@ export function NoteReviewPage({ go }: { go: (r: string) => void }) {
         ) : (
           <h2 className="nr-title">{note.title}</h2>
         )}
+        {!isParentDevice() && <NoteScratch key={note.id} id={note.id} />}
         {phase === 'recall' ? (
           <>
             <p>{mq ? '先别看，回想这道题：核心一句话是什么、关键步骤和易错点在哪。' : '先别看，回想一下这篇写了什么：分几块、每块的要点、关键词和公式。'}可以在草稿纸上写一写，想不起来的地方就是待会儿要重点看的。</p>
@@ -920,7 +942,7 @@ export function NoteReviewPage({ go }: { go: (r: string) => void }) {
             )}
             <article className="note-print note-read">
               <NoteImgContext.Provider value={imgs.ctx}>
-                <NoteView markdown={note.markdown} />
+                <StructuredNoteView markdown={note.markdown} />
               </NoteImgContext.Provider>
             </article>
             <div className="row wrap nr-rate">

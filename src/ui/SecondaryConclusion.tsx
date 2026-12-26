@@ -1,31 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
-import { suggestSecondaryConclusion } from '../lib/ai';
+import { compressImage } from '../lib/image';
+import { suggestSecondaryConclusion, transcribeHandwriting } from '../lib/ai';
 import { explainError } from '../lib/llm';
-import { useImageURL } from '../lib/mistakes';
+import { putImage, useImageURL } from '../lib/mistakes';
 import { blankConclusion, readConclusion, writeConclusion, type Conclusion } from '../lib/secondaryConclusion';
 import { NoteView } from './MistakeNote';
 import RichToolbar from './RichToolbar';
 
-function ProofImage({ id, remove }: { id: string; remove: () => void }) {
+function SectionImage({ id, label, remove }: { id: string; label: string; remove: () => void }) {
   const url = useImageURL(id);
   return <span>
-    {url && <img src={url} alt="证明图片" style={{ width: 80, height: 60, objectFit: 'contain' }} />}
-    <button type="button" className="small" onClick={remove}>移除这张证明图片</button>
+    {url && <img src={url} alt={label} style={{ width: 80, height: 60, objectFit: 'contain' }} />}
+    <button type="button" className="small" onClick={remove}>移除这张{label}</button>
   </span>;
 }
 
-export default function SecondaryConclusion({ id, title, subject, markdown, onChange }: {
-  id: string; title: string; subject: '数学' | '物理'; markdown: string; onChange: (markdown: string) => void;
+export default function SecondaryConclusion({ id, title, subject, markdown, onChange, defaultOpen = false, onAttachmentBusy }: {
+  id: string; title: string; subject: '数学' | '物理'; markdown: string; onChange: (markdown: string) => void; defaultOpen?: boolean; onAttachmentBusy?: (active: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [suggestion, setSuggestion] = useState<Pick<Conclusion, 'conclusion' | 'conditions'>>();
+  const [photo, setPhoto] = useState<Blob>();
+  const [recognized, setRecognized] = useState('');
+  const [reading, setReading] = useState(false);
+  const [inserting, setInserting] = useState(false);
+  const [proofBusy, setProofBusy] = useState(false);
+  const imageBusy = proofBusy || reading || inserting;
+  useEffect(() => {
+    onAttachmentBusy?.(imageBusy);
+    return () => onAttachmentBusy?.(false);
+  }, [imageBusy, onAttachmentBusy]);
+  const [photoError, setPhotoError] = useState('');
+  const [keepPhoto, setKeepPhoto] = useState(false);
+  const photoRequest = useRef<AbortController>();
   const proof = useRef<HTMLTextAreaElement>(null);
   const request = useRef<AbortController>();
   const latest = useRef(markdown);
   latest.current = markdown;
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => () => {
+    request.current?.abort();
+    photoRequest.current?.abort();
+  }, []);
 
   const section = readConclusion(markdown);
   const fields = section?.fields ?? blankConclusion;
@@ -35,6 +52,49 @@ export default function SecondaryConclusion({ id, title, subject, markdown, onCh
     latest.current = updated;
     onChange(updated);
   };
+  const recognizePhoto = async (file: Blob) => {
+    const controller = new AbortController();
+    photoRequest.current?.abort();
+    photoRequest.current = controller;
+    setPhoto(file);
+    setRecognized('');
+    setKeepPhoto(false);
+    setPhotoError('');
+    setReading(true);
+    try {
+      const text = await transcribeHandwriting(file, controller.signal, 'conclusion');
+      if (controller.signal.aborted) return;
+      if (text.trim()) setRecognized(text);
+      else setPhotoError('没有识别到文字，可以换图或自己输入。');
+    } catch (e) {
+      if (!controller.signal.aborted) setPhotoError(explainError(e));
+    } finally {
+      if (!controller.signal.aborted) setReading(false);
+    }
+  };
+  const addRecognition = async () => {
+    if (!photo || !recognized.trim() || reading || inserting) return;
+    setInserting(true);
+    try {
+      const original = keepPhoto ? '![结论原图](img:' + await putImage(id, await compressImage(photo, 1600)) + ')' : '';
+      const current = readConclusion(latest.current)?.fields.conclusion ?? '';
+      change({ conclusion: [current.trimEnd(), recognized.trim(), original].filter(Boolean).join('\n\n') });
+      setPhoto(undefined);
+      setRecognized('');
+    } catch (e) {
+      setPhotoError(explainError(e));
+    } finally {
+      setInserting(false);
+    }
+  };
+  const imagesFor = (key: 'proof' | 'conclusion', label: string) =>
+    [...new Set([...fields[key].matchAll(/!\[[^\]]*\]\(img:([\w-]+)\)/g)].map(match => match[1]))].map(imageId =>
+      <SectionImage key={imageId} label={label} id={imageId} remove={() => {
+        const current = readConclusion(latest.current)?.fields[key] ?? '';
+        change({ [key]: current.replace(new RegExp('!\\[[^\\]\\n]*\\]\\(img:' + imageId + '\\)', 'g'), '') });
+      }} />
+    );
+
   const suggest = async () => {
     const controller = new AbortController();
     request.current = controller;
@@ -61,6 +121,31 @@ export default function SecondaryConclusion({ id, title, subject, markdown, onCh
     {open && <>
       <label>结论<textarea className="secondary-field" aria-label="结论" rows={2} value={fields.conclusion}
         onChange={e => change({ conclusion: e.target.value })} placeholder="公式或规律，可用 LaTeX" /></label>
+      <label className="btn small">
+        拍照／上传识别结论
+        <input type="file" accept="image/*" disabled={inserting} hidden aria-label="上传结论图片" onChange={e => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void recognizePhoto(file);
+        }} />
+      </label>
+      {photo && <section aria-label="结论图片识别">
+        {reading && <span role="status">正在处理图片…</span>}
+        {photoError && <p role="status">{photoError}</p>}
+        {!!recognized && <>
+          <textarea className="secondary-field" aria-label="核对识别文字" value={recognized} rows={3} onChange={e => setRecognized(e.target.value)} />
+          <label className="check small"><input type="checkbox" checked={keepPhoto} onChange={e => setKeepPhoto(e.target.checked)} />保留结论原图</label>
+          <button type="button" disabled={reading || inserting || !recognized.trim()} onClick={addRecognition}>加入结论</button>
+        </>}
+        {!recognized && !reading && <button type="button" onClick={() => recognizePhoto(photo)}>重试识别</button>}
+        <button type="button" className="ghost" disabled={inserting} onClick={() => {
+          photoRequest.current?.abort();
+          setPhoto(undefined);
+          setRecognized('');
+          setReading(false);
+        }}>取消识别</button>
+      </section>}
+      <div className="row wrap">{imagesFor('conclusion', '结论图片')}</div>
       <label>适用条件／使用场景<textarea className="secondary-field" aria-label="适用条件" rows={2} value={fields.conditions}
         onChange={e => change({ conditions: e.target.value })} placeholder="何时能用、不能用，有哪些限制" /></label>
       <button type="button" className="small" disabled={busy} onClick={suggest}>{busy ? '正在查找建议…' : 'AI 建议结论和条件'}</button>
@@ -69,22 +154,20 @@ export default function SecondaryConclusion({ id, title, subject, markdown, onCh
         <NoteView markdown={(suggestion.conclusion ? '**结论** ' + suggestion.conclusion : '') + '\n\n' + (suggestion.conditions ? '**适用条件** ' + suggestion.conditions : '')} />
         <button type="button" className="small" onClick={() => {
           change({
-            ...(suggestion.conclusion && { conclusion: suggestion.conclusion }),
+            ...(suggestion.conclusion && { conclusion: [
+              suggestion.conclusion,
+              ...((readConclusion(latest.current)?.fields.conclusion ?? '').match(/!\[[^\]]*\]\(img:[\w-]+\)/g) ?? []),
+            ].join('\n\n') }),
             ...(suggestion.conditions && { conditions: suggestion.conditions }),
           });
           setSuggestion(undefined);
         }}>采用结论和条件建议</button>
         <button type="button" className="small ghost" onClick={() => setSuggestion(undefined)}>关闭建议</button>
       </section>}
-      <label>证明／推导<textarea className="secondary-field" ref={proof} aria-label="证明／推导" rows={4} value={fields.proof}
-        onChange={e => change({ proof: e.target.value })} placeholder="写下自己的推导，也可以以后补" /></label>
-      <RichToolbar ta={proof} value={fields.proof} onChange={value => change({ proof: value })} ownerId={id} />
-      <div className="row wrap">{[...new Set([...fields.proof.matchAll(/!\[[^\]]*\]\(img:([\w-]+)\)/g)].map(match => match[1]))].map(imageId =>
-        <ProofImage key={imageId} id={imageId} remove={() => {
-          const current = readConclusion(latest.current)?.fields.proof ?? '';
-          change({ proof: current.replace(new RegExp('!\\[[^\\]\\n]*\\]\\(img:' + imageId + '\\)', 'g'), '') });
-        }} />
-      )}</div>
+      <label>证明／推导<textarea className="secondary-field" ref={proof} aria-label="证明／推导" rows={9} value={fields.proof}
+        onChange={e => change({ proof: e.target.value })} placeholder="写自己的推导，或保存你选定的正式证明" /></label>
+      <RichToolbar ta={proof} value={fields.proof} onChange={value => change({ proof: value })} ownerId={id} onAttachmentBusy={setProofBusy} />
+      <div className="row wrap">{imagesFor('proof', '证明图片')}</div>
     </>}
   </details>;
 }

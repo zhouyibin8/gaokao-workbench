@@ -1,3 +1,5 @@
+import NoteScratch from './NoteScratch';
+import { isParentDevice } from '../lib/device';
 /**
  * 错题里的「笔记 / 关键步骤」：自己写，可以 ==高亮==、**加粗**、插入图片（插入前可以裁剪、擦除）、写公式 $...$。
  * 存成 Markdown，图片存本机 images 表；预览和打印用同一套排版。
@@ -150,6 +152,7 @@ export default function MistakeNoteCard({ m }: { m: Mistake }) {
       <>
         {links}
         {preview}
+        {!isParentDevice() && <NoteScratch key={id} id={id} />}
         {dialog}
         <div className="row wrap no-print">
           <button className="ghost small" onClick={() => setDraft(text)}>

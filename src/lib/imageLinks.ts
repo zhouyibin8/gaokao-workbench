@@ -24,7 +24,7 @@ export function mistakeImageRoles(m: Mistake) {
 }
 
 export function noteUsesImage(n: Note, id: string) {
-  return n.images?.includes(id) || noteImageIds(n.markdown).includes(id) || n.masks?.[id] || n.imageText?.[id];
+  return n.scratchImages?.includes(id) || n.images?.includes(id) || noteImageIds(n.markdown).includes(id) || n.masks?.[id] || n.imageText?.[id];
 }
 
 export function detachMistakeImage(m: Mistake, id: string): Mistake {
@@ -62,6 +62,9 @@ export function detachMistakeImage(m: Mistake, id: string): Mistake {
 }
 
 export function detachNoteImage(note: Note, id: string): Note {
+  if (note.scratchImages?.includes(id)) {
+    return { ...note, scratchImages: note.scratchImages.filter(value => value !== id) };
+  }
   const images = note.images?.filter(value => value !== id);
   const masks = { ...note.masks };
   const imageText = { ...note.imageText };
