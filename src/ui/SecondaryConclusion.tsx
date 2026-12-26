@@ -4,9 +4,24 @@ import { suggestSecondaryConclusion, transcribeHandwriting } from '../lib/ai';
 import { explainError } from '../lib/llm';
 import { getImageBlob, putImage, useImageURL } from '../lib/mistakes';
 import { blankConclusion, readConclusion, writeConclusion, type Conclusion } from '../lib/secondaryConclusion';
+import { ShotCropper } from './NoteStudy';
 import { NoteView } from './MistakeNote';
 import RichToolbar from './RichToolbar';
 import { insertImageTranscript } from '../lib/noteImages';
+
+function TranscriptPreview({ label, text, onChange }: { label: string; text: string; onChange: (text: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  return <div className="transcript-preview">
+    <div className="row wrap">
+      <strong>{label}</strong>
+      <button type="button" className="small ghost" onClick={() => setEditing(!editing)}>
+        {editing ? '预览排版' : '编辑识别文字'}
+      </button>
+    </div>
+    {editing ? <textarea className="secondary-field" aria-label={label} rows={6} value={text} onChange={e => onChange(e.target.value)} />
+      : <NoteView markdown={text} />}
+  </div>;
+}
 
 export function SectionImage({ id, label, remove, onRecognized, kind = 'proof' }: {
   id: string; label: string; remove?: () => void; kind?: 'proof' | 'note'; onRecognized?: (text: string) => void;
@@ -46,7 +61,7 @@ export function SectionImage({ id, label, remove, onRecognized, kind = 'proof' }
     {remove && <button type="button" className="small" onClick={remove}>移除这张{label}</button>}
     {error && <p className="small" role="status">{error}</p>}
     {onRecognized && text !== undefined && <div>
-      <textarea className="secondary-field" aria-label={kind === 'proof' ? '核对证明转写' : '核对图片转写'} rows={4} value={text} onChange={e => setText(e.target.value)} />
+      <TranscriptPreview label={kind === 'proof' ? '核对证明转写' : '核对图片转写'} text={text} onChange={setText} />
       <button type="button" className="small" disabled={!text.trim()} onClick={() => {
         onRecognized(text.trim());
         setText(undefined);
@@ -63,12 +78,14 @@ export default function SecondaryConclusion({ id, title, subject, markdown, onCh
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [suggestion, setSuggestion] = useState<Pick<Conclusion, 'conclusion' | 'conditions'>>();
+  const [editConclusion, setEditConclusion] = useState(false);
+  const [cropFiles, setCropFiles] = useState<Blob[]>();
   const [photo, setPhoto] = useState<Blob>();
-  const [recognized, setRecognized] = useState('');
+  const [recognized, setRecognized] = useState<string>();
   const [reading, setReading] = useState(false);
   const [inserting, setInserting] = useState(false);
   const [proofBusy, setProofBusy] = useState(false);
-  const imageBusy = proofBusy || reading || inserting;
+  const imageBusy = proofBusy || reading || inserting || !!cropFiles;
   useEffect(() => {
     onAttachmentBusy?.(imageBusy);
     return () => onAttachmentBusy?.(false);
@@ -98,7 +115,7 @@ export default function SecondaryConclusion({ id, title, subject, markdown, onCh
     photoRequest.current?.abort();
     photoRequest.current = controller;
     setPhoto(file);
-    setRecognized('');
+    setRecognized(undefined);
     setKeepPhoto(false);
     setPhotoError('');
     setReading(true);
@@ -114,14 +131,15 @@ export default function SecondaryConclusion({ id, title, subject, markdown, onCh
     }
   };
   const addRecognition = async () => {
-    if (!photo || !recognized.trim() || reading || inserting) return;
+    if (!photo || !recognized?.trim() || reading || inserting) return;
     setInserting(true);
     try {
       const original = keepPhoto ? '![结论原图](img:' + await putImage(id, await compressImage(photo, 1600)) + ')' : '';
       const current = readConclusion(latest.current)?.fields.conclusion ?? '';
       change({ conclusion: [current.trimEnd(), recognized.trim(), original].filter(Boolean).join('\n\n') });
       setPhoto(undefined);
-      setRecognized('');
+      setRecognized(undefined);
+      setEditConclusion(false);
     } catch (e) {
       setPhotoError(explainError(e));
     } finally {
@@ -166,29 +184,40 @@ export default function SecondaryConclusion({ id, title, subject, markdown, onCh
   return <details className="no-print card secondary-conclusion" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>二级结论（选填）</summary>
     {open && <>
-      <label>结论<textarea className="secondary-field" aria-label="结论" rows={2} value={fields.conclusion}
-        onChange={e => change({ conclusion: e.target.value })} placeholder="公式或规律，可用 LaTeX" /></label>
+      <div className="row wrap">
+        <strong>结论</strong>
+        {fields.conclusion.trim() && <button type="button" className="small ghost" onClick={() => setEditConclusion(!editConclusion)}>
+          {editConclusion ? '预览结论' : '编辑结论'}
+        </button>}
+      </div>
+      {editConclusion || !fields.conclusion.trim()
+        ? <textarea className="secondary-field" aria-label="结论" rows={7} value={fields.conclusion}
+          onChange={e => { setEditConclusion(true); change({ conclusion: e.target.value }); }} placeholder="写公式或规律" />
+        : <div className="transcript-preview"><NoteView markdown={fields.conclusion} /></div>}
+
       <label className="btn small">
         拍照／上传识别结论
         <input type="file" accept="image/*" disabled={inserting} hidden aria-label="上传结论图片" onChange={e => {
           const file = e.target.files?.[0];
           e.target.value = '';
-          if (file) void recognizePhoto(file);
+          if (file) setCropFiles([file]);
         }} />
       </label>
+      {cropFiles && <ShotCropper files={cropFiles} forRecognition onCancel={() => setCropFiles(undefined)}
+        onDone={([file]) => { setCropFiles(undefined); if (file) void recognizePhoto(file); }} />}
       {photo && <section aria-label="结论图片识别">
         {reading && <span role="status">正在处理图片…</span>}
         {photoError && <p role="status">{photoError}</p>}
-        {!!recognized && <>
-          <textarea className="secondary-field" aria-label="核对识别文字" value={recognized} rows={3} onChange={e => setRecognized(e.target.value)} />
-          <label className="check small"><input type="checkbox" checked={keepPhoto} onChange={e => setKeepPhoto(e.target.checked)} />保留结论原图</label>
-          <button type="button" disabled={reading || inserting || !recognized.trim()} onClick={addRecognition}>加入结论</button>
+        {recognized !== undefined && <>
+          <TranscriptPreview label="核对识别文字" text={recognized} onChange={setRecognized} />
+          <label className="check small"><input type="checkbox" checked={keepPhoto} onChange={e => setKeepPhoto(e.target.checked)} />保留这次识别的图片</label>
+          <button type="button" disabled={reading || inserting || !recognized?.trim()} onClick={addRecognition}>加入结论</button>
         </>}
-        {!recognized && !reading && <button type="button" onClick={() => recognizePhoto(photo)}>重试识别</button>}
+        {recognized === undefined && !reading && <button type="button" onClick={() => recognizePhoto(photo)}>重试识别</button>}
         <button type="button" className="ghost" disabled={inserting} onClick={() => {
           photoRequest.current?.abort();
           setPhoto(undefined);
-          setRecognized('');
+          setRecognized(undefined);
           setReading(false);
         }}>取消识别</button>
       </section>}

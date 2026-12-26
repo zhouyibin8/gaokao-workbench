@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { tidyMarkdown, SUBQ_START } from '../src/lib/mathtext';
+import { tidyMarkdown, tidyNoteTranscript, SUBQ_START } from '../src/lib/mathtext';
 import { causeForPrompt, causeName, causesAgree, customCause, parseCustomCause } from '../src/lib/causes';
+
+it('formats OCR text as Markdown with inline and display math', () => {
+  const response = '~~~markdown\n**公式** \\(a=b\\)\n\n\\[F=\\frac{a}{b}\\]\n\n1. 原文条件\n~~~';
+  expect(tidyNoteTranscript(response)).toBe('**公式** $a=b$\n\n$$\nF=\\frac{a}{b}\n$$\n\n1. 原文条件');
+});
 
 describe('tidyMarkdown 排版', () => {
   it('小题 (1)(2) 各自成段', () => {

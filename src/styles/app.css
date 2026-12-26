@@ -1147,3 +1147,6 @@ body.drafting { -webkit-user-select: none; user-select: none; -webkit-touch-call
 .follow-up-panel { min-width: 0; overflow-wrap: anywhere; }
 
 .note-ink-controls { margin-bottom: .5rem; }
+
+.transcript-preview { margin-block: .5rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .6rem; overflow-wrap: anywhere; }
+.transcript-preview .katex-display { overflow-x: auto; overflow-y: hidden; }

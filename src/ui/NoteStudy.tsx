@@ -275,7 +275,7 @@ type Drag = { kind: 'move'; start: [number, number]; box: CropBox } | { kind: 'c
  * 插截图：几张一起裁，用同一个框（笔记 App 的工具栏、状态栏位置都一样）。
  * 同一尺寸的截图会记住上次的框，下次直接套用。
  */
-export function ShotCropper({ files, onDone, onEdit, onCancel }: { files: Blob[]; onDone: (bs: Blob[]) => void; onEdit?: (b: Blob) => void; onCancel: () => void }) {
+export function ShotCropper({ files, onDone, onEdit, onCancel, forRecognition = false }: { files: Blob[]; onDone: (bs: Blob[]) => void; onEdit?: (b: Blob) => void; onCancel: () => void; forRecognition?: boolean }) {
   const [i, setI] = useState(0);
   const [sizes, setSizes] = useState<{ w: number; h: number }[] | null>(null);
   const [box, setBox] = useState<CropBox>(FULL);
@@ -289,7 +289,7 @@ export function ShotCropper({ files, onDone, onEdit, onCancel }: { files: Blob[]
     Promise.all(files.map((f) => imageSize(f).catch(() => ({ w: 0, h: 0 })))).then((s) => {
       if (!alive) return;
       setSizes(s);
-      const r = s[0]?.w ? rememberedCrop(s[0].w, s[0].h) : null;
+      const r = !forRecognition && s[0]?.w ? rememberedCrop(s[0].w, s[0].h) : null;
       if (r) {
         setBox(r);
         setRemembered(true);
@@ -298,7 +298,7 @@ export function ShotCropper({ files, onDone, onEdit, onCancel }: { files: Blob[]
     return () => {
       alive = false;
     };
-  }, [files]);
+  }, [files, forRecognition]);
   useEffect(() => {
     const u = URL.createObjectURL(files[i]);
     setUrl(u);
@@ -354,10 +354,10 @@ export function ShotCropper({ files, onDone, onEdit, onCancel }: { files: Blob[]
     try {
       const b = box.map(Math.round) as CropBox;
       if (!crop || isFull(b)) {
-        if (crop && sizes) for (const s of sizes) s.w && rememberCrop(s.w, s.h, null);
+        if (!forRecognition && crop && sizes) for (const s of sizes) s.w && rememberCrop(s.w, s.h, null);
         return onDone(files);
       }
-      if (sizes) for (const s of sizes) s.w && rememberCrop(s.w, s.h, b);
+      if (!forRecognition && sizes) for (const s of sizes) s.w && rememberCrop(s.w, s.h, b);
       onDone(await Promise.all(files.map((f) => cropBlob(f, b as Box))));
     } finally {
       setBusy(false);
@@ -369,10 +369,10 @@ export function ShotCropper({ files, onDone, onEdit, onCancel }: { files: Blob[]
     <div className="sheet-backdrop">
       <div className="sheet sheet-wide">
         <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-          <b>{n > 1 ? `插入 ${n} 张截图` : '插入图片'}</b>
+          <b>{forRecognition ? '选择要识别的范围' : n > 1 ? `插入 ${n} 张截图` : '插入图片'}</b>
           <span className="muted small">
             拖一个框，裁掉笔记 App 的工具栏、状态栏和空白{n > 1 ? `，${n} 张都按这个框裁` : ''}。
-            {remembered ? ' 已套用上次同尺寸截图的框。' : ' 下次同尺寸的截图会自动套用。'}
+            {!forRecognition && (remembered ? ' 已套用上次同尺寸截图的框。' : ' 下次同尺寸的截图会自动套用。')}
           </span>
         </div>
         {n > 1 && (
@@ -406,7 +406,7 @@ export function ShotCropper({ files, onDone, onEdit, onCancel }: { files: Blob[]
         </div>
         <div className="row wrap">
           <button className="primary" disabled={busy || !sizes} onClick={() => finish(true)}>
-            {isFull(box) ? `插入${n > 1 ? ` ${n} 张` : ''}` : `裁好插入${n > 1 ? `（${n} 张）` : ''}`}
+            {forRecognition ? (isFull(box) ? '识别整张图' : '裁好并识别') : isFull(box) ? `插入${n > 1 ? ` ${n} 张` : ''}` : `裁好插入${n > 1 ? `（${n} 张）` : ''}`}
           </button>
           {!isFull(box) && (
             <button disabled={busy} onClick={() => (setBox(FULL), setRemembered(false))}>

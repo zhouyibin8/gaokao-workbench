@@ -95,3 +95,12 @@ export function roomyMarkdown(text: string): string {
     ),
   );
 }
+
+
+/** Normalize math delimiters returned by OCR and unwrap an outer Markdown fence. */
+export function tidyNoteTranscript(text: string): string {
+  return tidyMarkdown(text.trim()
+    .replace(/^(?:\x60{3}|~{3})(?:markdown|md|latex)?[ \t]*\r?\n([\s\S]*?)\r?\n(?:\x60{3}|~{3})$/i, '$1')
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, value: string) => '$$' + value + '$$')
+    .replace(/\\\(([^\n]+?)\\\)/g, (_, value: string) => '$' + value + '$'));
+}
