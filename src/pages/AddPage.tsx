@@ -1,3 +1,5 @@
+import { loadSettings } from '../lib/settings';
+import { withoutReflection } from '../lib/reflection';
 import { detachMistakeImage, mistakeImageRoles } from '../lib/imageLinks';
 import { rememberDetachments } from '../lib/originals';
 import { queuePhotoSync } from '../lib/photoSyncState';
@@ -123,6 +125,7 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
   const [reading,setReading]=useState(0);
   const onReading=(busy:boolean)=>setReading(n=>n+(busy?1:-1));
   const [saving, setSaving] = useState(false);
+  const [fullReflection, setFullReflection] = useState(false);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const recognized = useRef<string>('');
 
@@ -428,6 +431,7 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
     const fresh = newMistake(m.subject);
     fresh.source = { ...m.source };
     setD({ m: fresh, boxes: [] });
+    setFullReflection(false);
     setPage(0);
     setJobs({});
     setErrs({});
@@ -447,6 +451,7 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
         if (!confirm('保存时仅移除本题选中的 ' + selected.length + ' 张图片。题面或答案可能缺图，其他记录仍在使用的图片会保留。继续？')) return;
         for (const id of selected) final = detachMistakeImage(final, id);
       }
+      if (!editId && !fullReflection) final = withoutReflection(final, await loadSettings());
       detachDraft(cur.id);
       const append = live.current!.noteAppend || [];
       const captures = [...final.images.photos, ...(final.images.originals || []), ...(final.images.stem ? [final.images.stem] : [])];
@@ -835,6 +840,8 @@ export default function AddPage({ editId, sheetItemId, variantId, go }: { editId
         onAppend={body => setD(current => current && ({ ...current, noteAppend: [...new Set([...(current.noteAppend || []), body])] }))}
         onRemove={index => setD(current => current && ({ ...current, noteAppend: current.noteAppend?.filter((_, i) => i !== index) }))} />
       <div className="sticky-actions row wrap">
+        {!editId && <label className="small check"><input type="checkbox" checked={fullReflection} disabled={saving}
+          onChange={e => setFullReflection(e.target.checked)} />先做完整复盘</label>}
         <button className="primary" disabled={!canSave || saving || reading>0} onClick={save}>
           {saving ? '保存中…' : editId ? '保存修改' : sheetItemId ? '保存并返回批改' : variantId ? '保存并返回变式' : '保存，去订正'}
         </button>

@@ -231,7 +231,7 @@ export default function CoreSentenceCard({ m, compact }: { m: Mistake; compact?:
   return (
     <div className="core editing">
       <p className="small muted">
-        一道题只留一句最核心的话（≤40 字），以后复习和出变式题都只看这句。AI 先起草，<b>你确认或改成自己的话</b>才算数。
+        想留下提示时，可以写一句自己的总结，也可以请 AI 起草。留空照样可以保存、复盘或进入巩固。
         {science && ' 理科按「遇到【题目特征】，先【第一步动作】，别漏【易错条件】」写，三处都要具体。'}
       </p>
       <textarea

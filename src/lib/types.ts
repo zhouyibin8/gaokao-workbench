@@ -203,6 +203,7 @@ export interface Mistake {
   questionTypeId?: string;
   difficulty?: number;
   /** nextTime：学生的一句话总结（可选，字段名沿用旧的） */
+  reflectionSkippedAt?: number;
   reflection?: { causeCodes: string[]; nextTime: string; at: number };
   diagnosis?: Diagnosis;
   hintLevelViewed: 0 | 1 | 2 | 3;

@@ -1,3 +1,4 @@
+import { skipReflections } from '../lib/reflection';
 import { getNoteVariants, isDueVariantReview } from '../lib/noteVariants';
 import BrowseDates, { useBrowseDates, inBrowseDates } from '../ui/BrowseDates';
 import {combine} from '../lib/study';
@@ -84,6 +85,7 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
   });
   const [n, setN] = useState(PAGE);
   const [pick, setPick] = useState<Set<string> | null>(null);
+  const [skipping, setSkipping] = useState(false);
   const [showClusters, setShowClusters] = useState(() => false);
   const trashN = useLive(() => db.mistakes.filter((m) => !!m.deletedAt).count(), []);
   const set = (p: Partial<Filter>) => {
@@ -117,6 +119,7 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
   const list = useMemo(() => subjectRows.filter(m => matches(m, f, noteText?.get(m.id)))
     .sort((a, b) => b.source.date.localeCompare(a.source.date) || b.createdAt - a.createdAt), [subjectRows, f, noteText]).filter(m => inBrowseDates(m.createdAt, dates));
   if (!all) return <p className="muted">加载中…</p>;
+  const selectedPending = all.filter(m => pick?.has(m.id) && m.status === '待复盘' && !m.microOf && !m.tbCloze);
   return (
     <div className="page">
       {!!dueVariants && ignoredReviewDay !== String(dates.start) && <div className="row wrap small">
@@ -137,6 +140,11 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
         <div className="row wrap">
           {pick ? (
             <>
+              {!!selectedPending.length && <button disabled={skipping} onClick={async () => {
+                setSkipping(true);
+                try { await skipReflections(selectedPending.map(m => m.id)); }
+                finally { setSkipping(false); }
+              }}>跳过所选 {selectedPending.length} 道复盘</button>}
               <button disabled={pick.size<2} onClick={()=>combine(all.filter(m=>pick.has(m.id)))}>合并同类项</button>
               <button disabled={!pick.size} onClick={()=>combine(all.filter(m=>pick.has(m.id)),true)}>解除关联</button>
               <button onClick={() => setPick(new Set(list.map((m) => m.id)))}>全选当前 {list.length} 题</button>
@@ -229,7 +237,8 @@ export default function ListPage({ go }: { go: (r: string) => void }) {
             <button className="ghost mrow" onClick={() => (pick ? setPick((p) => { const s2 = new Set(p); if (s2.has(m.id)) s2.delete(m.id); else s2.add(m.id); return s2; }) : go(`m/${m.id}`))}>
               <div className="row wrap small">
                 <b>{m.subject}</b>{m.studyGroup&&<Badge>同类 · {m.studyGroup}</Badge>}
-                <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>
+                <Badge tone={STATUS_TONE[m.status]}>{m.status === '巩固中' && m.srs.nextReviewAt === Number.MAX_SAFE_INTEGER ? '已归档' : m.status}</Badge>
+                {m.corrected === false && <span className="muted small">待订正</span>}
                 {m.outcome !== '做错' && <Badge tone={m.outcome === '蒙对' ? 'warn' : 'neutral'}>{m.outcome}</Badge>}
                 {m.microOf && <Badge tone="info">微卡片</Badge>}
                 {m.tbCloze && <Badge tone="info">课本挖空</Badge>}
