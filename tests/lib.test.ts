@@ -78,7 +78,7 @@ describe('pdfAnalysis', () => {
 import { extraBodyForPlatform } from '../src/lib/settings';
 describe('extraBodyForPlatform', () => {
   it('fills no-thinking presets but keeps manual edits and reasoning', () => {
-    const cur = { vision: '', reasoning: '', writing: '{"enable_thinking":false}', fast: '{"temperature":0.1}' };
+    const cur = { vision: '', sheet: '', reasoning: '', writing: '{"enable_thinking":false}', fast: '{"temperature":0.1}' };
     const r = extraBodyForPlatform({...cur,tutor:'',tutorVision:''}, 'ark');
     expect(r.vision).toBe('{"thinking":{"type":"disabled"}}');
     expect(r.writing).toBe('{"thinking":{"type":"disabled"}}');
@@ -97,6 +97,7 @@ describe('per-role provider', () => {
   };
   it('uses the override only for that role', () => {
     expect(providerFor(s, 'vision')).toMatchObject({ platform: 'bailian', apiKey: 'sk-vision-secret', override: true });
+    expect(providerFor(s, 'sheet')).toMatchObject({ platform: 'bailian', apiKey: 'sk-vision-secret', override: true });
     expect(providerFor(s, 'fast')).toMatchObject({ platform: 'deepseek', baseURL: 'https://api.deepseek.com', apiKey: 'sk-main-secret', override: false });
     expect(providerFor({ ...s, roleProviders: { vision: { ...s.roleProviders.vision, enabled: false } } }, 'vision').override).toBe(false);
   });
@@ -110,15 +111,17 @@ describe('per-role provider', () => {
 import { modelsForPlatform } from '../src/lib/settings';
 describe('DeepSeek defaults', () => {
   it('prefills deepseek-flash, keeps manual model names, clears presets when leaving', () => {
-    const empty = { tutor:'', tutorVision:'', vision: '', reasoning: '', writing: '', fast: '' };
-    expect(modelsForPlatform(empty, 'deepseek')).toEqual({ tutor:'deepseek-flash', tutorVision:'deepseek-flash', vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' });
+    const empty = { tutor:'', tutorVision:'', vision: '', sheet: '', reasoning: '', writing: '', fast: '' };
+    expect(modelsForPlatform(empty, 'deepseek')).toEqual({ tutor:'deepseek-flash', tutorVision:'deepseek-flash', vision: 'deepseek-flash', sheet: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' });
     expect(modelsForPlatform({ ...empty, reasoning: 'deepseek-v4-pro' }, 'deepseek').reasoning).toBe('deepseek-v4-pro');
     expect(modelsForPlatform(modelsForPlatform(empty, 'deepseek'), 'bailian').vision).toBe('');
   });
-  it('turns thinking off except low-effort reasoning', () => {
+  it('uses low thinking for reasoning, image tutoring and sheet grading', () => {
     const r = extraBodyForPlatform({ tutor:'', tutorVision:'', vision: '', reasoning: '', writing: '', fast: '' }, 'deepseek');
     expect(JSON.parse(r.vision)).toEqual({ thinking: { type: 'disabled' } });
     expect(JSON.parse(r.reasoning)).toEqual({ thinking: { type: 'enabled' }, reasoning_effort: 'low' });
+    expect(JSON.parse(r.tutorVision)).toEqual({ thinking: { type: 'enabled' }, reasoning_effort: 'low' });
+    expect(JSON.parse(r.sheet)).toEqual({ thinking: { type: 'enabled' }, reasoning_effort: 'low' });
     expect(extraBodyForPlatform(r, 'bailian').reasoning).toBe('');
   });
 });
