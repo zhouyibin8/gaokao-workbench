@@ -4,7 +4,7 @@ import { db } from './db';
 export type Role = 'tutor' | 'tutorVision' | 'vision' | 'sheet' | 'reasoning' | 'writing' | 'fast';
 export const ROLES: { id: Role; label: string; hint: string }[] = [
   { id: 'vision', label: '识别（vision）', hint: '题目、手写解答、作文的转写，需视觉模型' },
-  { id: 'sheet', label: '整页批改', hint: '识别题目与判题；默认沿用 vision 平台和模型，可单独设置' },
+  { id: 'sheet', label: '整页批改', hint: '默认沿用 vision 平台和模型；需使用支持图片的模型，DeepSeek Pro 不支持图片，可单独设置' },
   { id:'tutor',label:'讲解 / 追问',hint:'文字与公式' },
   { id:'tutorVision',label:'看图讲解',hint:'请使用支持图片的模型' },
   { id: 'reasoning', label: '推理（reasoning）', hint: '诊断、解题、变式题、答案校验' },
@@ -107,7 +107,7 @@ export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
     label: 'DeepSeek',
     baseURL: 'https://api.deepseek.com',
     console: 'https://platform.deepseek.com/',
-    note: 'DeepSeek 默认用 Flash 做文字与图片辅导，关闭思考以减少等待。高级设置可按角色调整，文字 Pro 不支持图片。',
+    note: 'DeepSeek 默认用 Flash 处理图片；看图讲解和整页批改采用低强度思考，普通识别关闭思考。Pro 仅支持文字输入。',
     noThinking: '{"thinking":{"type":"disabled"}}',
     reasoningExtra: '{"thinking":{"type":"enabled"},"reasoning_effort":"low"}',
     tutorVisionExtra: '{"thinking":{"type":"enabled"},"reasoning_effort":"low"}',
