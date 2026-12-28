@@ -2,7 +2,7 @@ import { db } from './db';
 import { loadSettings, providerFor, type Role, type Settings } from './settings';
 import { SSEParser } from './sse';
 
-export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail?: 'auto' | 'low' | 'high' | 'original' } };
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string | ContentPart[];
@@ -109,7 +109,7 @@ function httpMessage(status: number): string {
 
 export async function chat(opts: ChatOptions): Promise<ChatResult> {
   const s = await loadSettings();
-  const model = opts.model || s.models[opts.role];
+  const model = opts.model || (opts.role === 'sheet' ? s.models.sheet || s.models.vision : s.models[opts.role]);
   const transport = opts.transport || s.transport;
   if (/deepseek.*pro/i.test(model) && opts.messages.some(m=>Array.isArray(m.content)&&m.content.some(x=>x.type==='image_url'))) throw new LlmError('config','Pro 不支持图片，请配置视觉模型');
   const prov = providerFor(s, opts.role);
@@ -128,9 +128,14 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       throw new LlmError('config', `「${opts.role}」的附加参数不是合法 JSON`);
     }
   }
+  const messages = opts.role === 'sheet' && prov.platform === 'deepseek'
+    ? opts.messages.map((message) => Array.isArray(message.content)
+      ? { ...message, content: message.content.map((part) => part.type === 'image_url' ? { ...part, image_url: { ...part.image_url, detail: 'original' as const } } : part) }
+      : message)
+    : opts.messages;
   const body: Record<string, unknown> = {
     model,
-    messages: opts.messages,
+    messages,
     stream,
     ...(stream ? { stream_options: { include_usage: true } } : {}),
     ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
@@ -260,7 +265,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       opts.onDelta?.(text, reasoning);
     }
     if (opts.maxTokens && finishReason === 'length') {
-      throw new LlmError('parse', '讲解达到字数上限。请缩小问题范围，或选择详细讲解后重试。');
+      throw new LlmError('parse', '模型输出被截断（达到 token 上限）。请缩小问题范围，或选择详细讲解后重试。');
     }
     ok = true;
     return {

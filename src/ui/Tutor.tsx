@@ -99,8 +99,8 @@ export default function Tutor({
       const result = await chat({
         role: parts.length > 1 ? 'tutorVision' : 'tutor',
         purpose: onHelp ? '复习提示' : '深度讲解',
-        timeoutMs: detailed ? 90000 : 60000,
-        maxTokens: hint ? 500 : detailed ? 2400 : 1200,
+        timeoutMs: hint ? 60000 : detailed ? 120000 : 90000,
+        maxTokens: hint ? 500 : detailed ? 4000 : 3200,
         signal: controller.signal,
         messages: [
           {
