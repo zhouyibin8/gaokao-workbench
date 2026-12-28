@@ -117,7 +117,7 @@ describe('DeepSeek defaults', () => {
     expect(modelsForPlatform(modelsForPlatform(empty, 'deepseek'), 'bailian').vision).toBe('');
   });
   it('uses low thinking for reasoning, image tutoring and sheet grading', () => {
-    const r = extraBodyForPlatform({ tutor:'', tutorVision:'', vision: '', reasoning: '', writing: '', fast: '' }, 'deepseek');
+    const r = extraBodyForPlatform({ tutor:'', tutorVision:'', vision: '', sheet: '', reasoning: '', writing: '', fast: '' }, 'deepseek');
     expect(JSON.parse(r.vision)).toEqual({ thinking: { type: 'disabled' } });
     expect(JSON.parse(r.reasoning)).toEqual({ thinking: { type: 'enabled' }, reasoning_effort: 'low' });
     expect(JSON.parse(r.tutorVision)).toEqual({ thinking: { type: 'enabled' }, reasoning_effort: 'low' });
