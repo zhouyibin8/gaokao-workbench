@@ -133,8 +133,15 @@ it('routes text and images separately, records reasoning and blocks Pro images',
   expect(bodies.map((x) => x.model)).toEqual(['deepseek-flash', 'deepseek-flash']);
   expect(bodies[0].messages[0].content).toContain('甲');
   expect(bodies[0].messages[0].content).toContain('焦点：丙');
-  expect(bodies.every((x) => !x.reasoning_effort && x.thinking.type === 'disabled')).toBe(true);
-  expect(await db.usage.toArray()).toMatchObject([{ role: 'tutor', reasoningTokens: 7, cacheHitTokens: 2 }, { role: 'tutorVision' }]);
+  expect(bodies[0].thinking.type).toBe('disabled');
+  expect(bodies[1].thinking.type).toBe('enabled');
+  expect(bodies[1].reasoning_effort).toBe('low');
+  await chat({ ...common, role: 'sheet', messages: img });
+  expect(bodies[2].model).toBe('deepseek-flash');
+  expect(bodies[2].thinking.type).toBe('enabled');
+  expect(bodies[2].reasoning_effort).toBe('low');
+  expect(bodies[2].messages[0].content[0].image_url.detail).toBe('original');
+  expect(await db.usage.toArray()).toMatchObject([{ role: 'tutor', reasoningTokens: 7, cacheHitTokens: 2 }, { role: 'tutorVision' }, { role: 'sheet' }]);
 });
 
 import { fakeGithub } from './fakeGithub';
