@@ -265,7 +265,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       opts.onDelta?.(text, reasoning);
     }
     if (opts.maxTokens && finishReason === 'length') {
-      throw new LlmError('parse', '模型输出被截断（达到 token 上限）。请缩小问题范围，或选择详细讲解后重试。');
+      throw new LlmError('parse', '模型输出达到字数上限（token 上限）。请缩小问题范围，或选择详细讲解后重试。');
     }
     ok = true;
     return {
