@@ -145,7 +145,7 @@ export async function transcribeStem(pages: Blob[], signal?: AbortSignal, autoFi
 export async function checkSheet(subject: Mistake['subject'], page: Blob, keys: Blob[] = [], signal?: AbortSignal) {
   const parts: ContentPart[] = [await img(page)];
   for (const k of keys) parts.push(await img(k));
-  const qs = (await callJSON({ role: 'vision', purpose: '整页批改', system: PSH.system(subject, keys.length > 0), user: [...parts, { type: 'text', text: PSH.user(1, keys.length) }], timeoutMs: 240000, signal }, vSheet)).value;
+  const qs = (await callJSON({ role: 'sheet', purpose: '整页批改', system: PSH.system(subject, keys.length > 0), user: [...parts, { type: 'text', text: PSH.user(1, keys.length) }], timeoutMs: 240000, maxTokens: 8000, signal }, vSheet)).value;
   return qs.map((q) => ({ ...q, stem: tidyMarkdown(q.stem) }));
 }
 
@@ -170,8 +170,8 @@ export async function explainSheetItem(
         purpose: '整页批改·讲解',
         system: PSX.system(subject, !!crop),
         user: crop ? [await img(crop), { type: 'text', text: user }] : user,
-        timeoutMs: 90000,
-        maxTokens: 2200,
+        timeoutMs: 120000,
+        maxTokens: 3400,
         attempts: 1,
         signal,
       },
@@ -192,7 +192,7 @@ export async function explainSheetItem(
     messages.push({ role: 'assistant', content: t.a });
   }
   messages.push({ role: 'user', content: `【追问】${ask}` });
-  const r = await chat({ role: useImg ? 'tutorVision' : 'tutor', purpose: '整页批改·追问', messages, maxTokens: 1800, timeoutMs: 90000, signal });
+  const r = await chat({ role: useImg ? 'tutorVision' : 'tutor', purpose: '整页批改·追问', messages, maxTokens: 4000, timeoutMs: 120000, signal });
   const v = r.text.replace(/^```(?:markdown|md)?\s*\n/, '').replace(/\n```\s*$/, '').trim();
   if (!v) throw new LlmError('parse', '模型没有输出内容');
   return { text: tidyMarkdown(v), highlight: null };

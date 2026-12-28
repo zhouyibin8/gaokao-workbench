@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { db } from './db';
 
-export type Role = 'tutor' | 'tutorVision' | 'vision' | 'reasoning' | 'writing' | 'fast';
+export type Role = 'tutor' | 'tutorVision' | 'vision' | 'sheet' | 'reasoning' | 'writing' | 'fast';
 export const ROLES: { id: Role; label: string; hint: string }[] = [
   { id: 'vision', label: '识别（vision）', hint: '题目、手写解答、作文的转写，需视觉模型' },
+  { id: 'sheet', label: '整页批改', hint: '识别题目与判题；默认沿用 vision 平台和模型，可单独设置' },
   { id:'tutor',label:'讲解 / 追问',hint:'文字与公式' },
   { id:'tutorVision',label:'看图讲解',hint:'请使用支持图片的模型' },
   { id: 'reasoning', label: '推理（reasoning）', hint: '诊断、解题、变式题、答案校验' },
@@ -95,6 +96,8 @@ export interface PlatformPreset {
   noThinking: string;
   /** reasoning 角色的附加参数（例如降低思考强度省 token） */
   reasoningExtra?: string;
+  tutorVisionExtra?: string;
+  sheetExtra?: string;
   /** 选择该平台时预填的模型名 */
   defaultModels?: Partial<Record<Role, string>>;
 }
@@ -107,7 +110,9 @@ export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
     note: 'DeepSeek 默认用 Flash 做文字与图片辅导，关闭思考以减少等待。高级设置可按角色调整，文字 Pro 不支持图片。',
     noThinking: '{"thinking":{"type":"disabled"}}',
     reasoningExtra: '{"thinking":{"type":"enabled"},"reasoning_effort":"low"}',
-    defaultModels: { tutor:'deepseek-flash', tutorVision:'deepseek-flash', vision: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' },
+    tutorVisionExtra: '{"thinking":{"type":"enabled"},"reasoning_effort":"low"}',
+    sheetExtra: '{"thinking":{"type":"enabled"},"reasoning_effort":"low"}',
+    defaultModels: { tutor:'deepseek-flash', tutorVision:'deepseek-flash', vision: 'deepseek-flash', sheet: 'deepseek-flash', reasoning: 'deepseek-flash', writing: 'deepseek-flash', fast: 'deepseek-flash' },
   },
   ark: {
     label: '火山方舟（豆包）',
@@ -128,7 +133,7 @@ export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
 
 const LEGACY_TUTOR_THINKING = '{"thinking":{"type":"enabled"},"reasoning_effort":"high"}';
 
-export const NO_THINKING_ROLES: Role[] = ['vision', 'writing', 'fast'];
+export const NO_THINKING_ROLES: Role[] = ['vision', 'sheet', 'writing', 'fast'];
 
 /** 切换平台时更新附加参数：只替换空值或其他平台的预设值，不覆盖手动改过的 */
 export function extraBodyForPlatform(cur: Record<Role, string>, platform: Platform): Record<Role, string> {
@@ -142,6 +147,10 @@ export function extraBodyForPlatform(cur: Record<Role, string>, platform: Platfo
     const value = (cur[role] || '').trim();
     if (!value || presets.has(value)) next[role] = PLATFORM_PRESETS[platform].noThinking;
   }
+  const tv = (cur.tutorVision || '').trim();
+  if (!tv || presets.has(tv)) next.tutorVision = platform === 'deepseek' ? PLATFORM_PRESETS.deepseek.tutorVisionExtra! : PLATFORM_PRESETS[platform].noThinking;
+  const sh = (cur.sheet || '').trim();
+  if (!sh || presets.has(sh)) next.sheet = platform === 'deepseek' ? PLATFORM_PRESETS.deepseek.sheetExtra! : PLATFORM_PRESETS[platform].noThinking;
   const rv = (cur.reasoning || '').trim();
   if (!rv || presets.has(rv)) next.reasoning = PLATFORM_PRESETS[platform].reasoningExtra || '';
   return next;
@@ -166,9 +175,9 @@ export const DEFAULT_SETTINGS: Settings = {
   baseURL: PLATFORM_PRESETS.deepseek.baseURL,
   transport: 'direct', // DeepSeek 允许浏览器直连；改用不允许跨域的平台时再切到中转
   relayURL: '/api/llm',
-  models: { tutor:'', tutorVision:'', vision: '', reasoning: '', writing: '', fast: '' },
+  models: { tutor:'', tutorVision:'', vision: '', sheet: '', reasoning: '', writing: '', fast: '' },
   roleProviders: {},
-  extraBody: { tutor:'', tutorVision:'', vision: '', reasoning: '', writing: '', fast: '' }, // 首次加载时按平台填入关闭思考的参数
+  extraBody: { tutor:'', tutorVision:'', vision: '', sheet: '', reasoning: '', writing: '', fast: '' }, // 首次加载时按平台填入关闭思考的参数
   timeoutMs: 60000,
   price: {},
   monthlySoftLimitCNY: 50,
@@ -214,6 +223,13 @@ export async function loadSettings(): Promise<Settings> {
     cache.extraBody = extraBodyForPlatform(cache.extraBody, cache.platform);
     cache.models = modelsForPlatform(cache.models, cache.platform);
   }
+  if (!stored.models?.sheet) cache.models.sheet = cache.models.vision;
+  if (stored.extraBody?.sheet === undefined) cache.extraBody.sheet = extraBodyForPlatform(cache.extraBody, cache.platform).sheet;
+  // Migrate only the known DeepSeek Flash default from thinking-disabled to low thinking.
+  if (cache.platform === 'deepseek' && !cache.roleProviders.tutorVision?.enabled &&
+      stored.models?.tutorVision === 'deepseek-flash' && stored.extraBody?.tutorVision === PLATFORM_PRESETS.deepseek.noThinking) {
+    cache.extraBody.tutorVision = PLATFORM_PRESETS.deepseek.tutorVisionExtra!;
+  }
   return cache;
 }
 
@@ -241,6 +257,7 @@ export function useSettings(): Settings | null {
 export function providerFor(s: Settings, role: Role): { platform: Platform; baseURL: string; apiKey: string; override: boolean } {
   const o = s.roleProviders[role];
   if (o?.enabled) return { platform: o.platform, baseURL: o.baseURL, apiKey: o.apiKey, override: true };
+  if (role === 'sheet') return providerFor(s, 'vision');
   return { platform: s.platform, baseURL: s.baseURL, apiKey: s.apiKey, override: false };
 }
 
