@@ -97,7 +97,12 @@ export default function SettingsPage() {
             <input
               id={`m-${r.id}`}
               value={draft.models[r.id]}
-              onChange={(e) => set({ models: { ...draft.models, [r.id]: e.target.value.trim() } })}
+              onChange={(e) => {
+                const value = e.target.value.trim();
+                const models = { ...draft.models, [r.id]: value };
+                if (r.id === 'vision' && draft.models.sheet === draft.models.vision) models.sheet = value;
+                set({ models });
+              }}
               placeholder="模型名"
               autoCapitalize="off"
               autoCorrect="off"
@@ -134,7 +139,7 @@ export default function SettingsPage() {
             </details>
           </div>
         ))}
-        <small className="muted">识别、写作、快速三个角色默认关闭深度思考，推理角色用低强度思考：大部分任务用不着深度思考，能省下大量 token。如果「③ 连通性」报参数错误，清空对应的附加参数即可。</small>
+        <small className="muted">识别、写作、快速默认关闭深度思考；看图讲解、整页批改和推理默认低强度思考：多数任务不需要高强度思考。如果「③ 连通性」报参数错误，清空对应的附加参数即可。</small>
         <div className="field">
           <label htmlFor="timeout">超时（秒）</label>
           <input id="timeout" type="number" min={10} max={600} value={draft.timeoutMs / 1000} onChange={(e) => set({ timeoutMs: Math.max(10, Number(e.target.value) || 60) * 1000 })} style={{ width: 120 }} />
