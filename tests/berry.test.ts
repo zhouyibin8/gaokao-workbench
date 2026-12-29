@@ -147,7 +147,8 @@ it('routes text and images separately, records reasoning and blocks Pro images',
 
 
 it('uses large caps only for full-page grading and its long follow-up', async () => {
-  await saveSettings({ apiKey: 'mock', baseURL: 'https://example.invalid', transport: 'direct' });
+  const initial = await saveSettings({ apiKey: 'mock', baseURL: 'https://example.invalid', transport: 'direct', roleProviders: {} });
+  await saveSettings({ models: { ...initial.models, tutor: 'deepseek-flash', tutorVision: 'deepseek-flash', vision: 'deepseek-flash', sheet: 'deepseek-flash' } });
   const bodies: any[] = [];
   vi.stubGlobal('FileReader', class {
     result: string | null = null;
