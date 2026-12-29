@@ -171,7 +171,7 @@ it('uses large caps only for full-page grading and its long follow-up', async ()
   await explainSheetItem('物理', q, null, [{ q: '', a: '原解析' }], '为什么这里要判断独立性？');
   await explainSheetItem('物理', q, null);
   expect(bodies.map((x) => x.max_tokens)).toEqual([16000, 8000, 3400]);
-  expect(bodies[0].messages[0].content[0].image_url.detail).toBe('original');
+  expect(bodies[0].messages[1].content[0].image_url.detail).toBe('original');
   expect(bodies.map((x) => x.model)).toEqual(['deepseek-flash', 'deepseek-flash', 'deepseek-flash']);
 });
 
