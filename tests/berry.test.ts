@@ -10,6 +10,7 @@ import { readingText } from '../src/lib/reading';
 import { candidates, release } from '../src/lib/originals';
 import { exportBackup, importBackup } from '../src/lib/backup';
 import { chat } from '../src/lib/llm';
+import { checkSheet, explainSheetItem } from '../src/lib/ai';
 import { saveSettings } from '../src/lib/settings';
 import { tutorContext } from '../src/ui/Tutor';
 import { origLink } from '../src/lib/noteTidy';
@@ -142,6 +143,36 @@ it('routes text and images separately, records reasoning and blocks Pro images',
   expect(bodies[2].reasoning_effort).toBe('low');
   expect(bodies[2].messages[0].content[0].image_url.detail).toBe('original');
   expect(await db.usage.toArray()).toMatchObject([{ role: 'tutor', reasoningTokens: 7, cacheHitTokens: 2 }, { role: 'tutorVision' }, { role: 'sheet' }]);
+});
+
+
+it('uses large caps only for full-page grading and its long follow-up', async () => {
+  await saveSettings({ apiKey: 'mock', baseURL: 'https://example.invalid', transport: 'direct' });
+  const bodies: any[] = [];
+  vi.stubGlobal('FileReader', class {
+    result: string | null = null;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    readAsDataURL() { this.result = 'data:image/jpeg;base64,AA=='; this.onload?.(); }
+  });
+  const question = { no: '1', box: [0, 0, 500, 500], figures: [], stem_markdown: '题干', options: ['A', 'B'], mine: 'A', answer: 'B', key_source: 'AI', verdict: '不确定', note: '需核对' };
+  const replies = [
+    { questions: [question] },
+    '这个条件说明了随机试验之间的关系。',
+    { explain: '先看独立性条件，再选择模型。', highlight: null },
+  ];
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return Response.json({ choices: [{ message: { content: JSON.stringify(replies[bodies.length - 1]) } }] });
+  });
+  const page = new Blob(['mock page'], { type: 'image/jpeg' });
+  await checkSheet('物理', page);
+  const q = { stem: '完整题干', options: ['A', 'B'], mine: 'A', answer: 'B', keySource: 'AI', note: '', figures: 0 };
+  await explainSheetItem('物理', q, null, [{ q: '', a: '原解析' }], '为什么这里要判断独立性？');
+  await explainSheetItem('物理', q, null);
+  expect(bodies.map((x) => x.max_tokens)).toEqual([16000, 8000, 3400]);
+  expect(bodies[0].messages[0].content[0].image_url.detail).toBe('original');
+  expect(bodies.map((x) => x.model)).toEqual(['deepseek-flash', 'deepseek-flash', 'deepseek-flash']);
 });
 
 import { fakeGithub } from './fakeGithub';
